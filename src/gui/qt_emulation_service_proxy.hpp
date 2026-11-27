@@ -99,6 +99,8 @@ public:
   // TODO: probably go straight to EmulationService for this
   Q_INVOKABLE void setControllerVariant(int port, int coreDeviceId);
 
+  Q_INVOKABLE [[nodiscard]] uint64_t getSecondsSinceStart() const;
+
 signals:
   void gameLoadStarted();
   void gameLoaded();

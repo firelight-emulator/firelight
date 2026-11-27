@@ -57,6 +57,7 @@ FocusScope {
         objectName: "GameGridViewItem|" + root.displayName
 
         FLFocus.showCursor: true
+        FLFocus.showWhenUsingMouse: true
         FLFocus.spacing: 3
         FLFocus.fill: "black"
         FLFocus.focusSound: SoundEffects.gameTileFocus

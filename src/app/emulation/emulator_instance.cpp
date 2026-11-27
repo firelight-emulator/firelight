@@ -738,6 +738,18 @@ uint64_t EmulatorInstance::getPlaytimeSeconds() const {
   return std::chrono::duration_cast<std::chrono::seconds>(m_playSessionTimer.elapsed()).count();
 }
 
+uint64_t EmulatorInstance::getSecondsSinceStart() const {
+  if (!m_core) {
+    return 0;
+  }
+
+  const auto startEpochMillis = m_playSession.startedAt;
+  const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+                 .count();
+
+  return (now - startEpochMillis) / 1000;
+}
+
 float EmulatorInstance::getAudioBufferLevel() const { return m_audioOutput ? m_audioOutput->getBufferLevel() : -1.0f; }
 
 void EmulatorInstance::setAudioPlaybackRateRatio(const double ratio) {

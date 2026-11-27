@@ -147,13 +147,17 @@ Item {
     // The item the ring should surround: the focus target (or its opted-in
     // proxy), or null when nothing focusable is focused or the mouse is in use
     readonly property Item cursorItem: {
-        if (!target || usingMouse) {
+        if (!target) {
             return null;
         }
 
         const info = root.targetInfo();
 
         if (info === null || !info.showCursor) {
+            return null;
+        }
+
+        if (usingMouse && !info.showWhenUsingMouse) {
             return null;
         }
 

@@ -175,6 +175,7 @@ list(APPEND QML_FILES qml/v3/routing/routing.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_nav.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/slider_slide.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_bump.js)
+list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/utils.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/components/keyboard/keyboard_layout.js)
 
 foreach (QML_FILE ${QML_FILES})
@@ -708,6 +709,7 @@ file(GLOB QML_TEST_FILES
         qml/v3/focus_nav.js
         qml/v3/slider_slide.js
         qml/v3/focus_bump.js
+        qml/v3/utils.js
         qml_tests/tst_focus_bump.qml
         qml_tests/FocusBase.qml
         qml_tests/FocusDerived.qml

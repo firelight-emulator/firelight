@@ -95,6 +95,8 @@ public:
 
   uint64_t getPlaytimeSeconds() const;
 
+  uint64_t getSecondsSinceStart() const;
+
   void setAudioPlaybackRateRatio(double ratio);
 
   void setDynamicRateControlEnabled(bool enabled);

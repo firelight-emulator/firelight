@@ -30,6 +30,7 @@ namespace firelight::gui {
 class FocusInfo : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool showCursor READ showsCursor WRITE setShowCursor NOTIFY showCursorChanged)
+  Q_PROPERTY(bool showWhenUsingMouse READ showsWhenUsingMouse WRITE setShowWhenUsingMouse NOTIFY showWhenUsingMouseChanged)
   Q_PROPERTY(QQuickItem *proxy READ getProxy WRITE setProxy NOTIFY proxyChanged)
   Q_PROPERTY(qreal spacing READ getSpacing WRITE setSpacing NOTIFY spacingChanged)
   Q_PROPERTY(qreal repeatInterval READ getRepeatInterval WRITE setRepeatInterval NOTIFY repeatIntervalChanged)
@@ -265,6 +266,11 @@ public:
    * @return Whether the global cursor draws on the attached item
    */
   [[nodiscard]] bool showsCursor() const { return m_showCursor; }
+
+  /**
+   * @return Whether the global cursor draws on the attached item even when a mouse is in use
+   */
+  [[nodiscard]] bool showsWhenUsingMouse() const { return m_showWhenUsingMouse; }
 
   /**
    * @return The item whose shape the cursor should take instead, or null to use the attached item
@@ -548,6 +554,13 @@ public:
     }
   }
 
+  void setShowWhenUsingMouse(const bool show) {
+    if (m_showWhenUsingMouse != show) {
+      m_showWhenUsingMouse = show;
+      emit showWhenUsingMouseChanged();
+    }
+  }
+
   void setProxy(QQuickItem *proxy) {
     if (m_proxy != proxy) {
       m_proxy = proxy;
@@ -714,6 +727,8 @@ public:
 signals:
   void showCursorChanged();
 
+  void showWhenUsingMouseChanged();
+
   void proxyChanged();
 
   void spacingChanged();
@@ -813,6 +828,7 @@ private:
   }
 
   bool m_showCursor = false;
+  bool m_showWhenUsingMouse = false;
   QQuickItem *m_proxy = nullptr;
   qreal m_spacing = qQNaN();
   qreal m_repeatInterval = qQNaN();

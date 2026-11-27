@@ -473,70 +473,30 @@ MainWindow {
                 // to the row inside that claims it
                 focus: true
 
-                LibraryEntry {
-                    id: nowPlayingEntry
-                    visible: false
-                    entryId: EmulationService.currentEntryId
-                }
-
                 FLColumnLayout {
                     anchors.fill: parent
 
-                    Text {
+                    Pane {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 48
-                        Layout.topMargin: AppStyle.spacingMd
-                        Layout.leftMargin: AppStyle.spacingMd
-                        Layout.rightMargin: AppStyle.spacingMd
-                        text: qsTr("Now Playing:")
-                        color: Theme.textPrimary
-                        font.family: AppStyle.fontFamily
-                        font.pixelSize: AppStyle.fontSizeLarge
-                        font.weight: Font.Medium
+                        bottomPadding: AppStyle.spacingSm
+                        leftPadding: 0
+                        background: Item {}
+
+                        contentItem: Text {
+                            text: "Now Playing:"
+                            color: Theme.textPrimary
+                            font.pixelSize: AppStyle.fontSizeMedium
+                            font.family: AppStyle.fontFamily
+                            font.weight: Font.Normal
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
 
-                    FLButton {
-                        id: nowPlayingTile
-                        objectName: "NowPlayingTile|" + nowPlayingEntry.name
+                    NowPlayingButton {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 100 + verticalPadding * 2
-                        // Layout.margins: AppStyle.spacingSm
                         checked: Router.isActive("/quick-menu")
                         focus: checked
-                        canInteract: EmulationService.isGameRunning
-
-                        background: Rectangle {
-                            radius: AppStyle.radiusMd
-                            color: Theme.surfaceElevated
-                        }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: AppStyle.spacingMd
-                            spacing: AppStyle.spacingMd
-
-                            Image {
-                                Layout.fillHeight: true
-                                Layout.preferredWidth: height
-                                sourceSize.width: 128
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                visible: EmulationService.isGameRunning
-                                source: EmulationService.isGameRunning ? nowPlayingEntry.icon1x1SourceUrl : ""
-                            }
-
-                            Text {
-                                Layout.alignment: Qt.AlignVCenter
-                                text: EmulationService.isGameRunning ? nowPlayingEntry.name : qsTr("You're not currently playing anything")
-                                color: Theme.textPrimary
-                                font.family: AppStyle.fontFamily
-                                font.pixelSize: AppStyle.fontSizeMedium
-                                font.weight: Font.Medium
-                                horizontalAlignment: Text.AlignLeft
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                            }
-                        }
 
                         onClicked: {
                             if (!checked) {

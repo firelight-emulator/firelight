@@ -223,4 +223,13 @@ void QtEmulationServiceProxy::setControllerVariant(const int port, const int cor
   instance->setPortControllerVariant(static_cast<unsigned>(port), static_cast<unsigned>(coreDeviceId));
   emit controllerDevicesChanged();
 }
+
+uint64_t QtEmulationServiceProxy::getSecondsSinceStart() const {
+  const auto instance = m_emulationService->getCurrentEmulatorInstance();
+  if (!instance) {
+    return 0;
+  }
+
+  return instance->getSecondsSinceStart();
+}
 } // namespace firelight::gui
