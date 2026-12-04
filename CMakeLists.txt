@@ -106,6 +106,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/rcheevos.cmake)
 # Add Firelight modules
 ##################################################
 add_subdirectory(libs/firelight/activity)
+add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -182,8 +183,6 @@ add_library(firelight_lib
         src/app/input/gui/gamepad_status_item.cpp
         src/app/input/sqlite_controller_repository.cpp
         src/app/library/gui/library_entry_item.cpp
-        src/later/video_encoder.cpp
-        src/later/video_decoder.cpp
         src/app/achievements/gui/AchievementSetItem.cpp
         src/app/mods/gui/ModInfoItem.cpp
         src/app/mods/SqliteModRepository.cpp
@@ -270,6 +269,7 @@ target_link_libraries(firelight_lib PUBLIC
         rcheevos
         discord
         firelight_util
+        firelight_audio
         firelight_activity
 )
 
