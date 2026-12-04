@@ -23,7 +23,6 @@ TEST(StringsTest, CollapseWhitespace) {
   EXPECT_EQ(collapseWhitespace("zelda"), "zelda");
   EXPECT_EQ(collapseWhitespace("   "), "");
 
-  // Every kind of whitespace becomes the same single space
   EXPECT_EQ(collapseWhitespace("a\tb\nc"), "a b c");
 }
 
@@ -32,7 +31,6 @@ TEST(StringsTest, ReplaceAll) {
   EXPECT_EQ(replaceAll("aaa", "aa", "b"), "ba");
   EXPECT_EQ(replaceAll("zelda", "x", "y"), "zelda");
 
-  // empty arg would match everything so ignore it
   EXPECT_EQ(replaceAll("zelda", "", "x"), "zelda");
 }
 
@@ -87,7 +85,6 @@ TEST(StringsTest, ContainsIgnoringCase) {
   EXPECT_TRUE(containsIgnoringCase("zelda", "ZEL"));
   EXPECT_FALSE(containsIgnoringCase("zelda", "mario"));
 
-  // empty arg would match everything so ignore it
   EXPECT_TRUE(containsIgnoringCase("zelda", ""));
   EXPECT_TRUE(containsIgnoringCase("", ""));
 }
@@ -114,7 +111,6 @@ TEST(StringsTest, RestoreTrailingArticle) {
   EXPECT_EQ(restoreTrailingArticle("Bug's Life, A"), "A Bug's Life");
   EXPECT_EQ(restoreTrailingArticle("Zelda"), "Zelda");
 
-  // Only an article should move
   EXPECT_EQ(restoreTrailingArticle("Sonic, Knuckles"), "Sonic, Knuckles");
 }
 

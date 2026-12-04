@@ -37,26 +37,26 @@ inline constexpr auto UNKNOWN = "UNKNOWN";
 } // namespace regions
 
 /**
- * The region a filename tag names, or empty when it names no region
+ * The region a tag names, or empty when it names no region
  *
- * Accepts full names ("Europe"), codes ("EU") and the GoodTools single letters ("E"). Case insensitive
+ * Accepts full names ("Europe"), codes ("EU") and the GoodTools single letters ("E"), case-insensitive
  */
 [[nodiscard]] std::string regionForTag(std::string_view tag);
 
 /**
  * The ISO 639-1 code a tag names, or empty when it names no language
  *
- * Accepts the two-letter code ("En") and the full English name ("English"). Case insensitive
+ * Accepts the two-letter code ("En") and the full English name ("English"), case-insensitive
  */
 [[nodiscard]] std::string languageForTag(std::string_view tag);
 
 /**
- * @return Whether the code is recognized
+ * @return Whether the code is one we know
  */
 [[nodiscard]] bool isKnownRegion(std::string_view code);
 
 /**
- * @return Whether the code is recognized
+ * @return Whether the code is one we know
  */
 [[nodiscard]] bool isKnownLanguage(std::string_view code);
 
