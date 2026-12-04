@@ -87,7 +87,8 @@ namespace firelight::strings {
 [[nodiscard]] std::string stripLeadingArticle(std::string_view value);
 
 /**
- * Rewrites roman numerals up to 20 as digits (V -> 5, X -> 10, XIV -> 14, etc)
+ * Rewrites roman numerals up to 20 as digits (V -> 5, X -> 10, XIV -> 14, etc). Only changes whole words (so it
+ * won't change "civilization" to "c41l1zat1on" lol)
  */
 [[nodiscard]] std::string foldRomanNumerals(std::string_view value);
 

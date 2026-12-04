@@ -13,11 +13,11 @@
 //
 // The numbers come from measurement on a MacBook Pro: the sink reports drain in 10.67 ms steps and
 // nothing else, and the device's true rate sits about 9 parts per million off nominal.
+namespace firelight::audio {
 namespace {
 
 constexpr int BYTES_PER_FRAME = 4; // stereo int16
 
-// TODO
 // What the controller is up against for one run
 struct SimConfig {
   // Fractional difference between the device's real rate and its nominal one
@@ -324,4 +324,5 @@ TEST(AudioDrcSimulationTest, HoldsTheSmallestBufferAgainstUnevenDelivery) {
   EXPECT_EQ(result.overruns, 0);
   EXPECT_LT(alternatingSwing(tail(result.requestedRatio)), 1e-4)
       << "the correction is swinging in step with the core's batches";
+}
 }

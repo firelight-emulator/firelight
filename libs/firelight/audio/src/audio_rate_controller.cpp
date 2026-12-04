@@ -7,6 +7,7 @@ namespace {
 constexpr int BYTES_PER_FRAME = 4; // interleaved stereo int16
 } // namespace
 
+namespace firelight::audio {
 void AudioRateController::reset() {
   m_averageUsedBytes = -1.0;
   m_standingCorrection = 0.0;
@@ -49,4 +50,6 @@ double AudioRateController::computeCompensation(const int usedBytes, const int b
 
   // A buffer sitting exactly on target is left alone
   return std::clamp(proportional + m_standingCorrection, -MAX_CORRECTION, MAX_CORRECTION);
+}
+
 }

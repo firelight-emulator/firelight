@@ -9,6 +9,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 }
 
+namespace firelight::audio {
 /// Resamples interleaved stereo S16 audio to a different sample rate, applying a compensation delta for
 /// Dynamic Rate Control (DRC) to keep the audio sink buffer near 50% full
 class AudioResampler {
@@ -65,3 +66,4 @@ private:
   // can be applied. Without it a core handing over small batches loses their share of the correction
   double m_compensationRemainder = 0.0;
 };
+} // namespace firelight::audio

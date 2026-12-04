@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 #include <vector>
 
+namespace firelight::audio {
 namespace {
+
 constexpr int DEVICE_RATE = 48000;
 constexpr int CD_RATE = 44100;
 constexpr int GAME_BOY_RATE = 32768;
@@ -293,4 +295,5 @@ TEST(AudioResamplerTest, ThroughputHoldsForAConstantSmallBatchUpsampling) {
   constexpr auto expected = static_cast<double>(BATCH * CALLS) * DEVICE_RATE / CD_RATE;
   EXPECT_NEAR(static_cast<double>(outFrames) / expected, 1.0, 0.0005)
       << (static_cast<double>(outFrames) / expected - 1.0) * 1e6 << " ppm";
+}
 }

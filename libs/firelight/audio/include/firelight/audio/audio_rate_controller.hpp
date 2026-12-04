@@ -1,10 +1,11 @@
 #pragma once
 
+namespace firelight::audio {
+
 /// Nudges the playback rate to keep the audio sink buffer near half full. Useful when the source clock and the target
 /// clock don't agree exactly
 class AudioRateController {
 public:
-
   /// The most the rate may be pulled either way, as a fraction of the output rate. Leaves room for real clock
   /// mismatches while stopping a buffer in trouble from bending the pitch far
   static constexpr double MAX_CORRECTION = 0.02;
@@ -43,3 +44,4 @@ private:
   /// target
   double m_standingCorrection = 0.0;
 };
+} // namespace firelight::audio

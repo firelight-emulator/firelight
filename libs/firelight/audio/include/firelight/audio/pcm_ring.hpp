@@ -11,7 +11,6 @@ namespace firelight::audio {
 /// side waits nor allocates
 class PcmRing {
 public:
-
   /// @param capacitySamples How many samples the ring holds, rounded up to a power of two
   explicit PcmRing(size_t capacitySamples);
 

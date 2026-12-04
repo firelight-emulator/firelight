@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+namespace firelight::audio {
 namespace {
 constexpr int CAPACITY = 16384;
 constexpr int FRAMES_PER_CALL = 800;
@@ -103,4 +104,5 @@ TEST(AudioRateControllerTest, SmoothingScalesWithTheBuffer) {
   };
 
   EXPECT_NEAR(audioToConverge(CAPACITY * 2), audioToConverge(CAPACITY) * 2.0, audioToConverge(CAPACITY) * 0.3);
+}
 }

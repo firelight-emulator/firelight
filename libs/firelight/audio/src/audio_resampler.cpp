@@ -8,6 +8,8 @@ extern "C" {
 #include <libavutil/samplefmt.h>
 }
 
+namespace firelight::audio {
+
 AudioResampler::~AudioResampler() {
   if (m_swrContext) {
     swr_free(&m_swrContext);
@@ -116,4 +118,5 @@ std::vector<int16_t> AudioResampler::process(const int16_t *data, const size_t n
 
   output.resize(static_cast<size_t>(outSamples) * 2);
   return output;
+}
 }
