@@ -3,7 +3,7 @@
 #include "../libretro/core.hpp"
 #include "../manager_accessor.hpp"
 #include "cpr/cpr.h"
-#include "rcheevos/rc_consoles.h"
+#include <rc_consoles.h>
 #include <QThreadPool>
 #include <algorithm>
 #include <cstdio>
@@ -314,7 +314,7 @@ void RAClient::loadGame(int platformId, const QString &contentMd5) {
           rc_client_get_user_game_summary(client, &gameSummary);
 
           auto numEarned = gameSummary.num_unlocked_achievements;
-          auto numTotal = gameSummary.num_core_achievements;
+          auto numTotal = gameSummary.num_promoted_achievements;
 
           char buffer[256];
 
@@ -443,7 +443,7 @@ std::optional<User> RAClient::getCurrentUser() const {
   User user;
   user.username = data->username;
   user.token = data->token;
-  user.points = data->score_softcore;
+  user.points = data->score_casual;
   user.hardcore_points = data->score;
 
   return {user};
@@ -553,7 +553,7 @@ int RAClient::numPoints() const {
     return 0;
   }
 
-  return userInfo->score_softcore;
+  return userInfo->score_casual;
 }
 
 QString RAClient::avatarUrl() const {

@@ -3,8 +3,8 @@
 #include <QAbstractItemModel>
 
 #include "ra_http_client.hpp"
-#include "rcheevos/rc_client.h"
-#include "rcheevos/rc_libretro.h"
+#include <rc_client.h>
+#include <rc_libretro.h>
 #include <QJsonObject>
 #include <QMap>
 #include <QTimer>
