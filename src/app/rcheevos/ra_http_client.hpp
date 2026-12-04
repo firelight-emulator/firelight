@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rcheevos/rc_client.h"
+#include <rc_client.h>
 #include <string>
 
 namespace firelight::achievements {

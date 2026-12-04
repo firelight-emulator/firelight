@@ -4,7 +4,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <qdiriterator.h>
-#include <rcheevos/rc_hash.h>
+#include <rc_hash.h>
 #include <spdlog/spdlog.h>
 
 #include "../platform_metadata.hpp"

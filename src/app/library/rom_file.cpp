@@ -5,7 +5,7 @@
 #include <archive.h>
 #include <archive_entry.h>
 #include <qcryptographichash.h>
-#include <rcheevos/rc_hash.h>
+#include <rc_hash.h>
 #include <spdlog/spdlog.h>
 #include <zlib.h>
 
