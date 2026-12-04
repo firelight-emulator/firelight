@@ -6,7 +6,7 @@ namespace firelight::util {
 
 using namespace std::chrono;
 
-/** A timer on a clock that only moves when the test advances m_now */
+// A timer on a clock that only moves when the test advances m_now
 class TimerTest : public testing::Test {
 protected:
   steady_clock::time_point m_now{hours(1)};
