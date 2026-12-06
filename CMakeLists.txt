@@ -107,6 +107,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/rcheevos.cmake)
 ##################################################
 add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
+add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/util)
 
