@@ -1,6 +1,6 @@
 #include "input_mapping.hpp"
 
-#include "input/gamepad_input.hpp"
+#include <firelight/input/gamepad_input.hpp>
 
 namespace firelight::input {
 InputMapping::InputMapping(const int id, const int profileId, int platformId,

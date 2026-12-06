@@ -1,4 +1,5 @@
-#include "yay_0_codec.hpp"
+#include <firelight/patching/yay_0_codec.hpp>
+
 #include <cstdio>
 #include <cstring>
 
@@ -15,7 +16,7 @@ struct Header {
 // https://github.com/pmret/papermario/blob/main/tools/splat/util/n64/Yay0decompress.c
 std::vector<uint8_t> Yay0Codec::decompress(const uint8_t *data) {
 
-  // Fun little test that checks if the system is big or little endian.
+  // Fun little test that checks if the system is big or little endian
   unsigned int num = 1;
   const char *test = reinterpret_cast<char *>(&num);
 
@@ -28,18 +29,12 @@ std::vector<uint8_t> Yay0Codec::decompress(const uint8_t *data) {
   Header header{};
 
   header.magic = data[0] << 24 | data[1] << 16 | data[2] << 8 | data[3];
-  header.uncompressedLength =
-      data[4] << 24 | data[5] << 16 | data[6] << 8 | data[7];
+  header.uncompressedLength = data[4] << 24 | data[5] << 16 | data[6] << 8 | data[7];
   header.opsAddr = data[8] << 24 | data[9] << 16 | data[10] << 8 | data[11];
   header.dataAddr = data[12] << 24 | data[13] << 16 | data[14] << 8 | data[15];
 
-  // printf("magic: %0x\n", header.magic);
-  // printf("uncompressed: %u\n", header.uncompressedLength);
-  // printf("opPtr: %0x\n", header.opsAddr);
-  // printf("dataPtr: %0x\n", header.dataAddr);
-
-  const auto dest = new uint8_t[header.uncompressedLength];
-  auto dstPtr = dest;
+  std::vector<uint8_t> result(header.uncompressedLength);
+  auto dstPtr = result.data();
 
   const auto srcPtr = data;
 
@@ -61,8 +56,7 @@ std::vector<uint8_t> Yay0Codec::decompress(const uint8_t *data) {
       *dstPtr++ = *uncData++;
       written++;
     } else {
-      const uint16_t op =
-          dataBigEndian ? ops[0] << 8 | ops[1] : ops[1] << 8 | ops[0];
+      const uint16_t op = dataBigEndian ? ops[0] << 8 | ops[1] : ops[1] << 8 | ops[0];
       ops += 2;
 
       written += copy = op >> 12 ? 2 + (op >> 12) : 18 + *uncData++;
@@ -73,9 +67,6 @@ std::vector<uint8_t> Yay0Codec::decompress(const uint8_t *data) {
       }
     }
   }
-
-  std::vector<uint8_t> result(header.uncompressedLength);
-  memcpy(result.data(), dest, header.uncompressedLength);
 
   return result;
 }

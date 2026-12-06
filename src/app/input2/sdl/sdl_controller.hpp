@@ -1,14 +1,15 @@
 #pragma once
 
-#include <memory>
-
-#include <SDL_gamecontroller.h>
-#include <string>
-
 #include "input/gamepad_type.hpp"
 #include "input/profiles/shortcut_mapping.hpp"
 #include "input2/device_identifier.hpp"
 #include "input2/gamepad.hpp"
+
+#include <firelight/input/gamepad_input.hpp>
+
+#include <SDL_gamecontroller.h>
+#include <memory>
+#include <string>
 
 namespace firelight::input {
 class SdlController : public IGamepad {

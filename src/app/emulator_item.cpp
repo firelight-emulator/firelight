@@ -9,8 +9,8 @@
 #include "platform_metadata.hpp"
 
 #include <library/rom_file.hpp>
-#include <patching/bps_patch.hpp>
-#include <patching/ups_patch.hpp>
+#include <firelight/patching/bps_patch.hpp>
+#include <firelight/patching/ups_patch.hpp>
 
 void EmulatorItem::mouseMoveEvent(QMouseEvent *event) {
   const auto pos = event->position();

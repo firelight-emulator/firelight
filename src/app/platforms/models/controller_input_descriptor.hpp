@@ -1,5 +1,5 @@
 #pragma once
-#include "input/gamepad_input.hpp"
+#include <firelight/input/gamepad_input.hpp>
 
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>

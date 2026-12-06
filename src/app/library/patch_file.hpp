@@ -1,8 +1,9 @@
 #pragma once
-#include "../patching/bps_patch.hpp"
-#include "../patching/ips_patch.hpp"
-#include "../patching/rom_patch.hpp"
-#include "../patching/ups_patch.hpp"
+
+#include <firelight/patching/bps_patch.hpp>
+#include <firelight/patching/ips_patch.hpp>
+#include <firelight/patching/rom_patch.hpp>
+#include <firelight/patching/ups_patch.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -13,6 +14,7 @@ namespace firelight::library {
 class PatchFile {
 public:
   enum PatchType { UNKNOWN, IPS, BPS, UPS, XDELTA };
+
   ~PatchFile() = default;
   PatchFile() = default;
   int m_id = 0;
@@ -31,8 +33,7 @@ public:
   [[nodiscard]] PatchType getType() const;
 
   // bool isValid();
-  [[nodiscard]] std::vector<uint8_t>
-  patch(const std::vector<uint8_t> &data) const;
+  [[nodiscard]] std::vector<uint8_t> patch(const std::vector<uint8_t> &data) const;
 
 private:
   bool m_valid = false;
