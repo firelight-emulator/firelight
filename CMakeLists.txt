@@ -107,6 +107,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/rcheevos.cmake)
 ##################################################
 add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
+add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -265,11 +266,11 @@ target_link_libraries(firelight_lib PUBLIC
         spdlog::spdlog
         cpr::cpr
         library
-        patching
         rcheevos
         discord
         firelight_util
         firelight_audio
+        firelight_patching
         firelight_activity
 )
 

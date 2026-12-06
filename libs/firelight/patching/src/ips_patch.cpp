@@ -1,5 +1,7 @@
-#include "ips_patch.hpp"
+// TODO: NEEDS REVIEW
+#include <firelight/patching/ips_patch.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -20,6 +22,7 @@ IPSPatch::IPSPatch(const std::string &path) {
 
   *this = IPSPatch(data);
 }
+
 IPSPatch::IPSPatch(const std::vector<uint8_t> &data) {
   auto cursor = data.data();
   // Skip PATCH header
@@ -66,15 +69,10 @@ IPSPatch::IPSPatch(const std::vector<uint8_t> &data) {
   }
 }
 
-std::vector<uint8_t>
-IPSPatch::patchRom(const std::vector<uint8_t> &data) const {
-  const auto last = records[records.size() - 1];
-
-  const auto totalLen = last.offset + (last.data.size() * last.numTimesToWrite);
-
+std::vector<uint8_t> IPSPatch::patchRom(const std::vector<uint8_t> &data) const {
   auto size = data.size();
-  if (totalLen > data.size()) {
-    size = totalLen;
+  for (const auto &record : records) {
+    size = std::max(size, record.offset + record.data.size() * record.numTimesToWrite);
   }
 
   std::vector<uint8_t> result(size);
@@ -88,8 +86,7 @@ IPSPatch::patchRom(const std::vector<uint8_t> &data) const {
     std::vector<uint8_t> dataToWrite;
 
     for (int i = 0; i < record.numTimesToWrite; ++i) {
-      dataToWrite.insert(dataToWrite.end(), record.data.begin(),
-                         record.data.end());
+      dataToWrite.insert(dataToWrite.end(), record.data.begin(), record.data.end());
     }
     memcpy(cursor, dataToWrite.data(), dataToWrite.size());
 

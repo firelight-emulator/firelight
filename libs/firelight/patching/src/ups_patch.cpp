@@ -1,6 +1,8 @@
-#include "ups_patch.hpp"
-#include "util.hpp"
+// TODO: NEEDS REVIEW
+#include <firelight/patching/ups_patch.hpp>
+#include <firelight/patching/util.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -39,14 +41,11 @@ UPSPatch::UPSPatch(const std::vector<uint8_t> &data) {
     records.emplace_back(UPSPatchRecord{relativeOffset, XORdifferences});
   }
 
-  inputFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 |
-                           data[index + 1] << 8 | data[index];
+  inputFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 | data[index + 1] << 8 | data[index];
   index += 4;
-  outputFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 |
-                            data[index + 1] << 8 | data[index];
+  outputFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 | data[index + 1] << 8 | data[index];
   index += 4;
-  patchFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 |
-                           data[index + 1] << 8 | data[index];
+  patchFileCRC32Checksum = data[index + 3] << 24 | data[index + 2] << 16 | data[index + 1] << 8 | data[index];
 
   auto crc = crc32(0L, nullptr, 0);
   crc = crc32(crc, data.data(), data.size() - 4);
@@ -56,32 +55,31 @@ UPSPatch::UPSPatch(const std::vector<uint8_t> &data) {
   }
 }
 
-std::vector<uint8_t>
-UPSPatch::patchRom(const std::vector<uint8_t> &data) const {
+std::vector<uint8_t> UPSPatch::patchRom(const std::vector<uint8_t> &data) const {
   std::vector<uint8_t> patchedRom(outputFileSize);
 
-  std::copy(data.begin(), data.end(), patchedRom.begin());
+  std::copy_n(data.begin(), std::min<size_t>(data.size(), patchedRom.size()), patchedRom.begin());
 
-  auto romCursor = data.begin();
-  auto patchedRomCursor = patchedRom.begin();
-
+  size_t position = 0;
   for (const auto &record : records) {
-    romCursor += record.offset;
-    patchedRomCursor += record.offset;
+    position += record.offset;
 
-    for (const uint8_t i : record.data) {
-      *patchedRomCursor = (romCursor > data.end() ? 0x00 : *romCursor) ^ i;
+    for (const uint8_t xorByte : record.data) {
+      if (position < patchedRom.size()) {
+        const uint8_t inputByte = position < data.size() ? data[position] : 0x00;
+        patchedRom[position] = inputByte ^ xorByte;
+      }
 
-      ++patchedRomCursor;
-      ++romCursor;
+      ++position;
     }
 
-    ++patchedRomCursor;
-    ++romCursor;
+    ++position;
   }
 
   return patchedRom;
 }
+
 std::vector<UPSPatchRecord> UPSPatch::getRecords() const { return records; }
+
 bool UPSPatch::isValid() const { return m_isValid; }
 } // namespace firelight::patching

@@ -1,6 +1,8 @@
 #include "patch_file.hpp"
 
-#include "../patching/rom_patch.hpp"
+#include <firelight/patching/bps_patch.hpp>
+#include <firelight/patching/ips_patch.hpp>
+#include <firelight/patching/ups_patch.hpp>
 
 #include <fstream>
 
@@ -37,6 +39,7 @@ bool PatchFile::load() {
 }
 
 PatchFile::PatchType PatchFile::getType() const { return m_patchType; }
+
 // bool PatchFile::isValid() {}
 
 std::vector<uint8_t> PatchFile::patch(const std::vector<uint8_t> &data) const {

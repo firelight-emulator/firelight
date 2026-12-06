@@ -1,6 +1,6 @@
 #pragma once
 
-#include "input/gamepad_input.hpp"
+#include <firelight/input/gamepad_input.hpp>
 #include "input/platform_input_descriptor.hpp"
 
 #include <firelight/libretro/retropad.hpp>
