@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include "emulator_item.hpp"
 #include <QQuickWindow>
 #include <rhi/qrhi_platform.h>
