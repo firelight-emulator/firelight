@@ -1,5 +1,7 @@
 #include "shortcut_mapping.hpp"
 
+#include <firelight/input/gamepad_input.hpp>
+
 namespace firelight::input {
 
 ShortcutMapping::ShortcutMapping(

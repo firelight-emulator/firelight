@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/yay_0_codec.hpp>
 
 #include <cstdio>

@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/util.hpp>
 
 #include <gtest/gtest.h>

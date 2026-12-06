@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include "gtest/gtest.h"
 
 #include <firelight/patching/pm_star_rod_mod_patch.hpp>
@@ -23,7 +22,6 @@ protected:
   void TearDown() override {}
 };
 
-// TODO
 // @brief Test PM Star Rod mod patch constructor and record parsing
 //
 // Verifies that a compressed .mod file can be loaded, decompressed using Yay0,
@@ -45,7 +43,6 @@ TEST_F(PMStarRodModPatchTest, ConstructorTest) {
   ASSERT_EQ(patch.getRecords().size(), 5);
 }
 
-// TODO
 // @brief Test PM Star Rod mod patch application to an N64 ROM
 //
 // Verifies that a PM Star Rod mod patch can be successfully applied to an
@@ -82,12 +79,10 @@ TEST_F(PMStarRodModPatchTest, PatchRomTest) {
   ASSERT_EQ(crc, 0x74F75271);
 }
 
-// TODO
 // @brief Test that the output size comes from whichever mod record reaches furthest, not the last one
 TEST_F(PMStarRodModPatchTest, EarlierRecordReachingFurtherSetsTheSize) {
   const std::vector<uint8_t> input(4);
 
-  // TODO
   // A 6-byte record at offset 2, then a 1-byte record at offset 0
   const std::vector<uint8_t> patchData = {'P', 'M', 'S', 'R', 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 6,
                                           1,   2,   3,   4,   5, 6, 0, 0, 0, 0, 0, 0, 0, 1, 9};
@@ -97,7 +92,6 @@ TEST_F(PMStarRodModPatchTest, EarlierRecordReachingFurtherSetsTheSize) {
   ASSERT_EQ(patch.patchRom(input), expected);
 }
 
-// TODO
 // @brief Test that a mod patch with no records returns the input unchanged
 TEST_F(PMStarRodModPatchTest, EmptyPatchReturnsTheInput) {
   const std::vector<uint8_t> input = {1, 2, 3, 4};

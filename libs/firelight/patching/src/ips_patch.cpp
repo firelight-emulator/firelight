@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/ips_patch.hpp>
 
 #include <algorithm>

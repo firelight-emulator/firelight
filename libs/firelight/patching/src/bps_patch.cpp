@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/bps_patch.hpp>
 #include <firelight/patching/util.hpp>
 

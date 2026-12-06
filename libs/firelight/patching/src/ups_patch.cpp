@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/ups_patch.hpp>
 #include <firelight/patching/util.hpp>
 

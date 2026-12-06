@@ -1,5 +1,4 @@
 #pragma once
-#include "gamepad_input.hpp"
 #include <vector>
 
 namespace firelight::input {

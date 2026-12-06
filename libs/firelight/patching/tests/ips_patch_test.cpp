@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/ips_patch.hpp>
 
 #include <filesystem>
@@ -17,7 +16,6 @@ constexpr auto ROM_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/goodboy-demo-en.gba";
 // ROM hacking and game modifications
 class IPSPatchTest : public testing::Test {};
 
-// TODO
 // @brief Test IPS patch constructor and record parsing
 //
 // Verifies that an IPS patch file is correctly parsed, with all patch records
@@ -43,7 +41,6 @@ TEST_F(IPSPatchTest, ConstructorTest) {
   }
 }
 
-// TODO
 // @brief Test IPS patch application to ROM data
 //
 // Verifies that an IPS patch can be successfully applied to ROM data and that
@@ -69,12 +66,10 @@ TEST_F(IPSPatchTest, PatchRomTest) {
   ASSERT_EQ(crc, 0xD1177639);
 }
 
-// TODO
 // @brief Test that the output size comes from whichever IPS record reaches furthest, not the last one
 TEST_F(IPSPatchTest, EarlierRecordReachingFurtherSetsTheSize) {
   const std::vector<uint8_t> input(4);
 
-  // TODO
   // A 6-byte record at offset 2, then a 1-byte record at offset 0
   const std::vector<uint8_t> patchData = {'P', 'A', 'T', 'C',  'H',  0x00, 0x00, 0x02, 0x00, 0x06, 1,   2,  3,
                                           4,   5,   6,   0x00, 0x00, 0x00, 0x00, 0x01, 9,    'E',  'O', 'F'};
@@ -84,7 +79,6 @@ TEST_F(IPSPatchTest, EarlierRecordReachingFurtherSetsTheSize) {
   ASSERT_EQ(patch.patchRom(input), expected);
 }
 
-// TODO
 // @brief Test that an IPS patch with no records returns the input unchanged
 TEST_F(IPSPatchTest, EmptyPatchReturnsTheInput) {
   const std::vector<uint8_t> input = {1, 2, 3, 4};

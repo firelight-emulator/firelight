@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/ups_patch.hpp>
 
 #include <filesystem>
@@ -21,7 +20,6 @@ protected:
   void TearDown() override {}
 };
 
-// TODO
 // @brief Test UPS patch constructor and record validation
 //
 // Verifies that a UPS patch file is correctly parsed, extracting patch records,
@@ -74,15 +72,12 @@ TEST_F(UPSPatchTest, PatchRomTest) {
   ASSERT_EQ(crc, patch.getOutputFileCRC32Checksum());
 }
 
-// TODO
 // @brief Test that a UPS patch that grows the ROM reads the input past its end as zero
 TEST_F(UPSPatchTest, GrowingPatchReadsPastInputAsZero) {
-  // TODO
   // Two bytes of input, with 0xEE left in the memory just past its end
   std::vector<uint8_t> input = {0x10, 0x20, 0xEE, 0xEE};
   input.resize(2);
 
-  // TODO
   // 2 bytes in, 4 bytes out, one record XORing positions 1 to 3, then three zeroed checksums
   const std::vector<uint8_t> patchData = {'U', 'P', 'S', '1', 0x82, 0x84, 0x81, 0x01, 0x05, 0x06, 0x00, 0,
                                           0,   0,   0,   0,   0,    0,    0,    0,    0,    0,    0};
@@ -92,12 +87,10 @@ TEST_F(UPSPatchTest, GrowingPatchReadsPastInputAsZero) {
   ASSERT_EQ(patch.patchRom(input), expected);
 }
 
-// TODO
 // @brief Test that a UPS patch can make the ROM smaller
 TEST_F(UPSPatchTest, ShrinkingPatchDropsInputPastTheOutput) {
   const std::vector<uint8_t> input = {0x01, 0x02, 0x03, 0x04};
 
-  // TODO
   // 4 bytes in, 2 bytes out, one record XORing positions 1 to 3, then three zeroed checksums
   const std::vector<uint8_t> patchData = {'U', 'P', 'S', '1', 0x84, 0x82, 0x81, 0x20, 0x03, 0x04, 0x00, 0,
                                           0,   0,   0,   0,   0,    0,    0,    0,    0,    0,    0};

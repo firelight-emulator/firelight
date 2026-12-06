@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/pm_star_rod_mod_patch.hpp>
 
 #include <algorithm>

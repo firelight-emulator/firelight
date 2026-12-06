@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include <firelight/patching/bps_patch.hpp>
 
 #include <filesystem>
@@ -18,14 +17,12 @@ constexpr auto ROM_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/240pSuite.z64";
 // advanced binary patch format with built-in error detection and metadata support
 class BPSPatchTest : public testing::Test {};
 
-// TODO
 // @brief Test BPS patch constructor and metadata parsing
 //
 // Verifies that a BPS patch file is correctly parsed, extracting input/output
 // file sizes, metadata, patch actions, and CRC32 checksums. Tests against a
 // well-formatted BPS file with 16 patch actions covering every action type
 TEST_F(BPSPatchTest, ConstructorTest) {
-  // TODO
   // Each one is type, length, relative offset
   const std::vector<std::tuple<int64_t, int64_t, int64_t>> expectedActions = {
       {0, 32, 0},           {1, 20, 0},        {0, 65484, 0},         {1, 1, 0},

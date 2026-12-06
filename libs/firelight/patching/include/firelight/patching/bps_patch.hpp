@@ -1,7 +1,6 @@
 #pragma once
 #include "rom_patch.hpp"
 
-#include <stdexcept>
 #include <string>
 
 namespace firelight::patching {
