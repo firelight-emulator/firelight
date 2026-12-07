@@ -3,7 +3,7 @@
 #include <firelight/platforms/platform.hpp>
 
 #include <algorithm>
-#include <platform_metadata.hpp>
+#include <settings/core_option_defaults.hpp>
 #include <settings/platform_emulation_settings.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -93,7 +93,7 @@ CoreConfiguration::getOptionValue(const std::string &key) {
   }
 
   auto defaultValue =
-      firelight::PlatformMetadata::getDefaultConfigValue(m_platform.id, key);
+      firelight::settings::coreOptionDefault(m_platform.id, key);
 
   if (defaultValue.has_value()) {
     spdlog::info("[CoreConfiguration] ...using Firelight default value {}",

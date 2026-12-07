@@ -9,15 +9,16 @@
 #include <spdlog/spdlog.h>
 #include <zlib.h>
 
-#include "../platform_metadata.hpp"
+#include <firelight/platforms/platform_catalog.hpp>
+#include <firelight/platforms/platform_id.hpp>
 
 namespace firelight::library {
 RomFile::RomFile(const QString &path) : m_filePath(path) {
   m_suffix = path.right(path.length() - (path.lastIndexOf('.') + 1)).toLower();
 
   m_platformId =
-      PlatformMetadata::getIdFromFileExtension(m_suffix.toStdString());
-  if (m_platformId == PlatformMetadata::PLATFORM_ID_UNKNOWN) {
+      platforms::platformIdForExtension(m_suffix.toStdString());
+  if (m_platformId == platforms::PLATFORM_ID_UNKNOWN) {
     return;
     // TODO: check for other stuff later.
   }
@@ -55,8 +56,8 @@ RomFile::RomFile(const QString &filename, const char *data, const size_t size,
                  .toLower();
 
   m_platformId =
-      PlatformMetadata::getIdFromFileExtension(m_suffix.toStdString());
-  if (m_platformId == PlatformMetadata::PLATFORM_ID_UNKNOWN) {
+      platforms::platformIdForExtension(m_suffix.toStdString());
+  if (m_platformId == platforms::PLATFORM_ID_UNKNOWN) {
     // TODO: check for other stuff later.
   }
 
@@ -193,7 +194,7 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
   // }
 
   switch (m_platformId) {
-  case PlatformMetadata::PLATFORM_ID_NES:
+  case platforms::PLATFORM_ID_NES:
     m_contentBytes = fileBytes;
 
     // Disregard the header for hashing but keep it for the content.
@@ -207,7 +208,7 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
                           .toHex();
     }
     return;
-  case PlatformMetadata::PLATFORM_ID_SNES:
+  case platforms::PLATFORM_ID_SNES:
     m_contentBytes = fileBytes;
 
     if (fileBytes.size() % 1024 == 512) {
@@ -221,7 +222,7 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
                           .toHex();
     }
     return;
-  case PlatformMetadata::PLATFORM_ID_N64: {
+  case platforms::PLATFORM_ID_N64: {
     static const QByteArray Z64_SIGNATURE = "\x80\x37\x12\x40";
     static const QByteArray V64_SIGNATURE = "\x37\x80\x40\x12";
     static const QByteArray N64_SIGNATURE = "\x40\x12\x37\x80";
@@ -260,12 +261,12 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
     }
     return;
   }
-  case PlatformMetadata::PLATFORM_ID_GAMEBOY:
-  case PlatformMetadata::PLATFORM_ID_GAMEBOY_COLOR:
-  case PlatformMetadata::PLATFORM_ID_GAMEBOY_ADVANCE:
-  case PlatformMetadata::PLATFORM_ID_SEGA_GENESIS:
-  case PlatformMetadata::PLATFORM_ID_SEGA_GAMEGEAR:
-  case PlatformMetadata::PLATFORM_ID_SEGA_MASTER_SYSTEM:
+  case platforms::PLATFORM_ID_GAMEBOY:
+  case platforms::PLATFORM_ID_GAMEBOY_COLOR:
+  case platforms::PLATFORM_ID_GAMEBOY_ADVANCE:
+  case platforms::PLATFORM_ID_SEGA_GENESIS:
+  case platforms::PLATFORM_ID_SEGA_GAMEGEAR:
+  case platforms::PLATFORM_ID_SEGA_MASTER_SYSTEM:
     m_contentHash =
         QCryptographicHash::hash(fileBytes, QCryptographicHash::Algorithm::Md5)
             .toHex();
@@ -325,20 +326,19 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
     case 20:
       rcConsoleId = RC_CONSOLE_PSP;
       break;
-    case PlatformMetadata::PLATFORM_ID_SUPERGRAFX:
-    case PlatformMetadata::PLATFORM_ID_TURBOGRAFX16:
+    case platforms::PLATFORM_ID_TURBOGRAFX16:
       rcConsoleId = RC_CONSOLE_PC_ENGINE;
       break;
-    case PlatformMetadata::PLATFORM_ID_POKEMON_MINI:
+    case platforms::PLATFORM_ID_POKEMON_MINI:
       rcConsoleId = RC_CONSOLE_POKEMON_MINI;
       break;
-    case PlatformMetadata::PLATFORM_ID_WONDERSWAN:
+    case platforms::PLATFORM_ID_WONDERSWAN:
       rcConsoleId = RC_CONSOLE_WONDERSWAN;
       break;
-    case PlatformMetadata::PLATFORM_ID_SG1000:
+    case platforms::PLATFORM_ID_SG1000:
       rcConsoleId = RC_CONSOLE_SG1000;
       break;
-    case PlatformMetadata::PLATFORM_ID_NEOGEO_POCKET:
+    case platforms::PLATFORM_ID_NEOGEO_POCKET:
       rcConsoleId = RC_CONSOLE_NEOGEO_POCKET;
       break;
     default:

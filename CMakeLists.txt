@@ -216,6 +216,7 @@ add_library(firelight_lib
         src/app/emulation/emulator_instance.cpp
         src/app/settings/emulation_setting.hpp
         src/app/settings/platform_emulation_settings.cpp
+        src/app/settings/core_option_defaults.cpp
         src/gui/models/game_activity_list_model.cpp
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp

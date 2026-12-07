@@ -1,7 +1,7 @@
 #include "shortcuts_model.hpp"
 
 #include <input/keyboard_input_handler.hpp>
-#include <platform_metadata.hpp>
+#include <firelight/input/gamepad_input.hpp>
 
 namespace firelight::gui {
 ShortcutsModel::ShortcutsModel(
@@ -31,7 +31,7 @@ ShortcutsModel::ShortcutsModel(
               static_cast<Qt::Key>(input)));
         } else {
           item.modifierNames.append(
-              QString::fromStdString(PlatformMetadata::getInputName(
+              QString::fromStdString(input::displayName(
                   static_cast<input::GamepadInput>(input))));
         }
       }
@@ -43,7 +43,7 @@ ShortcutsModel::ShortcutsModel(
         item.inputName = input::KeyboardInputHandler::getKeyLabel(
             static_cast<Qt::Key>(item.input));
       } else {
-        item.inputName = QString::fromStdString(PlatformMetadata::getInputName(
+        item.inputName = QString::fromStdString(input::displayName(
             static_cast<input::GamepadInput>(item.input)));
       }
     } else {
@@ -151,7 +151,7 @@ void ShortcutsModel::setMapping(int shortcut, QList<int> modifiers, int input) {
             static_cast<Qt::Key>(modifier)));
       } else {
         item.modifierNames.append(
-            QString::fromStdString(PlatformMetadata::getInputName(
+            QString::fromStdString(input::displayName(
                 static_cast<input::GamepadInput>(modifier))));
       }
     }
@@ -161,7 +161,7 @@ void ShortcutsModel::setMapping(int shortcut, QList<int> modifiers, int input) {
       item.inputName = input::KeyboardInputHandler::getKeyLabel(
           static_cast<Qt::Key>(item.input));
     } else {
-      item.inputName = QString::fromStdString(PlatformMetadata::getInputName(
+      item.inputName = QString::fromStdString(input::displayName(
           static_cast<input::GamepadInput>(item.input)));
     }
 

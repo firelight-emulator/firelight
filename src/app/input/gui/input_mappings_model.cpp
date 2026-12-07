@@ -1,10 +1,10 @@
 
 #include "input_mappings_model.hpp"
 
+#include <firelight/input/gamepad_input.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <input/keyboard_input_handler.hpp>
-#include <platform_metadata.hpp>
 
 namespace firelight::input {
 InputMappingsModel::InputMappingsModel(QObject *parent)
@@ -112,7 +112,7 @@ void InputMappingsModel::setMapping(const int originalInput, int mappedInput) {
       item.isDefault = false;
     } else {
       item.mappedInputName =
-          QString::fromStdString(PlatformMetadata::getInputName(
+          QString::fromStdString(input::displayName(
               static_cast<GamepadInput>(item.mappedInput)));
       item.isDefault = item.originalInput == item.mappedInput;
     }
@@ -167,7 +167,7 @@ void InputMappingsModel::resetToDefault(int originalInput) {
                 static_cast<Qt::Key>(item.mappedInput));
           } else {
             item.mappedInputName =
-                QString::fromStdString(PlatformMetadata::getInputName(
+                QString::fromStdString(input::displayName(
                     static_cast<GamepadInput>(item.mappedInput)));
           }
           item.isDefault = true;
@@ -316,7 +316,7 @@ void InputMappingsModel::refreshMappings() {
           static_cast<Qt::Key>(item.mappedInput));
     } else {
       item.mappedInputName = QString::fromStdString(
-          PlatformMetadata::getInputName(static_cast<GamepadInput>(value)));
+          input::displayName(static_cast<GamepadInput>(value)));
     }
 
     m_items.append(item);
