@@ -109,6 +109,7 @@ add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
+add_subdirectory(libs/firelight/platforms)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -153,7 +154,6 @@ set_source_files_properties(qml/AppearanceSettings.qml PROPERTIES QT_QML_SINGLET
 add_library(firelight_lib
         src/app/libretro/core.cpp
         src/app/libretro/game.cpp
-        src/app/db/sqlite_content_database.cpp
         src/app/input2/sdl/sdl_controller.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
@@ -199,7 +199,6 @@ add_library(firelight_lib
         src/app/saves/gui/save_files_item.cpp
         src/app/library/gui/content_directory_model.cpp
         src/app/input/gui/input_mappings_model.cpp
-        src/app/platforms/platform_service.cpp
         src/app/input/profiles/shortcut_mapping.cpp
         src/app/input2/input_service.cpp
         src/app/input2/gamepad_profile.cpp
@@ -216,6 +215,7 @@ add_library(firelight_lib
         src/app/emulation/emulation_service.cpp
         src/app/emulation/emulator_instance.cpp
         src/app/settings/emulation_setting.hpp
+        src/app/settings/platform_emulation_settings.cpp
         src/gui/models/game_activity_list_model.cpp
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp
@@ -272,6 +272,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_util
         firelight_audio
         firelight_patching
+        firelight_platforms
         firelight_activity
 )
 
@@ -384,7 +385,6 @@ add_executable(fl_test
         tests/app/library/playlist_test.cpp
         tests/app/library/library_entry_test.cpp
         tests/app/db/daos/savefile_metadata_test.cpp
-        tests/app/db/sqlite_content_database_test.cpp
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
         tests/app/settings/sqlite_settings_repository_test.cpp
         tests/app/settings/settings_service_test.cpp
@@ -392,7 +392,6 @@ add_executable(fl_test
 
         tests/main.cpp
         tests/app/library/sqlite_user_library_test.cpp
-        tests/app/platforms/platform_service_test.cpp
         tests/app/input/input_service_impl_test.cpp
         tests/app/input/test_gamepad.cpp
         tests/app/input/test_gamepad.hpp

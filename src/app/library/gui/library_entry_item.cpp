@@ -1,6 +1,6 @@
 #include "library_entry_item.hpp"
 
-#include <platforms/platform_service.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 namespace firelight {
 LibraryEntryItem::LibraryEntryItem(QQuickItem *parent) {}
@@ -21,10 +21,9 @@ void LibraryEntryItem::setEntryId(const int entryId) {
     m_icon1x1SourceUrl = entry->icon1x1SourceUrl;
     m_platformId = entry->platformId;
 
-    auto platform =
-        platforms::PlatformService::getInstance().getPlatform(m_platformId);
-    if (platform.has_value()) {
-      m_platformIconName = QString::fromStdString(platform.value().slug);
+    const auto platform = platforms::getPlatform(m_platformId);
+    if (platform) {
+      m_platformIconName = QString::fromStdString(platform->slug);
       emit platformIconNameChanged();
     }
 

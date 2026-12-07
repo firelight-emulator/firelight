@@ -1,7 +1,7 @@
 #include "shop_item_model.hpp"
 
 namespace firelight::shop {
-    ShopItemModel::ShopItemModel(db::IContentDatabase &contentDatabase) : m_contentDatabase(contentDatabase) {
+    ShopItemModel::ShopItemModel() {
         m_items.emplace_back(Item{
             .id = 1,
             .title = "Mario Kart 64: Amped Up",

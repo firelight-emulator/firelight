@@ -8,7 +8,6 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QTimer>
-#include <firelight/content_database.hpp>
 #include <library/library_entry.hpp>
 #include <qsettings.h>
 #include <spdlog/spdlog.h>

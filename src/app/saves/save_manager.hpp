@@ -7,7 +7,6 @@
 #include "savefile_info.hpp"
 
 #include <filesystem>
-#include <firelight/content_database.hpp>
 #include <library/library_database.hpp>
 #include <map>
 #include <qfuture.h>

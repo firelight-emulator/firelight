@@ -1,7 +1,5 @@
 #include "save_manager.hpp"
 
-#include "library/library_entry.hpp"
-
 #include <fstream>
 #include <qcryptographichash.h>
 #include <qfile.h>

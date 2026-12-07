@@ -1,7 +1,3 @@
-//
-// Created by alexs on 8/9/2025.
-//
-
 #include "qt_input_service_proxy.hpp"
 
 #include "EventEmitter.h"

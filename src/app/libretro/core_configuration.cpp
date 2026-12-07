@@ -1,10 +1,16 @@
 #include "core_configuration.hpp"
 
+#include <firelight/platforms/platform.hpp>
+
 #include <algorithm>
 #include <platform_metadata.hpp>
-#include <platforms/platform_service.hpp>
+#include <settings/platform_emulation_settings.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
+
+namespace {
+
+}
 
 CoreConfiguration::CoreConfiguration(
     std::string contentHash, firelight::platforms::Platform platform,
@@ -82,7 +88,7 @@ CoreConfiguration::getOptionValue(const std::string &key) {
     return value;
   }
 
-  for (auto option : m_platform.emulationSettings) {
+  for (const auto &option : firelight::settings::emulationSettingsForPlatform(m_platform.id)) {
     if (option.key == key) {
       spdlog::info("[CoreConfiguration] ...using Firelight default value {}",
                    option.defaultValue);

@@ -1,7 +1,7 @@
 #include "AchievementSetItem.hpp"
 
 #include <cpr/cpr.h>
-#include <platforms/platform_service.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 #include <rcheevos/ra_client.hpp>
 #include <rcheevos/ra_constants.h>
 #include <spdlog/spdlog.h>
@@ -21,7 +21,7 @@ void AchievementSetItem::setContentHash(const QString &contentHash) {
     return;
   }
 
-  auto platform = getPlatformService()->getPlatform(entry->platformId);
+  auto platform = platforms::getPlatform(entry->platformId);
   if (!platform) {
     m_hasAchievements = false;
     return;

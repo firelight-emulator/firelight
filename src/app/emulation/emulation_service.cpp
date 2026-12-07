@@ -2,7 +2,7 @@
 
 #include <firelight/event_dispatcher.hpp>
 #include "input2/input_service.hpp"
-#include "platforms/platform_service.hpp"
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <audio/audio_manager.hpp>
 #include <library/rom_file.hpp>
@@ -109,10 +109,10 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     m_currentEntry = entry.value();
     m_currentContentHash = m_currentEntry.contentHash.toStdString();
 
-    auto platform = platforms::PlatformService::getInstance().getPlatform(
+    auto platform = platforms::getPlatform(
         m_currentEntry.platformId);
     if (platform) {
-      m_currentPlatform = platform.value();
+      m_currentPlatform = *platform;
     }
 
     auto coreConfig = std::make_shared<CoreConfiguration>(
