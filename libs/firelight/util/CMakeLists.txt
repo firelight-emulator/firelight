@@ -26,6 +26,7 @@ enable_testing()
 
 add_executable(firelight_util_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/main.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/fuzzy_string_matcher_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/game_metadata_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/strings_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/timer_test.cpp
@@ -38,5 +39,6 @@ target_link_libraries(firelight_util_test
         PRIVATE firelight_util
         PRIVATE nlohmann_json::nlohmann_json
         PRIVATE GTest::gtest
+        PRIVATE Qt6::Core
 )
 gtest_discover_tests(firelight_util_test)
