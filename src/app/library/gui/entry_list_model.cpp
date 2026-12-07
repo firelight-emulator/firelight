@@ -1,6 +1,6 @@
 #include "entry_list_model.hpp"
 
-#include "platforms/platform_service.hpp"
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <emulation/emulation_service.hpp>
 #include <spdlog/spdlog.h>
@@ -70,13 +70,13 @@ QVariant EntryListModel::data(const QModelIndex &index, int role) const {
   case PlatformId:
     return item.entry.platformId;
   case PlatformIconName: {
-    auto platform = platforms::PlatformService::getInstance().getPlatform(
+    const auto platform = platforms::getPlatform(
         item.entry.platformId);
-    if (!platform.has_value()) {
+    if (!platform) {
       return {};
     }
 
-    return QString::fromStdString(platform.value().slug);
+    return QString::fromStdString(platform->slug);
   }
   case ActiveSaveSlot:
     return item.entry.activeSaveSlot;

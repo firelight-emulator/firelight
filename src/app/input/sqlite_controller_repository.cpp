@@ -1,7 +1,8 @@
 #include "sqlite_controller_repository.hpp"
 
-#include "platforms/platform_service.hpp"
 #include "profiles/shortcut_mapping.hpp"
+
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <QDateTime>
 #include <QSqlError>
@@ -177,7 +178,7 @@ SqliteControllerRepository::createProfile(const std::string name) {
   profile->setName(name);
 
   for (const auto &platform :
-       platforms::PlatformService::getInstance().listPlatforms()) {
+       platforms::listPlatforms()) {
     for (const auto &controller : platform.controllerTypes) {
       auto mapping =
           getOrCreateMapping(profile->getId(), platform.id, controller.id);
@@ -280,8 +281,7 @@ SqliteControllerRepository::getProfile(const int id) {
   auto profile = std::make_shared<GamepadProfile>(query.value("id").toInt());
   profile->setName(query.value("name").toString().toStdString());
 
-  for (const auto &platform :
-       platforms::PlatformService::getInstance().listPlatforms()) {
+  for (const auto &platform : platforms::listPlatforms()) {
     for (const auto &controller : platform.controllerTypes) {
       auto mapping =
           getOrCreateMapping(profile->getId(), platform.id, controller.id);

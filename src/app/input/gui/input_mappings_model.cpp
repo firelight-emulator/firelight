@@ -1,8 +1,7 @@
 
 #include "input_mappings_model.hpp"
 
-#include "platforms/models/platform.hpp"
-#include "platforms/platform_service.hpp"
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <input/keyboard_input_handler.hpp>
 #include <platform_metadata.hpp>
@@ -133,8 +132,8 @@ void InputMappingsModel::resetToDefault(int originalInput) {
   }
 
   auto platform =
-      platforms::PlatformService::getInstance().getPlatform(m_platformId);
-  if (!platform.has_value()) {
+      platforms::getPlatform(m_platformId);
+  if (!platform) {
     spdlog::warn("Platform with ID {} not found", m_platformId);
     return;
   }
@@ -190,9 +189,8 @@ void InputMappingsModel::resetAllToDefault() {
     return;
   }
 
-  auto platform =
-      platforms::PlatformService::getInstance().getPlatform(m_platformId);
-  if (!platform.has_value()) {
+  auto platform = platforms::getPlatform(m_platformId);
+  if (!platform) {
     spdlog::warn("Platform with ID {} not found", m_platformId);
     return;
   }
@@ -268,9 +266,8 @@ void InputMappingsModel::refreshMappings() {
     return;
   }
 
-  auto platform =
-      platforms::PlatformService::getInstance().getPlatform(m_platformId);
-  if (!platform.has_value()) {
+  auto platform = platforms::getPlatform(m_platformId);
+  if (!platform) {
     spdlog::warn("Platform with ID {} not found", m_platformId);
     return;
   }

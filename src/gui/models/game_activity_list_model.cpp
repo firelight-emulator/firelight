@@ -4,7 +4,7 @@
 
 #include "game_activity_list_model.hpp"
 
-#include <platforms/platform_service.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 namespace firelight::activity {
 GameActivityListModel::GameActivityListModel(QObject *parent)
@@ -29,7 +29,7 @@ GameActivityListModel::GameActivityListModel(QObject *parent)
       auto entry = getUserLibrary()->getEntryWithContentHash(
           QString::fromStdString(session.contentHash));
       if (entry) {
-        auto platform = platforms::PlatformService::getInstance().getPlatform(
+        auto platform = platforms::getPlatform(
             entry->platformId);
         if (platform) {
           newItem.platformName = QString::fromStdString(platform->name);

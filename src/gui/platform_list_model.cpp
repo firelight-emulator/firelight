@@ -1,14 +1,12 @@
 #include "platform_list_model.hpp"
 
-#include <QJsonObject>
-#include <firelight/libretro/retropad.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
-#include "../app/platform_metadata.hpp"
-#include "platforms/platform_service.hpp"
+#include <QJsonObject>
 
 namespace firelight::gui {
 PlatformListModel::PlatformListModel() {
-  auto platforms = platforms::PlatformService::getInstance().listPlatforms();
+  auto platforms = platforms::listPlatforms();
   for (const auto &platform : platforms) {
     m_items.push_back(platform);
   }

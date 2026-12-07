@@ -1,6 +1,7 @@
 #include "emulation_settings_model.hpp"
 
-#include <platforms/platform_service.hpp>
+#include "settings/platform_emulation_settings.hpp"
+
 #include <spdlog/spdlog.h>
 
 namespace firelight::settings {
@@ -129,12 +130,7 @@ void EmulationSettingsModel::setPlatformId(const int platformId) {
   m_platformId = platformId;
   emit platformIdChanged();
 
-  auto platform = getPlatformService()->getPlatform(m_platformId);
-  if (!platform) {
-    return;
-  }
-
-  for (const auto &opt : platform->emulationSettings) {
+  for (const auto &opt : emulationSettingsForPlatform(m_platformId)) {
     bool found = false;
     for (auto &item : m_items) {
       if (item.key == QString::fromStdString(opt.key)) {

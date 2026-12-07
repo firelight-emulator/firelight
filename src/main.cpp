@@ -20,7 +20,6 @@
 #include "achievements/sqlite_achievement_repository.hpp"
 #include "activity/gui/game_activity_item.hpp"
 #include "app/audio/SfxPlayer.hpp"
-#include "app/db/sqlite_content_database.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
 #include "app/input/gui/controller_list_model.hpp"
 #include "app/input/sqlite_controller_repository.hpp"
@@ -63,7 +62,6 @@
 
 #include <input/gui/input_mappings_model.hpp>
 #include <input/keyboard_input_handler.hpp>
-#include <platforms/platform_service.hpp>
 #include <saves/gui/save_files_item.hpp>
 #include <unistd.h>
 
@@ -92,9 +90,6 @@ int main(int argc, char *argv[]) {
   // format.setProfile(QSurfaceFormat::OpenGLContextProfile::CompatibilityProfile);
   // format.setVersion(4, 1);
   // QSurfaceFormat::setDefaultFormat(format);
-
-  firelight::ServiceAccessor::setPlatformService(
-      &firelight::platforms::PlatformService::getInstance());
 
   QSurfaceFormat format;
   format.setSwapInterval(0);
@@ -175,10 +170,6 @@ int main(int argc, char *argv[]) {
   auto gameImageProvider = new firelight::gui::GameImageProvider();
   firelight::ManagerAccessor::setGameImageProvider(gameImageProvider);
 
-  //   **** Load Content Database ****
-  firelight::db::SqliteContentDatabase contentDatabase(
-      defaultAppDataPathString + "/content.db");
-
   firelight::saves::SaveManager saveManager(savesPath, userdata_database,
                                             *gameImageProvider);
   firelight::ManagerAccessor::setSaveManager(&saveManager);
@@ -248,7 +239,7 @@ int main(int argc, char *argv[]) {
                    Qt::QueuedConnection);
 
   firelight::gui::PlatformListModel platformListModel;
-  firelight::shop::ShopItemModel shopItemModel(contentDatabase);
+  firelight::shop::ShopItemModel shopItemModel;
 
   firelight::gui::ContentDirectoryModel contentDirectoryModel(userLibrary);
 
