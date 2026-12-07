@@ -8,10 +8,6 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 
-namespace {
-
-}
-
 CoreConfiguration::CoreConfiguration(
     std::string contentHash, firelight::platforms::Platform platform,
     firelight::settings::SettingsService &settingsService)
