@@ -1,5 +1,5 @@
 #include "emulator_config_manager.hpp"
-#include "platform_metadata.hpp"
+#include "settings/core_option_defaults.hpp"
 
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -24,7 +24,7 @@ EmulatorConfigManager::getCoreConfigFor(const int platformId,
   // m_coreConfigs[key] = std::make_shared<CoreConfiguration>();
 
   for (const auto &setting :
-       firelight::PlatformMetadata::getDefaultConfigValues(platformId)) {
+       firelight::settings::coreOptionDefaults(platformId)) {
     m_coreConfigs[key]->setPlatformValue(setting.first, setting.second);
   }
 
@@ -60,8 +60,7 @@ QString EmulatorConfigManager::getOptionValueForPlatform(const int platformId,
   auto val =
       m_userdataDatabase.getPlatformSettingValue(platformId, key.toStdString());
   if (!val.has_value()) {
-    val = firelight::PlatformMetadata::getDefaultConfigValue(platformId,
-                                                             key.toStdString());
+    val = firelight::settings::coreOptionDefault(platformId, key.toStdString());
   }
 
   if (val.has_value()) {

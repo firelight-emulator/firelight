@@ -7,9 +7,10 @@
 #include <rc_hash.h>
 #include <spdlog/spdlog.h>
 
-#include "../platform_metadata.hpp"
-
 #include <zlib.h>
+
+#include <firelight/platforms/platform_catalog.hpp>
+#include <firelight/platforms/platform_id.hpp>
 
 namespace firelight::library {
 LibraryScanner2::LibraryScanner2(IUserLibrary &library) : m_library(library) {
@@ -172,8 +173,9 @@ void LibraryScanner2::scanDirectory(const QString &path) {
               QString::fromStdString(entryPathName.substr(dotPos + 1))
                   .toLower();
 
-          if (PlatformMetadata::isPossibleRomFileExtension(
-                  archiveFileExtension.toStdString())) {
+          if (platforms::platformIdForExtension(
+                  archiveFileExtension.toStdString()) !=
+              platforms::PLATFORM_ID_UNKNOWN) {
             if (m_library.getRomFileWithPathAndSize(
                     QString::fromStdString(entryPathName), size, true)) {
               spdlog::debug("Skipping known file: {}",
@@ -257,7 +259,8 @@ void LibraryScanner2::scanDirectory(const QString &path) {
       // we can do
     }
 
-    if (PlatformMetadata::isPossibleRomFileExtension(extension.toStdString())) {
+    if (platforms::platformIdForExtension(extension.toStdString()) !=
+        platforms::PLATFORM_ID_UNKNOWN) {
       if (m_library.getRomFileWithPathAndSize(fileInfo.filePath(),
                                               fileInfo.size(), false)) {
         spdlog::debug("Skipping known file: {}",

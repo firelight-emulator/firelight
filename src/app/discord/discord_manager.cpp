@@ -2,10 +2,56 @@
 
 #include "discord_manager.hpp"
 
-#include <platform_metadata.hpp>
+#include <firelight/platforms/platform_id.hpp>
 #include <spdlog/spdlog.h>
 
 namespace firelight::discord {
+
+namespace {
+
+// The large-image asset key uploaded to the Discord application for each platform.
+// These are Discord asset names, so they don't always match the platform slug
+std::string largeImageName(const int platformId) {
+  switch (platformId) {
+  case platforms::PLATFORM_ID_GAMEBOY:
+    return "gb";
+  case platforms::PLATFORM_ID_GAMEBOY_COLOR:
+    return "gbc";
+  case platforms::PLATFORM_ID_GAMEBOY_ADVANCE:
+    return "gba";
+  case platforms::PLATFORM_ID_NES:
+    return "nes";
+  case platforms::PLATFORM_ID_SNES:
+    return "snes";
+  case platforms::PLATFORM_ID_N64:
+    return "n64";
+  case platforms::PLATFORM_ID_NINTENDO_DS:
+    return "ds";
+  case platforms::PLATFORM_ID_SEGA_MASTER_SYSTEM:
+    return "sms";
+  case platforms::PLATFORM_ID_SEGA_GENESIS:
+    return "gen";
+  case platforms::PLATFORM_ID_SEGA_GAMEGEAR:
+    return "gg";
+  case platforms::PLATFORM_ID_PLAYSTATION_PORTABLE:
+    return "psp";
+  case platforms::PLATFORM_ID_TURBOGRAFX16:
+    return "pce";
+  case platforms::PLATFORM_ID_WONDERSWAN:
+    return "ws";
+  case platforms::PLATFORM_ID_POKEMON_MINI:
+    return "pkmn";
+  case platforms::PLATFORM_ID_SG1000:
+    return "sg";
+  case platforms::PLATFORM_ID_NEOGEO_POCKET:
+    return "ngp";
+  default:
+    return "firelight-logo-white";
+  }
+}
+
+} // namespace
+
 
 void DiscordManager::initialize() {
   m_client.SetApplicationId(1208162396921929739);
@@ -48,18 +94,18 @@ void DiscordManager::startGameActivity(const std::string &contentHash,
   discordpp::Activity activity;
   activity.SetType(discordpp::ActivityTypes::Playing);
   activity.SetDetails("Playing " + displayName);
-  // activity.SetState(PlatformMetadata::getPlatformName(platformId));
+  // activity.SetState(platforms::getPlatform(platformId)->name);
 
   discordpp::ActivityAssets assets;
   if (iconUrl.starts_with("http://") || iconUrl.starts_with("https://")) {
     assets.SetLargeImage(iconUrl);
   } else {
     assets.SetLargeImage(
-        PlatformMetadata::getDiscordLargeImageName(platformId));
+        largeImageName(platformId));
   }
 
   //
-  assets.SetLargeImage(PlatformMetadata::getDiscordLargeImageName(platformId));
+  assets.SetLargeImage(largeImageName(platformId));
   assets.SetSmallImage("firelight-logo-white");
   activity.SetAssets(assets);
 
