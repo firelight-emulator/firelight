@@ -111,6 +111,7 @@ add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
 add_subdirectory(libs/firelight/saves)
+add_subdirectory(libs/firelight/settings)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -169,7 +170,8 @@ add_library(firelight_lib
         src/app/input/profiles/input_mapping.cpp
         src/gui/platform_list_model.cpp
         src/app/libretro/core_configuration.cpp
-        src/app/emulator_config_manager.cpp
+        src/app/libretro/core_option_defaults.cpp
+        src/app/libretro/platform_cores.cpp
         src/gui/models/shop/shop_item_model.cpp
         src/app/saves/gui/suspend_point_list_model.cpp
         src/gui/game_image_provider.cpp
@@ -190,7 +192,6 @@ add_library(firelight_lib
         src/app/saves/gui/suspend_points_item.cpp
         src/app/activity/gui/game_activity_item.cpp
         src/app/activity/gui/play_session_list_model.cpp
-        src/app/settings/sqlite_settings_repository.cpp
         src/app/discord/discord_manager.cpp
         src/app/library/gui/playlist_item_model.cpp
         src/app/library/gui/entry_sort_filter_list_model.cpp
@@ -205,7 +206,6 @@ add_library(firelight_lib
         src/gui/shortcuts_model.cpp
         src/gui/gamepad_profile_item.cpp
         src/gui/qt_input_service_proxy.cpp
-        src/app/settings/settings_service.cpp
         src/gui/EventEmitter.h
         src/gui/qt_input_service_proxy.hpp
         src/gui/qt_emulation_service_proxy.cpp
@@ -213,9 +213,6 @@ add_library(firelight_lib
         src/image_cache.cpp
         src/app/emulation/emulation_service.cpp
         src/app/emulation/emulator_instance.cpp
-        src/app/settings/emulation_setting.hpp
-        src/app/settings/platform_emulation_settings.cpp
-        src/app/settings/core_option_defaults.cpp
         src/gui/models/game_activity_list_model.cpp
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp
@@ -276,6 +273,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_platforms
         firelight_saves
         firelight_activity
+        firelight_settings
 )
 
 # qt_import_plugins(firelight_lib
@@ -310,6 +308,8 @@ qt6_add_qml_module(firelight
 )
 
 #target_include_directories(firelight PRIVATE ${SDL2_INCLUDE_DIRS})
+# SqliteSettingsRepository's header is private to the settings lib; main.cpp constructs it
+target_include_directories(firelight PRIVATE libs/firelight/settings/src)
 #target_link_libraries(firelight PRIVATE firelight_lib)
 target_link_libraries(firelight PUBLIC
         discord
@@ -360,6 +360,21 @@ endif (UNIX)
 
 file(COPY ${CMAKE_SOURCE_DIR}/content.db DESTINATION ${CMAKE_BINARY_DIR}/system)
 
+# The settings catalog (loaded at startup by main.cpp from <app dir>/system/settings)
+file(COPY ${CMAKE_SOURCE_DIR}/data/settings DESTINATION ${CMAKE_BINARY_DIR}/system)
+
+# The file(COPY) above only runs at configure time, so catalog edits wouldn't reach the app until a
+# reconfigure. The directory is cleared first: copy_directory leaves behind files that no longer exist
+# in the source, and a stale one would still load
+add_custom_target(deploy_settings_catalog ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:firelight>/system
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:firelight>/system/settings
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/data/settings
+        $<TARGET_FILE_DIR:firelight>/system/settings
+        COMMENT "Deploying data/settings")
+add_dependencies(firelight deploy_settings_catalog)
+
 #if (DISCORD_SDK_RUNTIME_LIBRARY_FILE AND EXISTS "${DISCORD_SDK_RUNTIME_LIBRARY_FILE}")
 #    add_custom_command(TARGET firelight POST_BUILD
 #            COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -385,8 +400,10 @@ add_executable(fl_test
         tests/app/library/playlist_test.cpp
         tests/app/library/library_entry_test.cpp
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
-        tests/app/settings/sqlite_settings_repository_test.cpp
-        tests/app/settings/settings_service_test.cpp
+        tests/app/settings/shipped_settings_catalog_test.cpp
+        tests/gui/models/emulation_settings_model_test.cpp
+        src/gui/models/emulation_settings_model.cpp
+        src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
 
         tests/main.cpp
@@ -443,7 +460,9 @@ add_test(NAME QMLTests COMMAND fl_qml_test)
 
 add_dependencies(fl_test copy_resources)
 
-target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include)
+# The authored catalog, not the deployed copy, so the test guards the files a developer edits
+target_compile_definitions(fl_test PRIVATE FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings")
+target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src)
 target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
 #ctest_coverage_collect_gcov()
@@ -518,6 +537,11 @@ install(
 install(
         FILES
         ${CMAKE_SOURCE_DIR}/content.db
+        DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
+)
+
+install(
+        DIRECTORY ${CMAKE_SOURCE_DIR}/data/settings
         DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
 )
 

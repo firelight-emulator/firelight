@@ -1,6 +1,7 @@
 #pragma once
 #include "emulator_instance.hpp"
 #include <firelight/platforms/platform.hpp>
+#include <firelight/settings/settings_service.hpp>
 
 #include <library/entry.hpp>
 #include <manager_accessor.hpp>

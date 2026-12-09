@@ -1,19 +1,17 @@
 #include "../libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp"
-#include "settings/sqlite_settings_repository.hpp"
 
 #include <QtQuickTest>
 #include <chrono>
-#include <db/sqlite_userdata_database.hpp>
 #include <filesystem>
+#include <firelight/settings/settings_catalog.hpp>
+#include <firelight/settings/settings_service.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 #include <gtest/gtest.h>
 #include <manager_accessor.hpp>
 #include <service_accessor.hpp>
-#include <settings/settings_service.hpp>
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
-
-  firelight::db::SqliteUserdataDatabase userdata(":memory:");
 
   const auto saveDirectory = std::filesystem::temp_directory_path() /
                              ("fl_test_saves_" + std::to_string(QCoreApplication::applicationPid()) + "_" +
@@ -27,9 +25,10 @@ int main(int argc, char **argv) {
       std::make_shared<firelight::settings::SettingsService>(settings);
   firelight::settings::SettingsService::setInstance(settingsService.get());
 
-  const auto emulatorConfigManager =
-      std::make_shared<EmulatorConfigManager>(userdata);
-  firelight::ManagerAccessor::setEmulatorConfigManager(emulatorConfigManager);
+  // The authored catalog, so tests resolve the same defaults the app ships with
+  if (!firelight::settings::SettingsCatalog::instance().loadFromDirectory(FL_SETTINGS_CATALOG_DIR)) {
+    return 1;
+  }
 
   ::testing::InitGoogleTest(&argc, argv);
   const auto result = RUN_ALL_TESTS();

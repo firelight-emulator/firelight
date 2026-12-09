@@ -6,8 +6,8 @@
 #include <emulation/emulation_service.hpp>
 #include <gmock/gmock-function-mocker.h>
 #include <gtest/gtest.h>
-#include <settings/settings_service.hpp>
-#include <settings/sqlite_settings_repository.hpp>
+#include <firelight/settings/settings_service.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 namespace firelight::emulation {
 
@@ -15,22 +15,29 @@ class EmulationServiceTest : public testing::Test {
 protected:
   std::unique_ptr<library::SqliteUserLibrary> m_library;
   std::unique_ptr<EmulationService> m_emulationService;
+  std::unique_ptr<settings::SqliteSettingsRepository> m_settingsRepository;
   std::unique_ptr<settings::SettingsService> m_settingsService;
+  settings::SettingsService *m_previousSettingsService = nullptr;
 
   std::string m_testContentHash = "e26ee0d44e809351c8ce2d73c7400cdd";
 
   void SetUp() override {
     m_library = std::make_unique<library::SqliteUserLibrary>(":memory:", ".");
-    m_settingsService = std::make_unique<settings::SettingsService>(
-        *new settings::SqliteSettingsRepository(":memory:"));
+    m_settingsRepository =
+        std::make_unique<settings::SqliteSettingsRepository>(":memory:");
+    m_settingsService =
+        std::make_unique<settings::SettingsService>(*m_settingsRepository);
+    m_previousSettingsService = settings::SettingsService::instance();
     settings::SettingsService::setInstance(m_settingsService.get());
     m_emulationService =
         std::make_unique<EmulationService>(*m_library, *m_settingsService);
   }
 
   void TearDown() override {
-    m_settingsService.reset();
     m_emulationService.reset();
+    settings::SettingsService::setInstance(m_previousSettingsService);
+    m_settingsService.reset();
+    m_settingsRepository.reset();
     m_library.reset();
   }
 };

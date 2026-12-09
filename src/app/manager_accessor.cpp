@@ -6,13 +6,10 @@ namespace firelight {
 db::IUserdataDatabase *ManagerAccessor::m_userdataDatabase;
 db::ILibraryDatabase *ManagerAccessor::m_libraryDatabase;
 achievements::RAClient *ManagerAccessor::m_achievementManager;
-std::shared_ptr<EmulatorConfigManager> ManagerAccessor::m_emulatorConfigManager;
 library::IUserLibrary *ManagerAccessor::m_userLibrary;
 activity::IActivityLog *ManagerAccessor::m_activityLog;
 std::string ManagerAccessor::m_coreSystemDirectory;
 mods::IModRepository *ManagerAccessor::m_modDatabase;
-settings::ISettingsRepository
-    *ManagerAccessor::m_emulationSettingsManager;
 discord::DiscordManager *ManagerAccessor::m_discordManager;
 
 void ManagerAccessor::setUserdataManager(
@@ -23,11 +20,6 @@ void ManagerAccessor::setUserdataManager(
 void ManagerAccessor::setAchievementManager(
     achievements::RAClient *t_achievementManager) {
   m_achievementManager = t_achievementManager;
-}
-
-void ManagerAccessor::setEmulatorConfigManager(
-    std::shared_ptr<EmulatorConfigManager> t_emulatorConfigManager) {
-  m_emulatorConfigManager = std::move(t_emulatorConfigManager);
 }
 
 void ManagerAccessor::setUserLibrary(library::IUserLibrary *t_userLibrary) {
@@ -43,10 +35,6 @@ void ManagerAccessor::setCoreSystemDirectory(
 }
 void ManagerAccessor::setModRepository(mods::IModRepository *t_modDatabase) {
   m_modDatabase = t_modDatabase;
-}
-void ManagerAccessor::setEmulationSettingsManager(
-    settings::ISettingsRepository *t_emulationSettingsManager) {
-  m_emulationSettingsManager = t_emulationSettingsManager;
 }
 void ManagerAccessor::setDiscordManager(
     discord::DiscordManager *t_discordManager) {
@@ -65,11 +53,6 @@ achievements::RAClient *ManagerAccessor::getAchievementManager() {
   return m_achievementManager;
 }
 
-std::shared_ptr<EmulatorConfigManager>
-ManagerAccessor::getEmulatorConfigManager() {
-  return m_emulatorConfigManager;
-}
-
 library::IUserLibrary *ManagerAccessor::getUserLibrary() {
   return m_userLibrary;
 }
@@ -83,10 +66,6 @@ std::string ManagerAccessor::getCoreSystemDirectory() {
 }
 mods::IModRepository *ManagerAccessor::getModRepository() {
   return m_modDatabase;
-}
-settings::ISettingsRepository *
-ManagerAccessor::getEmulationSettingsManager() {
-  return m_emulationSettingsManager;
 }
 discord::DiscordManager *ManagerAccessor::getDiscordManager() {
   return m_discordManager;

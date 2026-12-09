@@ -7,7 +7,8 @@ import Firelight 1.0
 FocusScope {
     id: root
 
-    required property var level
+    // The tier edits are written to: 0 = this game, 1 = every game on the platform
+    property int level: 0
     required property var contentHash
     required property var platformId
     required property var platformName

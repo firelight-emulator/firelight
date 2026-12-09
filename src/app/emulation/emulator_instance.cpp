@@ -8,7 +8,8 @@
 #include <firelight/saves/savefile.hpp>
 
 #include <audio/audio_manager.hpp>
-#include <settings/settings_service.hpp>
+#include <firelight/settings/settings_catalog.hpp>
+#include <firelight/settings/settings_service.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -23,55 +24,52 @@ EmulatorInstance::EmulatorInstance(
       m_saveSlotNumber(saveSlotNumber) {
   m_lastSaveTime = std::chrono::steady_clock::now();
 
-  m_currentSettingsLevel =
-      settings::SettingsService::instance()->getSettingsLevel(m_contentHash);
-
-  // m_currentSettingsLevel = settings::SettingsLevel::Game;
-
   m_platformSettingChangedConnection =
       EventDispatcher::instance()
           .subscribe<settings::PlatformSettingChangedEvent>(
               [this](const settings::PlatformSettingChangedEvent &e) {
-                if (e.platformId != m_platformId) {
-                  return;
+                if (e.platformId == m_platformId) {
+                  refreshAllSettings();
                 }
+              });
 
-                if (m_currentSettingsLevel !=
-                    settings::SettingsLevel::Platform) {
-                  return;
+  m_platformSettingResetConnection =
+      EventDispatcher::instance()
+          .subscribe<settings::PlatformSettingResetEvent>(
+              [this](const settings::PlatformSettingResetEvent &e) {
+                if (e.platformId == m_platformId) {
+                  refreshAllSettings();
                 }
-
-                refreshAllSettings();
               });
 
   m_gameSettingChangedConnection =
       EventDispatcher::instance().subscribe<settings::GameSettingChangedEvent>(
           [this](const settings::GameSettingChangedEvent &e) {
-            spdlog::info("Game setting changed event for {} (current {})",
-                         e.contentHash, m_contentHash);
-            if (e.contentHash != m_contentHash) {
-              return;
+            if (e.contentHash == m_contentHash) {
+              refreshAllSettings();
             }
-
-            if (m_currentSettingsLevel != settings::SettingsLevel::Game) {
-              return;
-            }
-
-            refreshAllSettings();
           });
 
-  m_settingsLevelChangedConnection =
+  m_gameSettingResetConnection =
+      EventDispatcher::instance().subscribe<settings::GameSettingResetEvent>(
+          [this](const settings::GameSettingResetEvent &e) {
+            if (e.contentHash == m_contentHash) {
+              refreshAllSettings();
+            }
+          });
+
+  m_globalSettingChangedConnection =
       EventDispatcher::instance()
-          .subscribe<settings::SettingsLevelChangedEvent>(
-              [this](const settings::SettingsLevelChangedEvent &e) {
-                if (e.contentHash != m_contentHash) {
-                  return;
-                }
-
-                m_currentSettingsLevel = e.level;
-
+          .subscribe<settings::GlobalSettingChangedEvent>(
+              [this](const settings::GlobalSettingChangedEvent &) {
                 refreshAllSettings();
               });
+
+  m_globalSettingResetConnection =
+      EventDispatcher::instance().subscribe<settings::GlobalSettingResetEvent>(
+          [this](const settings::GlobalSettingResetEvent &) {
+            refreshAllSettings();
+          });
 
   refreshAllSettings();
 }
@@ -199,38 +197,41 @@ void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
 ::libretro::Core *EmulatorInstance::getCore() { return m_core.get(); }
 
 void EmulatorInstance::refreshAllSettings() {
+  auto *service = settings::SettingsService::instance();
+  if (!service) {
+    return;
+  }
+  const auto &catalog = settings::SettingsCatalog::instance();
 
-  setRewindEnabled(settings::SettingsService::instance()
-                       ->getValue(m_currentSettingsLevel, m_contentHash,
-                                  m_platformId, "rewind-enabled")
-                       .value_or("true") == "true");
+  // The value this game uses: the closest stored tier, else the catalog default
+  const auto value = [&](const std::string &key) {
+    return service->getEffectiveValue(m_contentHash, m_platformId, key)
+        .value_or(catalog.defaultForCommonKey(key));
+  };
 
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "rewind-enabled"});
+  const auto applied = [&](const std::string &key) {
+    EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
+        .contentHash = m_contentHash, .key = key});
+  };
 
-  setPictureMode(settings::SettingsService::instance()
-                     ->getValue(m_currentSettingsLevel, m_contentHash,
-                                m_platformId, "picture-mode")
-                     .value_or("aspect-ratio-fill"));
+  setRewindEnabled(value("rewind-enabled") == "true");
+  applied("rewind-enabled");
 
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "picture-mode"});
+  setPictureMode(value("picture-mode"));
+  applied("picture-mode");
 
-  setAspectRatioMode(settings::SettingsService::instance()
-                         ->getValue(m_currentSettingsLevel, m_contentHash,
-                                    m_platformId, "aspect-ratio")
-                         .value_or("emulator-corrected"));
+  setAspectRatioMode(value("aspect-ratio"));
+  applied("aspect-ratio");
 
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "aspect-ratio"});
-
-  setIntegerScale(
-      std::stoi(settings::SettingsService::instance()
-                    ->getValue(m_currentSettingsLevel, m_contentHash,
-                               m_platformId, "integer-scale")
-                    .value_or("0")));
-
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "integer-scale"});
+  // 0 is "Auto": the largest scale that fits
+  int integerScale = 0;
+  try {
+    integerScale = std::stoi(value("integer-scale"));
+  } catch (const std::exception &) {
+    spdlog::warn("[EmulatorInstance] Ignoring non-numeric integer-scale '{}'",
+                 value("integer-scale"));
+  }
+  setIntegerScale(integerScale);
+  applied("integer-scale");
 }
 } // namespace firelight::emulation

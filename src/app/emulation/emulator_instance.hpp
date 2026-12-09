@@ -8,6 +8,7 @@
 #include <manager_accessor.hpp>
 #include <memory>
 #include <firelight/saves/suspend_point.hpp>
+#include <firelight/settings/settings_service.hpp>
 #include <string>
 
 namespace firelight::emulation {
@@ -75,13 +76,16 @@ private:
   std::string m_aspectRatioMode = "emulator-corrected";
   int m_integerScale = 0;
 
-  // Settings
-  settings::SettingsLevel m_currentSettingsLevel;
+  // Settings resolve game -> platform -> global -> catalog default, so a change
+  // or reset at any of those tiers can change what this game uses
   void refreshAllSettings();
 
   ScopedConnection m_platformSettingChangedConnection;
+  ScopedConnection m_platformSettingResetConnection;
   ScopedConnection m_gameSettingChangedConnection;
-  ScopedConnection m_settingsLevelChangedConnection;
+  ScopedConnection m_gameSettingResetConnection;
+  ScopedConnection m_globalSettingChangedConnection;
+  ScopedConnection m_globalSettingResetConnection;
 };
 
 } // namespace firelight::emulation

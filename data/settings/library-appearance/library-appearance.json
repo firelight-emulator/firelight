@@ -1,0 +1,168 @@
+{
+  "groups": [
+    {
+      "id": "library-view-mode",
+      "label": "View as",
+      "settings": [
+        "library-view-mode"
+      ]
+    },
+    {
+      "id": "library-grid-appearance",
+      "label": "Grid View Settings",
+      "settings": [
+        "library-icon-grid-tile-size",
+        "library-icon-grid-tile-spacing",
+        "library-icon-grid-show-title-box",
+        "library-icon-grid-show-favorite-icon"
+      ]
+    },
+    {
+      "id": "library-list-appearance",
+      "label": "List View Settings",
+      "settings": [
+        "library-list-view-mode"
+      ]
+    }
+  ],
+  "app": [
+    {
+      "key": "library-view-mode",
+      "label": "View as",
+      "keywords": [
+          "grid",
+          "list",
+          "library"
+      ],
+      "type": "radio",
+      "options": [
+          {
+              "label": "Grid",
+              "value": "grid"
+          },
+          {
+              "label": "List",
+              "value": "list"
+          }
+      ],
+      "default": "grid"
+    },
+    {
+      "key": "library-icon-grid-tile-size",
+      "label": "Game tile size",
+      "subItem": false,
+      "keywords": [
+        "grid",
+        "tile",
+        "cover",
+        "art",
+        "size",
+        "library"
+      ],
+      "type": "slider",
+      "default": "140",
+      "min": 100,
+      "max": 320,
+      "step": 2,
+      "visibleWhen": [
+        {
+          "key": "library-view-mode",
+          "values": [
+            "grid"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "library-icon-grid-tile-spacing",
+      "label": "Game tile spacing",
+      "subItem": false,
+      "visibleWhen": [
+        {
+          "key": "library-view-mode",
+          "values": [
+            "grid"
+          ]
+        }
+      ],
+      "keywords": [
+        "grid",
+        "tile",
+        "cover",
+        "art",
+        "size",
+        "library"
+      ],
+      "type": "slider",
+      "default": "12",
+      "min": 0,
+      "max": 60,
+      "step": 0.5
+    },
+    {
+      "key": "library-icon-grid-show-title-box",
+      "label": "Show title box",
+      "subItem": false,
+      "visibleWhen": [
+        {
+          "key": "library-view-mode",
+          "values": [
+            "grid"
+          ]
+        }
+      ],
+      "keywords": [
+        "grid",
+        "tile",
+        "title",
+        "library"
+      ],
+      "widget": "checkbox",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "library-icon-grid-show-favorite-icon",
+      "label": "Show favorite icon",
+      "subItem": false,
+      "visibleWhen": [
+        {
+          "key": "library-view-mode",
+          "values": [
+            "grid"
+          ]
+        }
+      ],
+      "keywords": [
+        "grid",
+        "tile",
+        "library",
+        "favorite"
+      ],
+      "widget": "checkbox",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "library-list-view-mode",
+      "label": "Compact",
+      "subItem": false,
+      "visibleWhen": [
+        {
+          "key": "library-view-mode",
+          "values": [
+            "list"
+          ]
+        }
+      ],
+      "keywords": [
+        "compact",
+        "list",
+        "library",
+        "favorite"
+      ],
+      "type": "boolean",
+      "default": "false"
+    }
+  ]
+}

@@ -1,64 +1,93 @@
 #include "../../mocks/mock_library.hpp"
-#include <firelight/event_dispatcher.hpp>
 #include "library/sqlite_user_library.hpp"
-#include "settings/sqlite_settings_repository.hpp"
+#include <firelight/event_dispatcher.hpp>
 
 #include <db/sqlite_userdata_database.hpp>
 #include <emulation/emulation_service.hpp>
+#include <firelight/settings/settings_service.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 #include <gmock/gmock-function-mocker.h>
 #include <gtest/gtest.h>
-#include <settings/settings_service.hpp>
 
 namespace firelight::emulation {
 
+// Settings resolve game -> platform -> global -> catalog default. The catalog
+// is loaded once for the whole test binary (tests/main.cpp)
 class EmulatorInstanceTest : public testing::Test {
 protected:
   std::unique_ptr<library::SqliteUserLibrary> m_library;
-  std::unique_ptr<EmulationService> m_emulationService;
+  std::unique_ptr<settings::SqliteSettingsRepository> m_settingsRepository;
   std::unique_ptr<settings::SettingsService> m_settingsService;
+  std::unique_ptr<EmulationService> m_emulationService;
+  settings::SettingsService *m_previousSettingsService = nullptr;
 
   std::string m_testContentHash = "e26ee0d44e809351c8ce2d73c7400cdd";
+  static constexpr int kPlatformId = 3;
 
   void SetUp() override {
     m_library = std::make_unique<library::SqliteUserLibrary>(":memory:", ".");
-    m_settingsService = std::make_unique<settings::SettingsService>(
-        *new settings::SqliteSettingsRepository(":memory:"));
+    m_settingsRepository =
+        std::make_unique<settings::SqliteSettingsRepository>(":memory:");
+    m_settingsService =
+        std::make_unique<settings::SettingsService>(*m_settingsRepository);
     m_emulationService =
         std::make_unique<EmulationService>(*m_library, *m_settingsService);
 
+    m_previousSettingsService = settings::SettingsService::instance();
     settings::SettingsService::setInstance(m_settingsService.get());
   }
 
   void TearDown() override {
-    m_settingsService.reset();
     m_emulationService.reset();
+    settings::SettingsService::setInstance(m_previousSettingsService);
+    m_settingsService.reset();
+    m_settingsRepository.reset();
     m_library.reset();
+  }
+
+  // Loads the test ROM and returns its (uninitialized) instance
+  EmulatorInstance *loadTestRom() {
+    library::RomFileInfo info{.m_fileSizeBytes = 16777216,
+                              .m_filePath = "test_resources/testrom.gba",
+                              .m_fileMd5 = m_testContentHash,
+                              .m_inArchive = false,
+                              .m_platformId = kPlatformId,
+                              .m_contentHash = m_testContentHash};
+
+    m_library->create(info);
+    EXPECT_NE(info.m_id, -1);
+
+    const auto entry = m_library->getEntryWithContentHash(
+        QString::fromStdString(m_testContentHash));
+    EXPECT_TRUE(entry.has_value());
+    if (!entry.has_value() ||
+        m_emulationService->loadEntry(entry->id).get() == nullptr) {
+      return nullptr;
+    }
+
+    auto instance = m_emulationService->getCurrentEmulatorInstance();
+    EXPECT_NE(nullptr, instance);
+    if (instance) {
+      EXPECT_FALSE(instance->isInitialized());
+    }
+    return instance;
   }
 };
 
-TEST_F(EmulatorInstanceTest, GameSettingChangeUpdatesInstance) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = m_testContentHash,
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash = m_testContentHash};
-
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
-
-  auto entry = m_library->getEntryWithContentHash(
-      QString::fromStdString(m_testContentHash));
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
+TEST_F(EmulatorInstanceTest, UsesCatalogDefaultsWhenNothingIsStored) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
   EXPECT_EQ("aspect-ratio-fill", instance->getPictureMode());
+  EXPECT_EQ("emulator-corrected", instance->getAspectRatioMode());
+  EXPECT_EQ(0, instance->getIntegerScale());
+  EXPECT_TRUE(instance->isRewindEnabled());
+}
 
-  m_settingsService->setSettingsLevel(m_testContentHash,
-                                      settings::SettingsLevel::Game);
+TEST_F(EmulatorInstanceTest, GameSettingChangeUpdatesInstance) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
+
   m_settingsService->setGameValue(m_testContentHash, "picture-mode",
                                   "integer-scale");
 
@@ -66,208 +95,107 @@ TEST_F(EmulatorInstanceTest, GameSettingChangeUpdatesInstance) {
 }
 
 TEST_F(EmulatorInstanceTest, PlatformSettingChangeUpdatesInstance) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash =
-                                "e26ee0d44e809351c8ce2d73c7400cdd"};
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
-
-  auto entry = m_library->getEntryWithContentHash(
-      QString::fromStdString(m_testContentHash));
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
-
-  m_settingsService->setSettingsLevel("e26ee0d44e809351c8ce2d73c7400cdd",
-                                      settings::SettingsLevel::Platform);
-
-  EXPECT_EQ("emulator-corrected", instance->getAspectRatioMode());
-
-  m_settingsService->setSettingsLevel(m_testContentHash,
-                                      settings::SettingsLevel::Platform);
-  m_settingsService->setPlatformValue(3, "aspect-ratio", "pixel-perfect");
+  m_settingsService->setPlatformValue(kPlatformId, "aspect-ratio",
+                                      "pixel-perfect");
 
   EXPECT_EQ("pixel-perfect", instance->getAspectRatioMode());
 }
 
-// TEST_F(EmulatorInstanceTest, RewindSettingChangeUpdatesInstance) {
-//   library::RomFileInfo info{.m_contentHash =
-//   "e26ee0d44e809351c8ce2d73c7400cdd",
-//                             .m_filePath = "test_resources/testrom.gba",
-//                             .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-//                             .m_inArchive = false,
-//                             .m_platformId = 3,
-//                             .m_fileSizeBytes = 16777216};
-//
-//   m_library->createOrUpdate(info);
-//   ASSERT_NE(info.m_id, -1);
-//
-//   auto entry =
-//       m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
-//   ASSERT_TRUE(entry.has_value());
-//   ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-//
-//   auto instance = m_emulationService->getCurrentEmulatorInstance();
-//   // Verify instance is not initialized
-//   ASSERT_FALSE(instance->isInitialized());
-//
-//   // Check initial rewind enabled value (should be true by default)
-//   EXPECT_TRUE(instance->isRewindEnabled());
-//
-//   // Change game rewind setting to false
-//   m_settingsService->setSettingsLevel(m_testContentHash,
-//                                       settings::SettingsLevel::Game);
-//   m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-//                                   "rewind-enabled", "false");
-//
-//   // Verify the instance received the update
-//   EXPECT_FALSE(instance->isRewindEnabled());
-//
-//   // Change it back to true
-//   m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-//                                   "rewind-enabled", "true");
-//
-//   // Verify the instance updated again
-//   EXPECT_TRUE(instance->isRewindEnabled());
-// }
+TEST_F(EmulatorInstanceTest, GlobalSettingChangeUpdatesInstance) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
-TEST_F(EmulatorInstanceTest, SettingsLevelChangeTriggersRefresh) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash =
-                                "e26ee0d44e809351c8ce2d73c7400cdd"};
+  m_settingsService->setGlobalValue("integer-scale", "3");
+  EXPECT_EQ(3, instance->getIntegerScale());
 
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
+  m_settingsService->resetGlobalValue("integer-scale");
+  EXPECT_EQ(0, instance->getIntegerScale());
+}
 
-  auto entry =
-      m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
+TEST_F(EmulatorInstanceTest, GameValueShadowsPlatformValue) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
-
-  m_settingsService->setSettingsLevel("e26ee0d44e809351c8ce2d73c7400cdd",
-                                      settings::SettingsLevel::Game);
-  m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-                                  "picture-mode", "integer-scale");
-  m_settingsService->setPlatformValue(3, "picture-mode", "stretch");
+  m_settingsService->setGameValue(m_testContentHash, "picture-mode",
+                                  "integer-scale");
+  m_settingsService->setPlatformValue(kPlatformId, "picture-mode", "stretch");
 
   EXPECT_EQ("integer-scale", instance->getPictureMode());
+}
 
-  m_settingsService->setSettingsLevel("e26ee0d44e809351c8ce2d73c7400cdd",
-                                      settings::SettingsLevel::Platform);
+TEST_F(EmulatorInstanceTest, ResettingGameValueFallsBackToPlatform) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
+
+  m_settingsService->setPlatformValue(kPlatformId, "picture-mode", "stretch");
+  m_settingsService->setGameValue(m_testContentHash, "picture-mode",
+                                  "integer-scale");
+  ASSERT_EQ("integer-scale", instance->getPictureMode());
+
+  m_settingsService->resetGameValue(m_testContentHash, "picture-mode");
 
   EXPECT_EQ("stretch", instance->getPictureMode());
+}
 
-  m_settingsService->setSettingsLevel("e26ee0d44e809351c8ce2d73c7400cdd",
-                                      settings::SettingsLevel::Game);
+TEST_F(EmulatorInstanceTest, ResettingPlatformValueFallsBackToCatalogDefault) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
-  EXPECT_EQ("integer-scale", instance->getPictureMode());
+  m_settingsService->setPlatformValue(kPlatformId, "aspect-ratio",
+                                      "pixel-perfect");
+  ASSERT_EQ("pixel-perfect", instance->getAspectRatioMode());
+
+  m_settingsService->resetPlatformValue(kPlatformId, "aspect-ratio");
+
+  EXPECT_EQ("emulator-corrected", instance->getAspectRatioMode());
 }
 
 TEST_F(EmulatorInstanceTest, MultipleSettingsChangeSimultaneously) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash =
-                                "e26ee0d44e809351c8ce2d73c7400cdd"};
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
-
-  auto entry =
-      m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
-
-  m_settingsService->setSettingsLevel(m_testContentHash,
-                                      settings::SettingsLevel::Game);
-  m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-                                  "picture-mode", "stretch");
-  m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-                                  "aspect-ratio", "pixel-perfect");
-  m_settingsService->setGameValue("e26ee0d44e809351c8ce2d73c7400cdd",
-                                  "rewind-enabled", "false");
+  m_settingsService->setGameValue(m_testContentHash, "picture-mode",
+                                  "stretch");
+  m_settingsService->setGameValue(m_testContentHash, "aspect-ratio",
+                                  "pixel-perfect");
+  m_settingsService->setGameValue(m_testContentHash, "integer-scale", "2");
 
   EXPECT_EQ("stretch", instance->getPictureMode());
   EXPECT_EQ("pixel-perfect", instance->getAspectRatioMode());
-  // EXPECT_FALSE(instance->isRewindEnabled());
+  EXPECT_EQ(2, instance->getIntegerScale());
+}
+
+TEST_F(EmulatorInstanceTest, NonNumericIntegerScaleFallsBackToAuto) {
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
+
+  m_settingsService->setGameValue(m_testContentHash, "integer-scale", "4");
+  ASSERT_EQ(4, instance->getIntegerScale());
+
+  m_settingsService->setGameValue(m_testContentHash, "integer-scale", "big");
+
+  EXPECT_EQ(0, instance->getIntegerScale());
 }
 
 TEST_F(EmulatorInstanceTest, WrongContentHashIgnoresGameSettings) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash =
-                                "e26ee0d44e809351c8ce2d73c7400cdd"};
-
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
-
-  auto entry =
-      m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
-
-  EXPECT_EQ("aspect-ratio-fill", instance->getPictureMode());
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
   m_settingsService->setGameValue("different_hash_456", "picture-mode",
                                   "integer-scale");
 
-  // Instance should not be affected
   EXPECT_EQ("aspect-ratio-fill", instance->getPictureMode());
 }
 
 TEST_F(EmulatorInstanceTest, WrongPlatformIdIgnoresPlatformSettings) {
-  library::RomFileInfo info{.m_fileSizeBytes = 16777216,
-                            .m_filePath = "test_resources/testrom.gba",
-                            .m_fileMd5 = "e26ee0d44e809351c8ce2d73c7400cdd",
-                            .m_inArchive = false,
-                            .m_platformId = 3,
-                            .m_contentHash =
-                                "e26ee0d44e809351c8ce2d73c7400cdd"};
-
-  m_library->create(info);
-  ASSERT_NE(info.m_id, -1);
-
-  auto entry =
-      m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
-  ASSERT_TRUE(entry.has_value());
-  ASSERT_NE(nullptr, m_emulationService->loadEntry(entry->id).get());
-
-  auto instance = m_emulationService->getCurrentEmulatorInstance();
-  ASSERT_FALSE(instance->isInitialized());
-
-  m_settingsService->setSettingsLevel("e26ee0d44e809351c8ce2d73c7400cdd",
-                                      settings::SettingsLevel::Platform);
-
-  EXPECT_EQ("emulator-corrected", instance->getAspectRatioMode());
+  const auto instance = loadTestRom();
+  ASSERT_NE(nullptr, instance);
 
   m_settingsService->setPlatformValue(999, "aspect-ratio", "pixel-perfect");
 
-  // Instance should not be affected
   EXPECT_EQ("emulator-corrected", instance->getAspectRatioMode());
 }
 

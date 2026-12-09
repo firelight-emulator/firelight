@@ -26,8 +26,8 @@ Pane {
         // anchors.rightMargin: 40
         // anchors.top: headerBar.bottom
         anchors.fill: parent
-        menuItems: ["Appearance", "Directories", "Controllers", "Achievements", "Audio / Video", "Platforms", "About"]
-        pages: [appearanceSettings, directorySettings, controllerSettings, retroAchievementSettings, videoSettings, platformSettings, about]
+        menuItems: ["Appearance", "Directories", "Controllers", "Achievements", "Audio / Video", "About"]
+        pages: [appearanceSettings, directorySettings, controllerSettings, retroAchievementSettings, videoSettings, about]
     }
 
     Component {
@@ -41,12 +41,6 @@ Pane {
         id: appearanceSettings
 
         AppearanceSettingsPage {
-        }
-    }
-    Component {
-        id: platformSettings
-
-        PlatformSettingsPage {
         }
     }
     Component {
@@ -90,66 +84,6 @@ Pane {
 
         RetroAchievementSettings {
             gameRunning: root.gameRunning
-        }
-    }
-    Component {
-        id: gbSettings
-
-        GameBoySettings {
-        }
-    }
-    Component {
-        id: gbcSettings
-
-        GameBoyColorSettings {
-        }
-    }
-    Component {
-        id: gbaSettings
-
-        GbaSettings {
-        }
-    }
-    Component {
-        id: snesSettings
-
-        SnesSettings {
-        }
-    }
-    Component {
-        id: nesSettings
-
-        NesSettings {
-        }
-    }
-    Component {
-        id: n64Settings
-
-        Nintendo64Settings {
-        }
-    }
-    Component {
-        id: ndsSettings
-
-        NintendoDsSettings {
-        }
-    }
-    Component {
-        id: masterSystemSettings
-
-        MasterSystemSettings {
-        }
-    }
-    Component {
-        id: genesisSettings
-
-        GenesisSettings {
-        }
-    }
-    Component {
-        id: gameGearSettings
-
-        GameGearSettings {
         }
     }
 

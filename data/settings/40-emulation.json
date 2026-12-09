@@ -1,0 +1,171 @@
+{
+  "common": [
+    {
+      "key": "rewind-enabled",
+      "label": "Rewind",
+      "description": "Allow rewinding gameplay. Disabled in RetroAchievements hardcore mode.",
+      "keywords": [
+        "undo",
+        "time",
+        "back"
+      ],
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "auto-save",
+      "label": "Automatic save",
+      "description": "Periodically write battery/SRAM to disk while playing.",
+      "keywords": [
+        "autosave",
+        "battery",
+        "sram",
+        "backup"
+      ],
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "instant-replay-enabled",
+      "label": "Instant replay recording",
+      "description": "Continuously records the last several seconds of gameplay in the background so you can save a clip of a moment that already happened with the clip shortcut. Clips are recorded at normal speed regardless of fast-forward or slow-motion. Uses extra CPU while a game is running; leave off if you don't capture clips.",
+      "keywords": [
+        "clip",
+        "capture",
+        "record",
+        "replay",
+        "video"
+      ],
+      "type": "boolean",
+      "default": "false",
+      "advanced": true
+    },
+    {
+      "key": "dynamic-rate-control",
+      "label": "Dynamic rate control",
+      "description": "Continuously micro-adjusts the audio resample rate to keep the sound buffer near half full, correcting slow drift so audio doesn't gradually crackle or desync over long sessions. Turn off to let the emulation pacer manage the buffer on its own.",
+      "keywords": [
+        "drc",
+        "audio",
+        "crackle",
+        "desync",
+        "resample",
+        "buffer"
+      ],
+      "type": "boolean",
+      "default": "true",
+      "advanced": true
+    },
+    {
+      "key": "analog-pointer-speed",
+      "label": "Pointer speed (gamepad aim)",
+      "description": "How fast the left analog stick glides the on-screen cursor when a controller is used as a mouse or light gun.",
+      "keywords": [
+        "cursor",
+        "sensitivity",
+        "stick",
+        "aim",
+        "light gun",
+        "mouse"
+      ],
+      "type": "options",
+      "default": "medium",
+      "advanced": true,
+      "options": [
+        {
+          "label": "Slow",
+          "value": "slow"
+        },
+        {
+          "label": "Medium",
+          "value": "medium"
+        },
+        {
+          "label": "Fast",
+          "value": "fast"
+        }
+      ]
+    },
+    {
+      "key": "mouse-controls-lightgun",
+      "label": "Aim light guns with the mouse",
+      "description": "When on, the mouse aims and fires any light-gun or mouse device a game uses, even if a gamepad is selected for that player. Turn off to use only the selected controller.",
+      "keywords": [
+        "light gun",
+        "zapper",
+        "aim",
+        "cursor",
+        "pointer"
+      ],
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "hotkeys-disabled",
+      "label": "Turn hotkeys off",
+      "description": "Hands every button and key straight to the game. Some systems need the whole keyboard for themselves, and there's no way to know in advance which keys they'll want.",
+      "keywords": [
+        "shortcut",
+        "hotkey",
+        "keyboard",
+        "dos",
+        "game focus",
+        "disable"
+      ],
+      "_note": "An emulation setting, so it resolves game -> platform -> global like the rest: set it on the DOS platform and every DOS game inherits it. The per-device toggle_hotkeys shortcut is the instant escape hatch on top.",
+      "type": "boolean",
+      "default": "false"
+    },
+    {
+      "key": "audio-latency",
+      "label": "Audio latency",
+      "longDescription": "How much sound is buffered ahead, in milliseconds. Lower means the sound you hear tracks the game more closely; too low and the buffer can run dry between refills, which crackles. 64 suits most machines. Only takes effect when audio is next started.",
+      "keywords": [
+        "buffer",
+        "latency",
+        "delay",
+        "lag",
+        "crackle",
+        "underrun",
+        "responsiveness"
+      ],
+      "type": "spinbox",
+      "default": "64",
+      "min": 32,
+      "max": 256,
+      "step": 8,
+      "advanced": true
+    },
+    {
+      "key": "mute-on-fast-forward",
+      "label": "Mute when fast forwarding",
+      "description": "Silences the game while it runs faster than normal. Sound produced faster than it can be played cannot be slowed to fit without changing its pitch, so the choice is between silence and a rising tone.",
+      "longDescription": "Testing testing",
+      "keywords": [
+        "mute",
+        "silence",
+        "audio",
+        "speed",
+        "fast forward",
+        "slow motion"
+      ],
+      "type": "toggle",
+      "default": "true"
+    },
+    {
+      "key": "mute-on-slow-motion",
+      "label": "Mute when slowing down",
+      "description": "Silences the game while it runs slower than normal. Sound produced slower than it is played leaves gaps, so the choice is between silence and stuttering.",
+      "keywords": [
+        "mute",
+        "silence",
+        "audio",
+        "speed",
+        "fast forward",
+        "slow motion"
+      ],
+      "type": "toggle",
+      "default": "true"
+    }
+  ]
+}

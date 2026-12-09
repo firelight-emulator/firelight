@@ -1,0 +1,176 @@
+{
+  "common": [
+    {
+      "key": "picture-mode",
+      "label": "Picture mode",
+      "description": "How the game image fills the screen.\n\nFill (keep aspect): fills as much of the screen as possible while keeping the aspect ratio.\nInteger scale: scales by a whole number to keep a pixel-perfect image.\nStretch: fills the screen, ignoring the aspect ratio.",
+      "keywords": [
+        "scaling",
+        "stretch",
+        "fill",
+        "integer"
+      ],
+      "type": "options",
+      "default": "aspect-ratio-fill",
+      "options": [
+        {
+          "label": "Fill (keep aspect)",
+          "value": "aspect-ratio-fill"
+        },
+        {
+          "label": "Integer scale",
+          "value": "integer-scale"
+        },
+        {
+          "label": "Stretch",
+          "value": "stretch"
+        }
+      ]
+    },
+    {
+      "key": "integer-scale",
+      "label": "Integer scale",
+      "description": "Scales the image by a whole number multiplier of the original resolution. For example, a 320x240 game scaled by 2x will be displayed at 640x480.\n\nAuto uses the highest multiplier that fits on your screen. Values above that will be ignored, and the highest one that fits will be used instead.",
+      "keywords": [
+        "scaling",
+        "stretch",
+        "fill",
+        "integer"
+      ],
+      "type": "options",
+      "default": "0",
+      "options": [
+        {
+          "label": "Auto",
+          "value": "0"
+        },
+        {
+          "label": "1x",
+          "value": "1"
+        },
+        {
+          "label": "2x",
+          "value": "2"
+        },
+        {
+          "label": "3x",
+          "value": "3"
+        },
+        {
+          "label": "4x",
+          "value": "4"
+        },
+        {
+          "label": "5x",
+          "value": "5"
+        },
+        {
+          "label": "6x",
+          "value": "6"
+        },
+        {
+          "label": "7x",
+          "value": "7"
+        },
+        {
+          "label": "8x",
+          "value": "8"
+        },
+        {
+          "label": "9x",
+          "value": "9"
+        },
+        {
+          "label": "10x",
+          "value": "10"
+        }
+      ]
+    },
+    {
+      "key": "aspect-ratio",
+      "label": "Aspect ratio",
+      "description": "Some platforms rendered at a different resolution than the one at which they were displayed on CRTs. This controls which aspect ratio is used.\n\nPixel perfect: uses square pixels, ignoring the emulator's preferred aspect ratio.\nEmulator corrected: uses the aspect ratio the emulator prefers.",
+      "keywords": [
+        "widescreen",
+        "4:3",
+        "pixel",
+        "stretch"
+      ],
+      "type": "options",
+      "default": "emulator-corrected",
+      "options": [
+        {
+          "label": "Pixel perfect",
+          "value": "pixel-perfect"
+        },
+        {
+          "label": "Emulator corrected",
+          "value": "emulator-corrected"
+        }
+      ]
+    },
+    {
+      "key": "sync-method",
+      "label": "Sync method",
+      "description": "How gameplay is paced. Automatic (recommended) matches your display's refresh rate when your display can show the game's rate, and uses the game's own rate when it can't. Sync to monitor does the same thing explicitly: matching the display removes repeated and skipped frames entirely, and the pitch change it needs to do so is far too small to hear. Native timer runs at exactly the rate the game asks for and leaves audio completely untouched, at the cost of a repeated or skipped frame every few seconds on most displays. Fixed framerate runs at a rate you choose. Audio paces off your sound device instead of a clock, which keeps audio untouched but is usually less smooth, because sound devices report their progress in coarse steps.",
+      "keywords": [
+        "vsync",
+        "v-sync",
+        "refresh rate",
+        "pacing",
+        "stutter",
+        "tearing",
+        "framerate"
+      ],
+      "type": "options",
+      "default": "auto",
+      "advanced": true,
+      "options": [
+        {
+          "label": "Automatic",
+          "value": "auto"
+        },
+        {
+          "label": "Audio",
+          "value": "audio"
+        },
+        {
+          "label": "Sync to monitor",
+          "value": "monitor"
+        },
+        {
+          "label": "Native timer",
+          "value": "native"
+        },
+        {
+          "label": "Fixed framerate",
+          "value": "fixed"
+        }
+      ]
+    },
+    {
+      "key": "target-framerate",
+      "label": "Target framerate",
+      "description": "Frames per second to target when using Fixed framerate sync.",
+      "keywords": [
+        "fps",
+        "hz",
+        "refresh rate"
+      ],
+      "type": "spinbox",
+      "default": "60",
+      "min": 30,
+      "max": 240,
+      "step": 1,
+      "advanced": true,
+      "enabledWhen": [
+        {
+          "key": "sync-method",
+          "values": [
+            "fixed"
+          ]
+        }
+      ]
+    }
+  ]
+}

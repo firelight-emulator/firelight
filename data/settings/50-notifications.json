@@ -1,0 +1,83 @@
+{
+  "app": [
+    {
+      "key": "notify-achievement-earned",
+      "label": "Achievement earned",
+      "keywords": [
+        "retroachievements",
+        "popup",
+        "toast",
+        "unlock"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "notify-all-achievements-earned",
+      "label": "All achievements earned",
+      "keywords": [
+        "retroachievements",
+        "popup",
+        "toast",
+        "unlock"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "notify-TODO",
+      "label": "All achievements earned",
+      "keywords": [
+        "retroachievements",
+        "popup",
+        "toast",
+        "unlock"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "notify-controller-connected",
+      "label": "Controller connected",
+      "keywords": [
+        "gamepad",
+        "popup",
+        "toast",
+        "plugged"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "notify-controller-disconnected",
+      "label": "Controller disconnected",
+      "keywords": [
+        "gamepad",
+        "popup",
+        "toast",
+        "unplugged"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "notify-low-battery",
+      "label": "Low battery warning",
+      "keywords": [
+        "gamepad",
+        "popup",
+        "toast",
+        "charge",
+        "power"
+      ],
+      "_note": "INERT: persisted and searchable, but nothing reads it yet.",
+      "type": "boolean",
+      "default": "true"
+    }
+  ]
+}

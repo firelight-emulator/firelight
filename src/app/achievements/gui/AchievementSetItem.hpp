@@ -3,6 +3,7 @@
 #include "service_accessor.hpp"
 
 #include <QObject>
+#include <firelight/platforms/platform.hpp>
 #include <manager_accessor.hpp>
 
 namespace firelight::achievements {
