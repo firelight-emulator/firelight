@@ -1,12 +1,8 @@
 #pragma once
 
-#include <saves/savefile_metadata.hpp>
-#include <saves/suspend_point_metadata.hpp>
-
 #include <optional>
 #include <map>
 #include <string>
-#include <vector>
 
 namespace firelight::db {
   class IUserdataDatabase {
@@ -19,28 +15,6 @@ namespace firelight::db {
      * @return true if the table exists, false otherwise.
      */
     virtual bool tableExists(std::string tableName) = 0;
-
-    virtual bool createSavefileMetadata(SavefileMetadata &metadata) = 0;
-
-    virtual std::optional<SavefileMetadata>
-    getSavefileMetadata(std::string contentId, int slotNumber) = 0;
-
-    virtual bool updateSavefileMetadata(SavefileMetadata metadata) = 0;
-
-    virtual std::vector<SavefileMetadata>
-    getSavefileMetadataForContent(std::string contentId) = 0;
-
-    virtual bool createSuspendPointMetadata(SuspendPointMetadata &metadata) = 0;
-
-    virtual std::optional<SuspendPointMetadata>
-    getSuspendPointMetadata(std::string contentId, int saveSlotNumber, int slotNumber) = 0;
-
-    virtual bool updateSuspendPointMetadata(const SuspendPointMetadata &metadata) = 0;
-
-    virtual std::vector<SuspendPointMetadata>
-    getSuspendPointMetadataForContent(std::string contentId, int saveSlotNumber) = 0;
-
-    virtual bool deleteSuspendPointMetadata(int id) = 0;
 
     virtual std::optional<std::string> getPlatformSettingValue(int platformId, std::string key) = 0;
 

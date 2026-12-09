@@ -1,34 +1,41 @@
+#include "../libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp"
 #include "settings/sqlite_settings_repository.hpp"
 
-#include <QApplication>
-#include <QTest>
 #include <QtQuickTest>
+#include <chrono>
 #include <db/sqlite_userdata_database.hpp>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <manager_accessor.hpp>
+#include <service_accessor.hpp>
 #include <settings/settings_service.hpp>
-#include <settings/sqlite_settings_repository.hpp>
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
 
   firelight::db::SqliteUserdataDatabase userdata(":memory:");
-  firelight::gui::GameImageProvider gameImageProvider;
-  firelight::ManagerAccessor::setSaveManager(new firelight::saves::SaveManager(
-      QString::fromStdString(std::filesystem::temp_directory_path().string()),
-      userdata, gameImageProvider));
+
+  const auto saveDirectory = std::filesystem::temp_directory_path() /
+                             ("fl_test_saves_" + std::to_string(QCoreApplication::applicationPid()) + "_" +
+                              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  create_directories(saveDirectory);
+  firelight::saves::SaveManager saveManager(saveDirectory.string());
+  firelight::ServiceAccessor::setSaveManager(&saveManager);
 
   firelight::settings::SqliteSettingsRepository settings(":memory:");
-  auto settingsService =
+  const auto settingsService =
       std::make_shared<firelight::settings::SettingsService>(settings);
   firelight::settings::SettingsService::setInstance(settingsService.get());
 
-  auto emulatorConfigManager =
+  const auto emulatorConfigManager =
       std::make_shared<EmulatorConfigManager>(userdata);
   firelight::ManagerAccessor::setEmulatorConfigManager(emulatorConfigManager);
 
   ::testing::InitGoogleTest(&argc, argv);
-  auto result = RUN_ALL_TESTS();
+  const auto result = RUN_ALL_TESTS();
+
+  std::error_code ec;
+  remove_all(saveDirectory, ec);
   //
   // QQuickView view;
   // view.setSource(QUrl("qrc:/tests.qml"));
