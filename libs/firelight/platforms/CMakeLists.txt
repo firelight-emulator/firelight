@@ -34,6 +34,7 @@ target_include_directories(firelight_platforms_test
 target_link_libraries(firelight_platforms_test
         PRIVATE firelight_platforms
         PRIVATE GTest::gtest
+        PRIVATE rcheevos
 )
 gtest_discover_tests(firelight_platforms_test)
 

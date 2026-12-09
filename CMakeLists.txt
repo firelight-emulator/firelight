@@ -110,6 +110,7 @@ add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
+add_subdirectory(libs/firelight/saves)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -157,8 +158,6 @@ add_library(firelight_lib
         src/app/input2/sdl/sdl_controller.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
-        src/app/saves/save_manager.cpp
-        src/app/saves/savefile.cpp
         src/app/db/sqlite_userdata_database.cpp
         src/app/input/gui/controller_list_model.cpp
         src/app/saves/gui/savefile_list_model.cpp
@@ -231,6 +230,7 @@ add_library(firelight_lib
         src/app/achievements/models/achievement_progress.hpp
         src/gui/qt_achievement_service_proxy.cpp
         src/gui/qt_achievement_service_proxy.hpp
+        src/gui/qt_save_manager_proxy.cpp
 )
 
 target_include_directories(firelight_lib PUBLIC ${SDL2_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS} include ${CMAKE_SOURCE_DIR}/src/app)
@@ -274,6 +274,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_audio
         firelight_patching
         firelight_platforms
+        firelight_saves
         firelight_activity
 )
 
@@ -380,12 +381,9 @@ include(GoogleTest)
 
 add_executable(fl_test
         tests/mocks/mock_library_database.hpp
-        tests/app/db/sqlite_userdata_database_test.cpp
-        tests/app/saves/save_manager_test.cpp
         tests/app/library/sqlite_library_database_test.cpp
         tests/app/library/playlist_test.cpp
         tests/app/library/library_entry_test.cpp
-        tests/app/db/daos/savefile_metadata_test.cpp
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
         tests/app/settings/sqlite_settings_repository_test.cpp
         tests/app/settings/settings_service_test.cpp

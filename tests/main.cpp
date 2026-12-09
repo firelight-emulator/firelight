@@ -1,11 +1,16 @@
+// TODO: NEEDS REVIEW
+#include "../libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp"
+#include "../libs/firelight/saves/src/firelight/saves/sqlite_save_database.hpp"
 #include "settings/sqlite_settings_repository.hpp"
 
 #include <QApplication>
 #include <QTest>
 #include <QtQuickTest>
 #include <db/sqlite_userdata_database.hpp>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <manager_accessor.hpp>
+#include <service_accessor.hpp>
 #include <settings/settings_service.hpp>
 #include <settings/sqlite_settings_repository.hpp>
 
@@ -13,10 +18,10 @@ int main(int argc, char **argv) {
   QApplication app(argc, argv);
 
   firelight::db::SqliteUserdataDatabase userdata(":memory:");
-  firelight::gui::GameImageProvider gameImageProvider;
-  firelight::ManagerAccessor::setSaveManager(new firelight::saves::SaveManager(
-      QString::fromStdString(std::filesystem::temp_directory_path().string()),
-      userdata, gameImageProvider));
+
+  firelight::saves::SqliteSaveDatabase saveDatabase(":memory:");
+  firelight::saves::SaveManager saveManager(std::filesystem::temp_directory_path().string(), saveDatabase);
+  firelight::ServiceAccessor::setSaveManager(&saveManager);
 
   firelight::settings::SqliteSettingsRepository settings(":memory:");
   auto settingsService =

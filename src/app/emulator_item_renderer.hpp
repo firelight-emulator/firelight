@@ -28,7 +28,8 @@ class EmulatorItem;
 class EmulatorItemRenderer : public QQuickRhiItemRenderer,
                              public QOpenGLFunctions,
                              public firelight::libretro::IVideoDataReceiver,
-                             public firelight::ManagerAccessor {
+                             public firelight::ServiceAccessor,
+                              public firelight::ManagerAccessor {
 public:
   explicit EmulatorItemRenderer(
       QSGRendererInterface::GraphicsApi api, QWindow *window,
