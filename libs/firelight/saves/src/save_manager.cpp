@@ -1,16 +1,24 @@
 #include "firelight/saves/detail/md5.hpp"
 
 #include <firelight/event_dispatcher.hpp>
+#include <firelight/saves/metadata_files.hpp>
 #include <firelight/saves/save_events.hpp>
 #include <firelight/saves/save_manager_impl.hpp>
+#include <firelight/util/files.hpp>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <optional>
+#include <random>
 #include <spdlog/spdlog.h>
+#include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -34,30 +42,6 @@ int64_t fileMtimeMs(const fs::path &p) {
   return duration_cast<milliseconds>(sctp.time_since_epoch()).count();
 }
 
-// Atomically replace the contents of path with data via a temp file + rename, so a failed
-// or partial write can never corrupt a good file. Returns false on error
-bool writeAtomic(const fs::path &path, const void *data, const size_t size) {
-  const fs::path tmp = path.string() + ".tmp";
-  {
-    std::ofstream out(tmp, std::ios::binary);
-    out.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
-    out.close();
-    if (out.fail()) {
-      std::error_code ec;
-      fs::remove(tmp, ec);
-      return false;
-    }
-  }
-  std::error_code ec;
-  fs::rename(tmp, path, ec);
-  if (ec) {
-    std::error_code rmEc;
-    fs::remove(tmp, rmEc);
-    return false;
-  }
-  return true;
-}
-
 // Convert a possibly-file:// URL into a filesystem path
 std::string stripFileUrl(std::string s) {
   constexpr std::string_view SCHEME = "file://";
@@ -70,29 +54,193 @@ std::string stripFileUrl(std::string s) {
   return s;
 }
 
-std::string slotDir(const std::string &root, const std::string &contentHash, int slot) {
-  return root + "/" + contentHash + "/slot" + std::to_string(slot);
+// A random version 4 uuid, as lowercase 8-4-4-4-12 hex
+std::string newUuid() {
+  thread_local std::mt19937_64 generator = [] {
+    std::random_device device;
+    std::seed_seq seed{device(), device(), device(), device()};
+    return std::mt19937_64(seed);
+  }();
+
+  std::array<uint8_t, 16> bytes{};
+  for (size_t i = 0; i < bytes.size(); i += 8) {
+    const auto value = generator();
+    for (size_t j = 0; j < 8; ++j) {
+      bytes[i + j] = static_cast<uint8_t>(value >> (j * 8));
+    }
+  }
+
+  bytes[6] = (bytes[6] & 0x0F) | 0x40;
+  bytes[8] = (bytes[8] & 0x3F) | 0x80;
+
+  constexpr auto HEX = "0123456789abcdef";
+  std::string uuid;
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    if (i == 4 || i == 6 || i == 8 || i == 10) {
+      uuid += '-';
+    }
+
+    uuid += HEX[bytes[i] >> 4];
+    uuid += HEX[bytes[i] & 0x0F];
+  }
+
+  return uuid;
 }
 
-std::string suspendDir(const std::string &root, const std::string &contentHash, int saveSlot, unsigned int pointIndex) {
-  return root + "/" + contentHash + "/slot" + std::to_string(saveSlot) + "/suspendpoints/slot" +
-         std::to_string(pointIndex);
+// The uuid already recorded, or a new one when there isn't one
+std::string keepOrMakeUuid(const std::string &recorded) { return recorded.empty() ? newUuid() : recorded; }
+
+// The time already recorded, or fallback when there isn't one
+int64_t keepTimeOr(const int64_t recorded, const int64_t fallback) { return recorded > 0 ? recorded : fallback; }
+
+// Whether a file exists and holds exactly these bytes
+bool hasSameBytes(const fs::path &file, const std::vector<char> &bytes) {
+  std::error_code ec;
+  const auto size = file_size(file, ec);
+  if (ec || size != bytes.size()) {
+    return false;
+  }
+
+  std::ifstream in(file, std::ios::binary);
+  std::vector<char> existing(size);
+  in.read(existing.data(), static_cast<std::streamsize>(size));
+  return in.good() && existing == bytes;
+}
+
+// Moves each entry of source into destination unless destination has one by that name, then removes source if it's
+// empty. Returns whether anything moved
+bool mergeFolder(const fs::path &source, const fs::path &destination) {
+  std::error_code ec;
+  create_directories(destination, ec);
+
+  std::vector<fs::path> entries;
+  for (const auto &entry : fs::directory_iterator(source, ec)) {
+    entries.push_back(entry.path());
+  }
+
+  auto movedAnything = false;
+  for (const auto &entry : entries) {
+    const auto target = destination / entry.filename();
+
+    if (exists(target, ec)) {
+      spdlog::warn("Not moving {} onto an existing save at {}", entry.string(), target.string());
+      continue;
+    }
+
+    fs::rename(entry, target, ec);
+
+    if (ec) {
+      spdlog::error("Failed to move {}: {}", entry.string(), ec.message());
+      ec.clear();
+      continue;
+    }
+
+    movedAnything = true;
+  }
+
+  if (is_empty(source, ec)) {
+    fs::remove(source, ec);
+  }
+
+  return movedAnything;
+}
+
+// The number in a folder named "slot" followed by digits, or nothing for any other name
+std::optional<int> slotNumberOf(const fs::path &folder) {
+  constexpr std::string_view PREFIX = "slot";
+  const auto name = folder.filename().string();
+  if (name.size() <= PREFIX.size() || !name.starts_with(PREFIX)) {
+    return std::nullopt;
+  }
+
+  const auto digits = std::string_view(name).substr(PREFIX.size());
+  if (digits.size() > 4 || !std::ranges::all_of(digits, [](const char c) { return c >= '0' && c <= '9'; })) {
+    return std::nullopt;
+  }
+
+  return std::stoi(std::string(digits));
+}
+
+// Whether a folder is a game's saves in the old layout: named with a content hash and holding a slot folder
+// This is just used to migrate to the new profile layout
+bool isOldSave(const fs::path &folder) {
+  const auto name = folder.filename().string();
+  if (name.size() != 32 ||
+      !std::ranges::all_of(name, [](const char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })) {
+    return false;
+  }
+
+  std::error_code ec;
+  for (const auto &entry : fs::directory_iterator(folder, ec)) {
+    if (entry.is_directory(ec) && slotNumberOf(entry.path())) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// Gives each of a game's save files and suspend points that has no metadata file a new one, timed by the file
+void addMissingMetadata(const SavePaths &paths, const std::string &contentHash) {
+  std::error_code ec;
+  for (const auto &slotEntry : fs::directory_iterator(paths.getGameDirectory(contentHash), ec)) {
+    const auto saveSlot = slotNumberOf(slotEntry.path());
+    if (!saveSlot) {
+      continue;
+    }
+
+    const auto saveFile = paths.getSaveFile(contentHash, *saveSlot);
+    const auto saveMetadataFile = paths.getSaveMetadataFile(contentHash, *saveSlot);
+    if (exists(saveFile, ec) && !exists(saveMetadataFile, ec)) {
+      const auto modifiedAt = fileMtimeMs(saveFile);
+      writeSaveMetadata(saveMetadataFile,
+                        SaveMetadata{.uuid = newUuid(), .createdAt = modifiedAt, .modifiedAt = modifiedAt});
+    }
+
+    const auto pointsFolder = paths.getSuspendPointDirectory(contentHash, *saveSlot, 1).parent_path();
+    for (const auto &pointEntry : fs::directory_iterator(pointsFolder, ec)) {
+      const auto suspendPointSlot = slotNumberOf(pointEntry.path());
+      if (!suspendPointSlot || *suspendPointSlot < 1) {
+        continue;
+      }
+
+      const auto stateFile = paths.getSuspendPointStateFile(contentHash, *saveSlot, *suspendPointSlot);
+      const auto pointMetadataFile = paths.getSuspendPointMetadataFile(contentHash, *saveSlot, *suspendPointSlot);
+      if (exists(stateFile, ec) && !exists(pointMetadataFile, ec)) {
+        const auto modifiedAt = fileMtimeMs(stateFile);
+        writePointMetadata(pointMetadataFile,
+                           PointMetadata{.uuid = newUuid(), .createdAt = modifiedAt, .modifiedAt = modifiedAt});
+      }
+    }
+  }
+}
+
+// Whether suspendPointSlot is a suspend point slot, logs an error when it isn't
+bool isSuspendPointSlot(const std::string &contentHash, const int saveSlot, const int suspendPointSlot) {
+  if (suspendPointSlot >= 1) {
+    return true;
+  }
+
+  spdlog::error("Refusing suspend point slot {} for {} save slot {}: suspend point slots count from 1",
+                suspendPointSlot, contentHash, saveSlot);
+  return false;
 }
 } // namespace
 
-SaveManager::SaveManager(const std::string &saveDir, ISaveDatabase &saveDatabase)
-    : m_saveDatabase(saveDatabase), m_saveDirectory(saveDir) {}
+SaveManager::SaveManager(const std::string &saveDirectory) : m_paths(saveDirectory, DEFAULT_PROFILE_ID) {
+  moveOldLayoutIntoProfile();
+}
 
 SaveManager::~SaveManager() = default;
 
 std::vector<SavefileInfo> SaveManager::getSaveFileInfoList(const std::string &contentHash) const {
   std::vector<SavefileInfo> result;
 
-  for (auto i = 0; i < 8; ++i) {
-    const fs::path saveFile = fs::path(slotDir(m_saveDirectory, contentHash, i + 1)) / "savefile.srm";
+  for (auto saveSlot = 1; saveSlot <= 8; ++saveSlot) {
+    const auto saveFile = m_paths.getSaveFile(contentHash, saveSlot);
 
     if (std::error_code ec; !fs::exists(saveFile, ec)) {
-      result.emplace_back(SavefileInfo{.hasData = false, .saveSlot = i + 1});
+      result.emplace_back(SavefileInfo{.hasData = false, .saveSlot = saveSlot});
       continue;
     }
 
@@ -100,8 +248,12 @@ std::vector<SavefileInfo> SaveManager::getSaveFileInfoList(const std::string &co
     info.hasData = true;
     info.contentHash = contentHash;
     info.filePath = saveFile.string();
-    info.saveSlot = i + 1;
-    info.lastModifiedAt = fileMtimeMs(saveFile);
+    info.saveSlot = saveSlot;
+
+    if (const auto metadata = readSaveMetadata(m_paths.getSaveMetadataFile(contentHash, saveSlot))) {
+      info.savefileMd5 = metadata->md5;
+      info.lastModifiedAt = metadata->modifiedAt;
+    }
 
     result.emplace_back(info);
   }
@@ -110,52 +262,53 @@ std::vector<SavefileInfo> SaveManager::getSaveFileInfoList(const std::string &co
 }
 
 std::future<bool> SaveManager::writeSaveData(const std::string &contentHash, int saveSlot, const Savefile &saveData) {
-  return std::async(std::launch::async, [this, contentHash, saveSlot, saveData] {
-    auto exists = false;
-    SavefileMetadata metadata;
-
-    auto metadataOpt = m_saveDatabase.getSavefileMetadata(contentHash, saveSlot);
-
-    if (metadataOpt.has_value()) {
-      metadata = metadataOpt.value();
-      exists = true;
-    } else {
-      metadata.contentHash = contentHash;
-      metadata.saveSlot = saveSlot;
-    }
-
+  return std::async(std::launch::async, [paths = m_paths, contentHash, saveSlot, saveData] {
     const auto bytes = saveData.getSaveRamData();
-
     const auto savefileMd5 = detail::Md5::hash(bytes.data(), bytes.size());
+    const auto saveFile = paths.getSaveFile(contentHash, saveSlot);
+    const auto metadataFile = paths.getSaveMetadataFile(contentHash, saveSlot);
+    const auto recorded = readSaveMetadata(metadataFile).value_or(SaveMetadata{});
 
-    if (metadata.savefileMd5 == savefileMd5) {
+    if (hasSameBytes(saveFile, bytes)) {
+      if (recorded.md5 == savefileMd5) {
+        return true;
+      }
+
+      const auto fileTime = fileMtimeMs(saveFile);
+      const SaveMetadata metadata{.uuid = keepOrMakeUuid(recorded.uuid),
+                                  .md5 = savefileMd5,
+                                  .createdAt = keepTimeOr(recorded.createdAt, fileTime),
+                                  .modifiedAt = keepTimeOr(recorded.modifiedAt, fileTime)};
+
+      if (!writeSaveMetadata(metadataFile, metadata)) {
+        spdlog::warn("Could not record the md5 of the savefile for {} slot {}", contentHash, saveSlot);
+      }
+
       return true;
     }
 
     spdlog::info("Writing updated savefile for {} slot {}", contentHash, saveSlot);
-    metadata.savefileMd5 = savefileMd5;
 
-    const auto dir = slotDir(m_saveDirectory, contentHash, saveSlot);
     std::error_code mkEc;
-    fs::create_directories(dir, mkEc);
+    fs::create_directories(saveFile.parent_path(), mkEc);
     if (mkEc) {
       spdlog::error("Failed to create save directory for {} slot {}: {}", contentHash, saveSlot, mkEc.message());
       return false;
     }
 
-    const fs::path saveFile = fs::path(dir) / "savefile.srm";
-    if (!writeAtomic(saveFile, bytes.data(), bytes.size())) {
+    if (!util::writeAtomic(saveFile, bytes.data(), bytes.size())) {
       spdlog::error("Failed to write savefile for {} slot {}", contentHash, saveSlot);
       return false;
     }
 
-    metadata.lastModifiedAt = nowMs();
+    const auto now = nowMs();
+    const SaveMetadata metadata{.uuid = keepOrMakeUuid(recorded.uuid),
+                                .md5 = savefileMd5,
+                                .createdAt = keepTimeOr(recorded.createdAt, now),
+                                .modifiedAt = now};
 
-    const bool metadataOk =
-        exists ? m_saveDatabase.updateSavefileMetadata(metadata) : m_saveDatabase.createSavefileMetadata(metadata);
-    if (!metadataOk) {
-      // The save data is safely on disk; only the metadata index failed
-      spdlog::warn("Savefile written but metadata persistence failed for {} slot {}", contentHash, saveSlot);
+    if (!writeSaveMetadata(metadataFile, metadata)) {
+      spdlog::warn("Savefile written but its metadata wasn't for {} slot {}", contentHash, saveSlot);
     }
 
     return true;
@@ -163,7 +316,7 @@ std::future<bool> SaveManager::writeSaveData(const std::string &contentHash, int
 }
 
 std::optional<Savefile> SaveManager::readSaveData(const std::string &contentHash, int saveSlot) const {
-  const fs::path saveFile = fs::path(slotDir(m_saveDirectory, contentHash, saveSlot)) / "savefile.srm";
+  const auto saveFile = m_paths.getSaveFile(contentHash, saveSlot);
 
   if (std::error_code ec; !fs::exists(saveFile, ec)) {
     return std::nullopt;
@@ -180,19 +333,32 @@ std::optional<Savefile> SaveManager::readSaveData(const std::string &contentHash
   return Savefile(data);
 }
 
-void SaveManager::writeSuspendPoint(const std::string &contentHash, int saveSlot, int index,
+void SaveManager::writeSuspendPoint(const std::string &contentHash, int saveSlot, int suspendPointSlot,
                                     const SuspendPoint &suspendPoint) {
-  writeSuspendPointToDisk(contentHash, saveSlot, index, suspendPoint);
-  EventDispatcher::instance().publish(SuspendPointUpdatedEvent{contentHash, saveSlot, index});
+  if (!isSuspendPointSlot(contentHash, saveSlot, suspendPointSlot)) {
+    return;
+  }
+
+  writeSuspendPointToDisk(contentHash, saveSlot, suspendPointSlot, suspendPoint);
+  EventDispatcher::instance().publish(SuspendPointUpdatedEvent{contentHash, saveSlot, suspendPointSlot});
 }
 
-std::optional<SuspendPoint> SaveManager::readSuspendPoint(const std::string &contentHash, int saveSlot, int index) {
-  return readSuspendPointFromDisk(contentHash, saveSlot, index);
+std::optional<SuspendPoint> SaveManager::readSuspendPoint(const std::string &contentHash, int saveSlot,
+                                                          int suspendPointSlot) {
+  if (!isSuspendPointSlot(contentHash, saveSlot, suspendPointSlot)) {
+    return std::nullopt;
+  }
+
+  return readSuspendPointFromDisk(contentHash, saveSlot, suspendPointSlot);
 }
 
-void SaveManager::deleteSuspendPoint(const std::string &contentHash, const int saveSlot, const int index) {
-  deleteSuspendPointFromDisk(contentHash, saveSlot, index);
-  EventDispatcher::instance().publish(SuspendPointDeletedEvent{contentHash, saveSlot, index});
+void SaveManager::deleteSuspendPoint(const std::string &contentHash, const int saveSlot, const int suspendPointSlot) {
+  if (!isSuspendPointSlot(contentHash, saveSlot, suspendPointSlot)) {
+    return;
+  }
+
+  deleteSuspendPointFromDisk(contentHash, saveSlot, suspendPointSlot);
+  EventDispatcher::instance().publish(SuspendPointDeletedEvent{contentHash, saveSlot, suspendPointSlot});
 }
 
 bool SaveManager::transferSaves(const std::string &fromContentHash, const std::string &toContentHash) {
@@ -200,135 +366,116 @@ bool SaveManager::transferSaves(const std::string &fromContentHash, const std::s
     return false;
   }
 
-  const fs::path source = fs::path(m_saveDirectory) / fromContentHash;
+  const auto source = m_paths.getGameDirectory(fromContentHash);
 
-  if (!fs::exists(source)) {
+  if (std::error_code ec; !fs::exists(source, ec)) {
     return false;
   }
 
-  const fs::path destination = fs::path(m_saveDirectory) / toContentHash;
-  std::error_code ec;
-  create_directories(destination, ec);
-
-  // Only move files that don't already exist at the destination, to avoid overwriting a save that was already there
-  auto movedAnything = false;
-
-  for (const auto &entry : fs::directory_iterator(source, ec)) {
-    const auto target = destination / entry.path().filename();
-
-    if (fs::exists(target)) {
-      spdlog::warn("Not moving {} onto an existing save at {}", entry.path().string(), target.string());
-      continue;
-    }
-
-    fs::rename(entry.path(), target, ec);
-
-    if (ec) {
-      spdlog::error("Failed to move {}: {}", entry.path().string(), ec.message());
-      ec.clear();
-      continue;
-    }
-
-    movedAnything = true;
-  }
-
-  if (is_empty(source, ec)) {
-    fs::remove(source, ec);
-  }
-
-  // The index has to follow the files, or the saves are there but unlisted
-  m_saveDatabase.transferContent(fromContentHash, toContentHash);
-  return movedAnything;
+  return mergeFolder(source, m_paths.getGameDirectory(toContentHash));
 }
 
-std::string SaveManager::getSaveDirectory() const { return m_saveDirectory; }
+std::string SaveManager::getSaveDirectory() const { return m_paths.getSaveDirectory().string(); }
 
 std::string SaveManager::getSharedCoreSaveDirectory() const {
-  const auto dir = m_saveDirectory + "/shared";
+  const auto dir = m_paths.getSharedCoreDirectory();
 
   std::error_code ec;
   fs::create_directories(dir, ec);
   if (ec) {
-    spdlog::error("Failed to create shared core save directory {}: {}", dir, ec.message());
+    spdlog::error("Failed to create shared core save directory {}: {}", dir.string(), ec.message());
   }
 
-  return dir;
+  return dir.string();
 }
 
 void SaveManager::setSaveDirectory(const std::string &saveDirectory) {
   const auto stripped = stripFileUrl(saveDirectory);
-  if (stripped == m_saveDirectory) {
+  if (stripped == getSaveDirectory()) {
     return;
   }
-  m_saveDirectory = stripped;
+
+  m_paths = SavePaths(stripped, DEFAULT_PROFILE_ID);
+  moveOldLayoutIntoProfile();
 }
 
-void SaveManager::writeSuspendPointToDisk(const std::string &contentHash, int saveSlot, int index,
+void SaveManager::moveOldLayoutIntoProfile() {
+  std::vector<std::string> contentHashes;
+
+  std::error_code ec;
+  for (const auto &entry : fs::directory_iterator(m_paths.getSaveDirectory(), ec)) {
+    if (entry.is_directory(ec) && isOldSave(entry.path())) {
+      contentHashes.push_back(entry.path().filename().string());
+    }
+  }
+
+  for (const auto &contentHash : contentHashes) {
+    spdlog::info("Moving saves for {} into profile folder {}", contentHash, m_paths.getProfileDirectory().string());
+    mergeFolder(m_paths.getSaveDirectory() / contentHash, m_paths.getGameDirectory(contentHash));
+    addMissingMetadata(m_paths, contentHash);
+  }
+}
+
+void SaveManager::writeSuspendPointToDisk(const std::string &contentHash, int saveSlot, int suspendPointSlot,
                                           const SuspendPoint &suspendPoint) {
-  const unsigned int pointIndex = index + 1;
   if (suspendPoint.locked) {
     spdlog::warn("Trying to write locked suspend point for entry with content "
-                 "hash {} and index {}",
-                 contentHash, index);
+                 "hash {} and suspend point slot {}",
+                 contentHash, suspendPointSlot);
     return;
   }
 
-  const auto dir = suspendDir(m_saveDirectory, contentHash, saveSlot, pointIndex);
   std::error_code mkEc;
-  fs::create_directories(dir, mkEc);
+  fs::create_directories(m_paths.getSuspendPointDirectory(contentHash, saveSlot, suspendPointSlot), mkEc);
   if (mkEc) {
     return;
   }
 
-  if (!writeAtomic(fs::path(dir) / "suspendpoint.state", suspendPoint.state.data(), suspendPoint.state.size())) {
+  if (!util::writeAtomic(m_paths.getSuspendPointStateFile(contentHash, saveSlot, suspendPointSlot),
+                         suspendPoint.state.data(), suspendPoint.state.size())) {
     spdlog::error("Could not write suspend point to disk");
     return;
   }
 
-  if (!suspendPoint.image.isNull()) {
-    if (!writeAtomic(fs::path(dir) / "screenshot.png", suspendPoint.image.pngData.data(),
-                     suspendPoint.image.pngData.size())) {
-      spdlog::warn("Could not save suspend point image");
-    }
+  const auto screenshotFile = m_paths.getScreenshotFile(contentHash, saveSlot, suspendPointSlot);
+  if (suspendPoint.image.isNull()) {
+    std::error_code ec;
+    fs::remove(screenshotFile, ec);
+  } else if (!util::writeAtomic(screenshotFile, suspendPoint.image.pngData.data(), suspendPoint.image.pngData.size())) {
+    spdlog::warn("Could not save suspend point image");
   }
 
-  if (!suspendPoint.retroachievementsState.empty()) {
-    if (!writeAtomic(fs::path(dir) / "rcheevos.state", suspendPoint.retroachievementsState.data(),
-                     suspendPoint.retroachievementsState.size())) {
-      spdlog::error("Could not write rcheevos state to disk");
-      return;
-    }
+  const auto rcheevosFile = m_paths.getRcheevosStateFile(contentHash, saveSlot, suspendPointSlot);
+  if (suspendPoint.retroachievementsState.empty()) {
+    std::error_code ec;
+    fs::remove(rcheevosFile, ec);
+  } else if (!util::writeAtomic(rcheevosFile, suspendPoint.retroachievementsState.data(),
+                                suspendPoint.retroachievementsState.size())) {
+    spdlog::error("Could not write rcheevos state to disk");
+    return;
   }
 
-  auto metadata = m_saveDatabase.getSuspendPointMetadata(contentHash, saveSlot, pointIndex);
-  if (metadata.has_value()) {
-    metadata->lastModifiedAt = nowMs();
-    metadata->locked = suspendPoint.locked;
-    m_saveDatabase.updateSuspendPointMetadata(*metadata);
-  } else {
-    const auto ms = nowMs();
-    SuspendPointMetadata newMetadata{.contentHash = contentHash,
-                                     .saveSlot = saveSlot,
-                                     .pointIndex = pointIndex,
-                                     .lastModifiedAt = ms,
-                                     .createdAt = ms,
-                                     .locked = suspendPoint.locked};
+  const auto metadataFile = m_paths.getSuspendPointMetadataFile(contentHash, saveSlot, suspendPointSlot);
+  const auto recorded = readPointMetadata(metadataFile).value_or(PointMetadata{});
+  const auto now = nowMs();
+  const PointMetadata metadata{.uuid = keepOrMakeUuid(recorded.uuid),
+                               .md5 = detail::Md5::hash(suspendPoint.state.data(), suspendPoint.state.size()),
+                               .locked = false,
+                               .createdAt = keepTimeOr(recorded.createdAt, now),
+                               .modifiedAt = now};
 
-    m_saveDatabase.createSuspendPointMetadata(newMetadata);
+  if (!writePointMetadata(metadataFile, metadata)) {
+    spdlog::warn("Suspend point written but its metadata wasn't for {} save slot {} suspend point slot {}", contentHash,
+                 saveSlot, suspendPointSlot);
   }
 }
 
 std::optional<SuspendPoint> SaveManager::readSuspendPointFromDisk(const std::string &contentHash, int saveSlot,
-                                                                  int index) const {
-  const unsigned int pointIndex = index + 1;
-  const auto dir = suspendDir(m_saveDirectory, contentHash, saveSlot, pointIndex);
-
-  const fs::path stateFile = fs::path(dir) / "suspendpoint.state";
+                                                                  int suspendPointSlot) const {
+  const auto stateFile = m_paths.getSuspendPointStateFile(contentHash, saveSlot, suspendPointSlot);
   if (std::error_code ec; !fs::exists(stateFile, ec)) {
     return std::nullopt;
   }
-
-  const int64_t created = fileMtimeMs(stateFile);
 
   std::vector<uint8_t> data;
   {
@@ -339,7 +486,8 @@ std::optional<SuspendPoint> SaveManager::readSuspendPointFromDisk(const std::str
   }
 
   firelight::Image image;
-  if (const fs::path imagePath = fs::path(dir) / "screenshot.png"; fs::exists(imagePath)) {
+  if (const auto imagePath = m_paths.getScreenshotFile(contentHash, saveSlot, suspendPointSlot);
+      fs::exists(imagePath)) {
     std::ifstream in(imagePath, std::ios::binary);
     const auto size = fs::file_size(imagePath);
     image.pngData.resize(size);
@@ -347,46 +495,40 @@ std::optional<SuspendPoint> SaveManager::readSuspendPointFromDisk(const std::str
   }
 
   std::vector<uint8_t> rcheevosData;
-  if (const fs::path rcheevosPath = fs::path(dir) / "rcheevos.state"; fs::exists(rcheevosPath)) {
+  if (const auto rcheevosPath = m_paths.getRcheevosStateFile(contentHash, saveSlot, suspendPointSlot);
+      fs::exists(rcheevosPath)) {
     std::ifstream in(rcheevosPath, std::ios::binary);
     const auto size = fs::file_size(rcheevosPath);
     rcheevosData.resize(size);
     in.read(reinterpret_cast<char *>(rcheevosData.data()), static_cast<std::streamsize>(size));
   }
 
-  bool locked = false;
-  auto metadata = m_saveDatabase.getSuspendPointMetadata(contentHash, saveSlot, pointIndex);
-  if (metadata.has_value()) {
-    locked = metadata->locked;
-  }
+  const auto metadata = readPointMetadata(m_paths.getSuspendPointMetadataFile(contentHash, saveSlot, suspendPointSlot))
+                            .value_or(PointMetadata{});
 
   return SuspendPoint{
       .state = data,
       .retroachievementsState = rcheevosData,
-      .timestamp = created,
+      .timestamp = metadata.modifiedAt,
       .image = image,
-      .locked = locked,
+      .locked = metadata.locked,
   };
 }
 
-void SaveManager::deleteSuspendPointFromDisk(const std::string &contentHash, int saveSlot, int index) {
-  const unsigned int pointIndex = index + 1;
-  const auto dir = suspendDir(m_saveDirectory, contentHash, saveSlot, pointIndex);
+void SaveManager::deleteSuspendPointFromDisk(const std::string &contentHash, int saveSlot, int suspendPointSlot) {
+  const auto dir = m_paths.getSuspendPointDirectory(contentHash, saveSlot, suspendPointSlot);
 
   if (std::error_code ec; !fs::exists(dir, ec)) {
     return;
   }
 
-  auto metadata = m_saveDatabase.getSuspendPointMetadata(contentHash, saveSlot, pointIndex);
-  if (metadata.has_value()) {
-    m_saveDatabase.deleteSuspendPointMetadata(metadata->id);
-  }
-
   spdlog::debug("Deleting suspend point from disk");
 
   std::error_code ec;
-  fs::remove(fs::path(dir) / "suspendpoint.state", ec);
-  fs::remove(fs::path(dir) / "screenshot.png", ec);
-  fs::remove(fs::path(dir) / "rcheevos.state", ec);
+  fs::remove(m_paths.getSuspendPointStateFile(contentHash, saveSlot, suspendPointSlot), ec);
+  fs::remove(m_paths.getScreenshotFile(contentHash, saveSlot, suspendPointSlot), ec);
+  fs::remove(m_paths.getRcheevosStateFile(contentHash, saveSlot, suspendPointSlot), ec);
+  fs::remove(m_paths.getSuspendPointMetadataFile(contentHash, saveSlot, suspendPointSlot), ec);
+  fs::remove(dir, ec);
 }
 } // namespace firelight::saves

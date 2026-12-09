@@ -25,9 +25,9 @@ public:
           }
 
           const auto suspendPoint =
-              getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), event.saveSlot, event.index);
+              getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), event.saveSlot, event.suspendPointSlot);
           if (suspendPoint.has_value()) {
-            m_suspendPointsModel->updateData(event.index, *suspendPoint);
+            m_suspendPointsModel->updateData(event.suspendPointSlot, *suspendPoint);
           }
         });
 
@@ -37,7 +37,7 @@ public:
             return;
           }
 
-          m_suspendPointsModel->deleteData(event.index);
+          m_suspendPointsModel->deleteData(event.suspendPointSlot);
         });
   }
 

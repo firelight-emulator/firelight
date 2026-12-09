@@ -60,7 +60,6 @@
 #include <input/gui/input_mappings_model.hpp>
 #include <input/keyboard_input_handler.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
-#include <libs/firelight/saves/src/firelight/saves/sqlite_save_database.hpp>
 #include <qstandardpaths.h>
 #include <saves/gui/save_files_item.hpp>
 #include <spdlog/spdlog.h>
@@ -171,10 +170,9 @@ int main(int argc, char *argv[]) {
   auto gameImageProvider = new firelight::gui::GameImageProvider();
   firelight::ServiceAccessor::setGameImageProvider(gameImageProvider);
 
-  firelight::saves::SqliteSaveDatabase saveDatabase((defaultAppDataPathString + "/saves.db").toStdString());
   QSettings savesSettings;
   const auto saveDirectory = savesSettings.value("Saves/SaveDirectory", savesPath).toString().toStdString();
-  firelight::saves::SaveManager saveManager(saveDirectory, saveDatabase);
+  firelight::saves::SaveManager saveManager(saveDirectory);
   firelight::ServiceAccessor::setSaveManager(&saveManager);
 
   firelight::gui::QtSaveManagerProxy saveManagerProxy(saveManager);
