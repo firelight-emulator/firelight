@@ -15,7 +15,6 @@ namespace firelight::audio {
 /// render() never blocks and never allocates and is safe to call from a realtime audio callback
 class SfxMixer {
 public:
-  /// The largest number of distinct clips that can be registered
   static constexpr int MAX_CLIPS = 32;
 
   /// The largest number of voices that can sound simultaneously across every clip

@@ -34,7 +34,6 @@ QtInputServiceProxy::QtInputServiceProxy() {
       m_settings.value("controllers/onlyPlayerOneCanNavigateMenus", true)
           .toBool();
 
-  // Initialize auto-repeat timer
   m_autoRepeatTimer = new QTimer(this);
   connect(m_autoRepeatTimer, &QTimer::timeout, this,
           &QtInputServiceProxy::processAutoRepeat);
@@ -49,12 +48,9 @@ QtInputServiceProxy::QtInputServiceProxy() {
   gamepadInputConnection =
       EventDispatcher::instance().subscribe<input::GamepadInputEvent>(
           [this](const input::GamepadInputEvent &event) {
-            // Handle auto-repeat logic
             if (event.pressed && !event.autoRepeat) {
-              // Button press - start auto-repeat
               startAutoRepeat(event.playerIndex, event.input);
             } else if (!event.pressed) {
-              // Button release - stop auto-repeat
               stopAutoRepeat(event.playerIndex, event.input);
             }
 
@@ -144,23 +140,19 @@ void QtInputServiceProxy::processAutoRepeat() {
     auto timeSincePress = now - state.pressTime;
     auto timeSinceLastRepeat = now - state.lastRepeatTime;
 
-    // Check if we should start repeating (after initial delay)
     if (!state.isRepeating && timeSincePress >= AUTO_REPEAT_INITIAL_DELAY) {
       state.isRepeating = true;
       state.lastRepeatTime = now;
 
-      // Send repeat event
       EventDispatcher::instance().publish(
           input::GamepadInputEvent{.playerIndex = state.playerIndex,
                                    .input = state.input,
                                    .pressed = true,
                                    .autoRepeat = true});
     }
-    // Check if we should send another repeat event
     else if (state.isRepeating && timeSinceLastRepeat >= AUTO_REPEAT_INTERVAL) {
       state.lastRepeatTime = now;
 
-      // Send repeat event
       EventDispatcher::instance().publish(
           input::GamepadInputEvent{.playerIndex = state.playerIndex,
                                    .input = state.input,

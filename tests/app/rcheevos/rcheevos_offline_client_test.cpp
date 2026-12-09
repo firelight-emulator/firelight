@@ -2500,7 +2500,6 @@ TEST_F(RetroAchievementsOfflineClientTest, PingCheckReturnsSuccess) {
 // Test awarding achievement in mode we dont have when we have the other mode
 // Test awarding achievement we dont have
 
-// test handle game id request
 TEST_F(RetroAchievementsOfflineClientTest, GameIdWithNoRecordReturnsFailure) {
   auto repo = SqliteAchievementRepository(":memory:");
   auto service = AchievementService(repo);
@@ -2523,7 +2522,6 @@ TEST_F(RetroAchievementsOfflineClientTest, GameIdReturnsSuccess) {
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Create game id response
   auto gameIdResponse = nlohmann::json::object();
   gameIdResponse["Success"] = true;
   gameIdResponse["GameID"] = 100;
@@ -2777,7 +2775,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
                                   .points = 80,
                                   .hardcore_points = 102});
 
-  // Do unlock achievement request hardcore
   auto response = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=testtoken&a=2251&h=1",
@@ -2896,7 +2893,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Set up user and achievement
   User user{.username = "testuser",
             .token = "token",
             .points = 100,
@@ -2914,14 +2910,12 @@ TEST_F(RetroAchievementsOfflineClientTest,
                           .flags = 3};
   repo.create(achievement);
 
-  // Award achievement in non-hardcore mode
   auto response = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=token&a=1&h=0", "application/json");
 
   EXPECT_EQ(response.http_status_code, 200);
 
-  // Verify points were added to non-hardcore
   auto updatedUser = service.getUser("testuser");
   ASSERT_TRUE(updatedUser.has_value());
   EXPECT_EQ(updatedUser->points, 125);         // 100 + 25
@@ -2934,7 +2928,6 @@ TEST_F(RetroAchievementsOfflineClientTest, AwardAchievementFirstTimeHardcore) {
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Set up user and achievement
   User user{.username = "testuser",
             .token = "token",
             .points = 100,
@@ -2952,14 +2945,12 @@ TEST_F(RetroAchievementsOfflineClientTest, AwardAchievementFirstTimeHardcore) {
                           .flags = 3};
   repo.create(achievement);
 
-  // Award achievement in hardcore mode
   auto response = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=token&a=1&h=1", "application/json");
 
   EXPECT_EQ(response.http_status_code, 200);
 
-  // Verify points were added to hardcore
   auto updatedUser = service.getUser("testuser");
   ASSERT_TRUE(updatedUser.has_value());
   EXPECT_EQ(updatedUser->points, 100);         // Unchanged
@@ -2973,7 +2964,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Set up user and achievement
   User user{.username = "testuser",
             .token = "token",
             .points = 100,
@@ -2991,13 +2981,11 @@ TEST_F(RetroAchievementsOfflineClientTest,
                           .flags = 3};
   repo.create(achievement);
 
-  // First, award in non-hardcore mode
   auto response1 = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=token&a=1&h=0", "application/json");
   EXPECT_EQ(response1.http_status_code, 200);
 
-  // Verify initial state
   auto userAfterFirst = service.getUser("testuser");
   ASSERT_TRUE(userAfterFirst.has_value());
   EXPECT_EQ(userAfterFirst->points, 125);         // 100 + 25
@@ -3016,7 +3004,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
   EXPECT_EQ(finalUser->hardcore_points,
             75); // 50 + 25 (moved from non-hardcore)
 
-  // Verify unlock state
   auto unlock = service.getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock.has_value());
   EXPECT_TRUE(unlock->earned);
@@ -3030,7 +3017,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Set up user and achievement
   User user{.username = "testuser",
             .token = "token",
             .points = 100,
@@ -3048,13 +3034,11 @@ TEST_F(RetroAchievementsOfflineClientTest,
                           .flags = 3};
   repo.create(achievement);
 
-  // First, award in hardcore mode
   auto response1 = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=token&a=1&h=1", "application/json");
   EXPECT_EQ(response1.http_status_code, 200);
 
-  // Verify initial state
   auto userAfterFirst = service.getUser("testuser");
   ASSERT_TRUE(userAfterFirst.has_value());
   EXPECT_EQ(userAfterFirst->points, 100);         // Unchanged
@@ -3073,7 +3057,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
   EXPECT_EQ(finalUser->points, 100);         // Unchanged
   EXPECT_EQ(finalUser->hardcore_points, 75); // Unchanged
 
-  // Verify unlock state (both should be true)
   auto unlock = service.getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock.has_value());
   EXPECT_TRUE(unlock->earned);
@@ -3087,7 +3070,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
 
   RetroAchievementsOfflineClient offlineClient(service);
 
-  // Set up user and achievement
   User user{.username = "testuser",
             .token = "token",
             .points = 100,
@@ -3105,7 +3087,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
                           .flags = 3};
   repo.create(achievement);
 
-  // Award achievement twice in non-hardcore mode
   auto response1 = offlineClient.handleRequest(
       "https://retroachievements.com/dorequest.php",
       "r=awardachievement&u=testuser&t=token&a=1&h=0", "application/json");
@@ -3116,7 +3097,6 @@ TEST_F(RetroAchievementsOfflineClientTest,
       "r=awardachievement&u=testuser&t=token&a=1&h=0", "application/json");
   EXPECT_EQ(response2.http_status_code, 200);
 
-  // Verify points only added once
   auto finalUser = service.getUser("testuser");
   ASSERT_TRUE(finalUser.has_value());
   EXPECT_EQ(finalUser->points, 125);         // 100 + 25 (only once)

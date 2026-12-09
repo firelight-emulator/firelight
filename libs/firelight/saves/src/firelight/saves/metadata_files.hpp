@@ -7,7 +7,6 @@
 
 namespace firelight::saves {
 
-/// The version written into every metadata file
 constexpr int METADATA_VERSION = 1;
 
 /// What save-meta.json holds about a save slot's save RAM
@@ -34,13 +33,11 @@ struct PointMetadata {
 /// Reads a save-meta.json, or nothing when it's missing or unreadable
 std::optional<SaveMetadata> readSaveMetadata(const std::filesystem::path &file);
 
-/// Writes a save-meta.json and returns whether it worked
 bool writeSaveMetadata(const std::filesystem::path &file, const SaveMetadata &metadata);
 
 /// Reads a point-meta.json, or nothing when it's missing or unreadable
 std::optional<PointMetadata> readPointMetadata(const std::filesystem::path &file);
 
-/// Writes a point-meta.json and returns whether it worked
 bool writePointMetadata(const std::filesystem::path &file, const PointMetadata &metadata);
 
 } // namespace firelight::saves

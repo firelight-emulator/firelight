@@ -5,7 +5,6 @@
 
 namespace firelight {
 
-// A PNG-encoded image
 struct Image {
   std::vector<uint8_t> pngData;
 

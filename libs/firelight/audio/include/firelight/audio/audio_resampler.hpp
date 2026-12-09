@@ -26,7 +26,6 @@ public:
   /// @param sampleRate The core's sample rate (in Hz)
   void initialize(int sampleRate);
 
-  /// Initializes the resampler to convert from the input rate to the output rate
   void initialize(int inputRate, int outputRate);
 
   /// Sets the playback rate ratio, which affects the output sample rate. A ratio greater than 1.0 speeds up
@@ -46,7 +45,6 @@ public:
   /// @return Vector containing the resampled audio data (interleaved stereo S16)
   std::vector<int16_t> process(const int16_t *data, size_t numFrames, double compensationRatio);
 
-  /// @return true if the resampler has been initialized with a sample rate, false otherwise
   [[nodiscard]] bool isInitialized() const { return m_swrContext != nullptr; }
 
 private:

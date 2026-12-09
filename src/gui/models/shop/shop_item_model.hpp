@@ -7,10 +7,6 @@ namespace firelight::shop {
     Q_OBJECT
 
   public:
-    /**
-     * @enum Roles
-     * @brief The roles that can be used with this model.
-     */
     enum Roles {
       Id = Qt::UserRole + 1,
       Title,
@@ -38,10 +34,6 @@ namespace firelight::shop {
                                 int role) const override;
 
   private:
-    /**
-     * @struct Item
-     * @brief A struct representing an item in the model.
-     */
     struct Item {
       int id;
       QString title;

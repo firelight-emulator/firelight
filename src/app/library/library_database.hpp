@@ -15,10 +15,6 @@ namespace firelight::db {
  public:
   virtual ~ILibraryDatabase() = default;
 
-  /**
-   * @param tableName The name of the table to check for.
-   * @return true if the table exists, false otherwise.
-   */
   virtual bool tableExists(const std::string &tableName) = 0;
 
   /**

@@ -1,8 +1,3 @@
-/**
- * @file sqlite_achievement_repository.cpp
- * @brief Implementation of SQLite-based achievement repository
- */
-
 #include "sqlite_achievement_repository.hpp"
 
 #include <spdlog/spdlog.h>
@@ -35,11 +30,9 @@ namespace firelight::achievements {
 SqliteAchievementRepository::SqliteAchievementRepository(std::string dbPath)
     : m_databaseFile(std::move(dbPath)) {
   try {
-    // Open database with read/write and createOrUpdate flags
     m_database = std::make_unique<SQLite::Database>(
         m_databaseFile, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
 
-    // Create all required tables with proper schema
     const std::string setupQueryString = R"(
             -- Content hash to achievement set mapping for automatic loading
             CREATE TABLE IF NOT EXISTS hashes (
@@ -116,15 +109,6 @@ SqliteAchievementRepository::SqliteAchievementRepository(std::string dbPath)
                              std::string(e.what()));
   }
 }
-/**
- * @brief Retrieves user data by username from the SQLite database
- *
- * Queries the users table to fetch complete user information including
- * authentication token and point totals for both normal and hardcore modes.
- *
- * @param username The username to query for
- * @return User data if found, std::nullopt if not found or on database error
- */
 std::optional<User>
 SqliteAchievementRepository::getUser(const std::string &username) const {
   try {
@@ -168,7 +152,6 @@ std::vector<User> SqliteAchievementRepository::listUsers() const {
     }
   } catch (const std::exception &e) {
     spdlog::error("Failed to list users: {}", e.what());
-    // Return empty vector on error
   }
 
   return users;
@@ -269,7 +252,6 @@ SqliteAchievementRepository::getAchievementSet(unsigned setId) const {
       achievementSet.totalPoints = query.getColumn(3);
       achievementSet.iconUrl = query.getColumn(4).getString();
 
-      // Load achievements for this set
       SQLite::Statement achievementQuery(
           *m_database,
           "SELECT id, name, description, points, achievement_set_id, flags, "
@@ -338,18 +320,6 @@ bool SqliteAchievementRepository::create(const Achievement achievement) {
     return false;
   }
 }
-/**
- * @brief Retrieves an individual achievement by its ID from the SQLite database
- *
- * Queries the achievements table to fetch complete achievement information
- * including name, description, points, type, display order, flags, and parent
- * achievement set ID. Used for displaying achievement details or validating
- * individual achievement data.
- *
- * @param achievementId The unique ID of the achievement to retrieve
- * @return Achievement data if found, std::nullopt if not found or on database
- * error
- */
 std::optional<Achievement>
 SqliteAchievementRepository::getAchievement(unsigned achievementId) const {
   try {
@@ -444,7 +414,6 @@ SqliteAchievementRepository::getAchievementSetByContentHash(
       achievementSet.totalPoints = query.getColumn(3);
       achievementSet.iconUrl = query.getColumn(4).getString();
 
-      // Load achievements for this set
       SQLite::Statement achievementQuery(
           *m_database,
           "SELECT id, name, description, points, achievement_set_id, flags, "
@@ -482,18 +451,6 @@ SqliteAchievementRepository::getAchievementSetByContentHash(
     return std::nullopt;
   }
 }
-/**
- * @brief Retrieves the achievement set ID associated with a content hash from
- * the SQLite database
- *
- * Queries the hashes table to find the achievement set ID that has been mapped
- * to the specified content hash. This enables reverse lookups from content hash
- * to achievement set ID.
- *
- * @param contentHash The content hash to look up in the database
- * @return The achievement set ID if found, std::nullopt if not found or on
- * database error
- */
 std::optional<int>
 SqliteAchievementRepository::getGameId(const std::string &contentHash) const {
   try {
@@ -643,7 +600,6 @@ SqliteAchievementRepository::getAllUserUnlocks(const std::string &username,
     }
   } catch (const std::exception &e) {
     spdlog::error("Failed to get all user unlocks: {}", e.what());
-    // Return empty vector on error
   }
 
   return unlocks;
@@ -677,7 +633,6 @@ std::vector<UserUnlock> SqliteAchievementRepository::getAllUnsyncedUserUnlocks(
     }
   } catch (const std::exception &e) {
     spdlog::error("Failed to get all user unlocks: {}", e.what());
-    // Return empty vector on error
   }
 
   return unlocks;

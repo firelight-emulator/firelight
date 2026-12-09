@@ -254,7 +254,6 @@ RetroAchievementsOfflineClient::handleAwardAchievementRequest(
         user->points -= achievement->points;
         user->hardcore_points += achievement->points;
       }
-      // If never earned before, add to hardcore
       else if (!unlock->earned && !unlock->earnedHardcore) {
         user->hardcore_points += achievement->points;
       }
@@ -291,7 +290,6 @@ RetroAchievementsOfflineClient::handleAwardAchievementRequest(
     }
   }
 
-  // Build the response
   AwardAchievementResponse resp{.Success = true,
                                 .Score = user->hardcore_points,
                                 .SoftcoreScore = user->points,

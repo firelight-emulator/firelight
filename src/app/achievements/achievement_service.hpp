@@ -27,16 +27,6 @@ class AchievementService {
 public:
   explicit AchievementService(IAchievementRepository &m_repository);
 
-  /**
-   * @brief Retrieves user data by username
-   *
-   * Fetches complete user information including authentication token and
-   * point totals for both normal and hardcore modes. Delegates to the
-   * underlying repository implementation.
-   *
-   * @param username The username to retrieve data for
-   * @return User data if found, std::nullopt otherwise
-   */
   [[nodiscard]] std::optional<User> getUser(const std::string &username) const;
 
   /**
@@ -60,17 +50,6 @@ public:
   [[nodiscard]] std::optional<Achievement>
   getAchievement(unsigned achievementId) const;
 
-  /**
-   * @brief Retrieves the achievement set ID associated with a content hash
-   *
-   * Looks up the achievement set ID that has been mapped to a specific game
-   * content hash. This is the reverse operation of setGameId and enables
-   * querying which achievement set is associated with a given game. Delegates
-   * to the underlying repository implementation.
-   *
-   * @param contentHash The content hash to look up
-   * @return The achievement set ID if found, std::nullopt otherwise
-   */
   [[nodiscard]] std::optional<int>
   getGameId(const std::string &contentHash) const;
 

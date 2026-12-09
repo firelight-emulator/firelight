@@ -13,20 +13,17 @@ namespace fs = std::filesystem;
 // Gives each test its own empty folder inside the temp folder
 class FilesTest : public testing::Test {
 protected:
-  // Creates the test's folder
   void SetUp() override {
     const auto unique = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     m_directory = fs::temp_directory_path() / ("fl_util_files_test_" + unique);
     fs::create_directories(m_directory);
   }
 
-  // Removes the test's folder
   void TearDown() override {
     std::error_code ec;
     fs::remove_all(m_directory, ec);
   }
 
-  // Reads a whole file into a string
   static std::string readFile(const fs::path &path) {
     std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator(in), std::istreambuf_iterator<char>()};

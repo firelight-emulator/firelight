@@ -20,7 +20,6 @@ std::atomic_int g_counter{0};
 // A content hash shaped like main's, for saves in the old layout
 constexpr auto OLD_HASH = "0123456789abcdef0123456789abcdef";
 
-// The bytes of a string as save RAM
 std::vector<char> bytesOf(const std::string &s) { return {s.begin(), s.end()}; }
 
 // The bytes of a string as suspend point data
@@ -36,10 +35,8 @@ SuspendPoint makeSuspendPoint(const std::string &contentHash, const int saveSlot
   return point;
 }
 
-// Reads a JSON file
 nlohmann::json readJson(const fs::path &file) { return nlohmann::json::parse(std::ifstream(file)); }
 
-// Replaces a file's contents with a JSON value
 void writeJson(const fs::path &file, const nlohmann::json &json) {
   std::ofstream(file, std::ios::binary) << json.dump();
 }
@@ -61,7 +58,6 @@ bool isUuid(const std::string &text) {
 class SaveManagerTest : public testing::Test {
 protected:
 
-  // Creates the folder and the save manager
   void SetUp() override {
     const auto unique =
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(g_counter++);
@@ -70,7 +66,6 @@ protected:
     m_saveManager = std::make_unique<SaveManager>(m_tempDir.string());
   }
 
-  // Removes the folder
   void TearDown() override {
     std::error_code ec;
     remove_all(m_tempDir, ec);

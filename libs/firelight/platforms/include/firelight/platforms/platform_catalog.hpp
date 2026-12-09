@@ -6,8 +6,6 @@
 
 namespace firelight::platforms {
 
-/// @param id The platform ID to look up
-/// @return The platform corresponding to the given ID, or std::nullopt if no platform is found
 [[nodiscard]] const Platform *getPlatform(unsigned id);
 
 /// @return A list of all the platforms known to the service, in no particular order

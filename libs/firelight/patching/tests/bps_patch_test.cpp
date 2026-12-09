@@ -10,18 +10,8 @@
 constexpr auto PATCH_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/240pSuite.bps";
 constexpr auto ROM_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/240pSuite.z64";
 
-// @brief Test fixture for BPS (Binary Patch System) patch functionality
-//
-// Tests the BPS patch format implementation, including patch parsing, metadata
-// extraction, CRC32 validation, and ROM patching operations. BPS is a more
-// advanced binary patch format with built-in error detection and metadata support
 class BPSPatchTest : public testing::Test {};
 
-// @brief Test BPS patch constructor and metadata parsing
-//
-// Verifies that a BPS patch file is correctly parsed, extracting input/output
-// file sizes, metadata, patch actions, and CRC32 checksums. Tests against a
-// well-formatted BPS file with 16 patch actions covering every action type
 TEST_F(BPSPatchTest, ConstructorTest) {
   // Each one is type, length, relative offset
   const std::vector<std::tuple<int64_t, int64_t, int64_t>> expectedActions = {
@@ -50,11 +40,6 @@ TEST_F(BPSPatchTest, ConstructorTest) {
   }
 }
 
-// @brief Test BPS patch application and CRC32 validation
-//
-// Verifies that a BPS patch can be successfully applied to ROM data and that
-// the resulting patched data matches the expected CRC32 checksum. Tests both
-// the patching functionality and integrity validation using a test ROM file
 TEST_F(BPSPatchTest, PatchRomTest) {
   const firelight::patching::BPSPatch patch(PATCH_PATH);
 

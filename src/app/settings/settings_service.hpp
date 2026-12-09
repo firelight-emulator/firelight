@@ -1,8 +1,3 @@
-/**
- * @file settings_service.hpp
- * @brief Settings service providing high-level configuration management
- */
-
 #pragma once
 #include "settings_repository.hpp"
 
@@ -11,51 +6,31 @@
 
 namespace firelight::settings {
 
-/**
- * @struct SettingsLevelChangedEvent
- * @brief Event data for settings level changes
- */
 struct SettingsLevelChangedEvent {
-  std::string contentHash; ///< The content hash identifier
-  SettingsLevel level;     ///< The new settings level
+  std::string contentHash;
+  SettingsLevel level;
 };
 
-/**
- * @struct GameSettingChangedEvent
- * @brief Event data for game setting value changes
- */
 struct GameSettingChangedEvent {
-  std::string contentHash; ///< The game's content hash
-  std::string key;         ///< The setting key
-  std::string value;       ///< The new setting value
+  std::string contentHash;
+  std::string key;
+  std::string value;
 };
 
-/**
- * @struct GameSettingResetEvent
- * @brief Event data for game setting resets
- */
 struct GameSettingResetEvent {
-  std::string contentHash; ///< The game's content hash
-  std::string key;         ///< The setting key that was reset
+  std::string contentHash;
+  std::string key;
 };
 
-/**
- * @struct PlatformSettingChangedEvent
- * @brief Event data for platform setting value changes
- */
 struct PlatformSettingChangedEvent {
-  int platformId;    ///< The platform identifier
-  std::string key;   ///< The setting key
-  std::string value; ///< The new setting value
+  int platformId;
+  std::string key;
+  std::string value;
 };
 
-/**
- * @struct PlatformSettingResetEvent
- * @brief Event data for platform setting resets
- */
 struct PlatformSettingResetEvent {
-  int platformId;  ///< The platform identifier
-  std::string key; ///< The setting key that was reset
+  int platformId;
+  std::string key;
 };
 
 /**
@@ -78,117 +53,44 @@ struct EmulationSettingChangedEvent {
  */
 class SettingsService {
 public:
-  /**
-   * @brief Constructs a settings service with the given repository
-   * @param settingsRepo Reference to the settings repository implementation
-   */
   explicit SettingsService(ISettingsRepository &settingsRepo);
 
-  /**
-   * @brief Default destructor
-   */
   ~SettingsService() = default;
 
   static void setInstance(SettingsService *instance) { s_instance = instance; }
   static SettingsService *instance() { return s_instance; }
 
-  /**
-   * @brief Get the settings level for a given content hash
-   * @param contentHash The content hash identifier
-   * @return The settings level (Game or Platform)
-   */
   SettingsLevel getSettingsLevel(const std::string &contentHash) const;
 
-  /**
-   * @brief Set the settings level for a given content hash
-   * @param contentHash The content hash identifier
-   * @param level The settings level to set
-   * @return True if successful, false otherwise
-   */
   bool setSettingsLevel(const std::string &contentHash, SettingsLevel level);
 
-  /**
-   * @brief Get a platform-specific setting value
-   * @param platformId The platform identifier
-   * @param key The setting key
-   * @return Optional string value if the setting exists
-   */
   std::optional<std::string> getPlatformValue(int platformId,
                                               const std::string &key);
 
-  /**
-   * @brief Set a platform-specific setting value
-   * @param platformId The platform identifier
-   * @param key The setting key
-   * @param value The setting value
-   * @return True if successful, false otherwise
-   */
   bool setPlatformValue(int platformId, const std::string &key,
                         const std::string &value);
 
-  /**
-   * @brief Reset a platform-specific setting to default
-   * @param platformId The platform identifier
-   * @param key The setting key
-   * @return True if successful, false otherwise
-   */
   bool resetPlatformValue(int platformId, const std::string &key);
 
-  /**
-   * @brief Get a game-specific setting value
-   * @param contentHash The game's content hash
-   * @param key The setting key
-   * @return Optional string value if the setting exists
-   */
   std::optional<std::string> getGameValue(const std::string &contentHash,
                                           const std::string &key);
 
-  /**
-   * @brief Set a game-specific setting value
-   * @param contentHash The game's content hash
-   * @param key The setting key
-   * @param value The setting value
-   * @return True if successful, false otherwise
-   */
   bool setGameValue(const std::string &contentHash, const std::string &key,
                     const std::string &value);
 
-  /**
-   * @brief Reset a game-specific setting to default
-   * @param contentHash The game's content hash
-   * @param key The setting key
-   * @return True if successful, false otherwise
-   */
   bool resetGameValue(const std::string &contentHash, const std::string &key);
 
-  /**
-   * @brief Set a setting value based on the content hash's settings level
-   * @param level The settings level to use (Game or Platform)
-   * @param contentHash The content hash identifier
-   * @param platformId The platform identifier
-   * @param key The setting key
-   * @param value The setting value
-   * @return True if successful, false otherwise
-   */
   bool setValue(SettingsLevel level, const std::string &contentHash,
                 int platformId, const std::string &key,
                 const std::string &value);
 
-  /**
-   * @brief Get a setting value based on the content hash's settings level
-   * @param level The settings level to use (Game or Platform)
-   * @param contentHash The content hash identifier
-   * @param platformId The platform identifier
-   * @param key The setting key
-   * @return Optional string value if the setting exists
-   */
   std::optional<std::string> getValue(SettingsLevel level,
                                       const std::string &contentHash,
                                       int platformId, const std::string &key);
 
 private:
   static SettingsService *s_instance;
-  ISettingsRepository &m_settingsRepo; ///< Reference to the settings repository
+  ISettingsRepository &m_settingsRepo;
 };
 
 } // namespace firelight::settings

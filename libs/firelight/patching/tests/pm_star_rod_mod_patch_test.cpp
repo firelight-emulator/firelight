@@ -10,11 +10,6 @@
 constexpr auto PATCH_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/240pSuite.mod";
 constexpr auto ROM_PATH = FL_PATCHING_TEST_RESOURCES_DIR "/240pSuite.z64";
 
-// @brief Test fixture for Paper Mario Star Rod mod patch functionality
-//
-// Tests the PM Star Rod mod patch format implementation, including parsing
-// of compressed .mod files, Yay0 decompression, patch record extraction,
-// and ROM patching operations specific to Paper Mario ROM hacks
 class PMStarRodModPatchTest : public testing::Test {
 protected:
   void SetUp() override {}
@@ -22,11 +17,6 @@ protected:
   void TearDown() override {}
 };
 
-// @brief Test PM Star Rod mod patch constructor and record parsing
-//
-// Verifies that a compressed .mod file can be loaded, decompressed using Yay0,
-// and parsed to extract patch records. Tests against a well-formatted mod file
-// with an expected 5 patch records
 TEST_F(PMStarRodModPatchTest, ConstructorTest) {
   const auto size = std::filesystem::file_size(PATCH_PATH);
 
@@ -43,11 +33,6 @@ TEST_F(PMStarRodModPatchTest, ConstructorTest) {
   ASSERT_EQ(patch.getRecords().size(), 5);
 }
 
-// @brief Test PM Star Rod mod patch application to an N64 ROM
-//
-// Verifies that a PM Star Rod mod patch can be successfully applied to an
-// N64 ROM file, producing the expected output size and CRC32 checksum. Tests the
-// complete workflow of loading, decompressing, and applying a mod patch
 TEST_F(PMStarRodModPatchTest, PatchRomTest) {
   const auto size = std::filesystem::file_size(PATCH_PATH);
 
@@ -92,7 +77,6 @@ TEST_F(PMStarRodModPatchTest, EarlierRecordReachingFurtherSetsTheSize) {
   ASSERT_EQ(patch.patchRom(input), expected);
 }
 
-// @brief Test that a mod patch with no records returns the input unchanged
 TEST_F(PMStarRodModPatchTest, EmptyPatchReturnsTheInput) {
   const std::vector<uint8_t> input = {1, 2, 3, 4};
   const std::vector<uint8_t> patchData = {'P', 'M', 'S', 'R', 0, 0, 0, 0};

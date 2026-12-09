@@ -162,7 +162,6 @@ FocusScope {
                 return 1.0 // Avoid division by zero
             }
 
-            // Calculate the ratio of the container itself
             const containerRatio = root.width / root.height
 
             // If the container is wider than the target aspect ratio, fit to height.

@@ -58,7 +58,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
     m_numSamples = 0;
   }
 
-  if (!m_isMuted && m_audioDevice && m_audioSink) { // Added m_audioSink check
+  if (!m_isMuted && m_audioDevice && m_audioSink) {
     const auto bufferTotalCapacity = m_audioSink->bufferSize();
     if (bufferTotalCapacity == 0)
       return numFrames; // Avoid division by zero
@@ -71,7 +71,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
 
     // --- Moving Average Calculation for Buffer Usage ---
     static constexpr int AVG_WINDOW_SIZE =
-        10; // Number of observations to average over
+        10;
     static int avg_buffer_usage_bytes[AVG_WINDOW_SIZE] =
         {}; // Circular buffer for past buffer usages (bytes)
     static int avg_buffer_idx = 0;
@@ -81,7 +81,6 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
         -1.0; // Previous cycle's average fill ratio, -1.0 indicates
               // uninitialized
 
-    // Insert the current usedBytes into the circular buffer
     avg_buffer_usage_bytes[avg_buffer_idx] = usedBytes;
     avg_buffer_idx = (avg_buffer_idx + 1) % AVG_WINDOW_SIZE;
 
@@ -103,7 +102,6 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
     const double TARGET_FILL_RATIO = 0.5;
     const double TARGET_FILL_BYTES = bufferTotalCapacity * TARGET_FILL_RATIO;
 
-    // Deviation of current average from target
     double bufferDeviation =
         (current_average_used_bytes - TARGET_FILL_BYTES) / TARGET_FILL_BYTES;
 
@@ -196,7 +194,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
                     av_err2str(max_output_samples));
       // av_freep(&outputBuffer[0]); // This would be an error, outputBuffer not
       // allocated yet
-      return 0; // Or handle error appropriately
+      return 0;
     }
     if (max_output_samples == 0 && numFrames > 0) {
       // This can happen if delta causes all samples to be dropped.
@@ -206,7 +204,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
       return numFrames; // Input consumed, no output produced.
     }
 
-    uint8_t *outputBuffer[2] = {nullptr, nullptr}; // Initialize to nullptr
+    uint8_t *outputBuffer[2] = {nullptr, nullptr};
     // Assuming stereo (2 channels), AV_SAMPLE_FMT_S16
     if (av_samples_alloc(outputBuffer, NULL, 2, max_output_samples,
                          AV_SAMPLE_FMT_S16, 0) < 0) {
@@ -221,7 +219,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
     if (output_samples < 0) {
       spdlog::error("Error during swr_convert: {}", av_err2str(output_samples));
       av_freep(&outputBuffer[0]);
-      return 0; // Or handle error
+      return 0;
     }
 
     if (output_samples > 0 && m_audioDevice) {
@@ -233,7 +231,7 @@ size_t AudioManager::receive(const int16_t *data, const size_t numFrames) {
                                 // av_samples_alloc
   }
 
-  return numFrames; // Return original number of frames consumed
+  return numFrames;
 }
 
 void AudioManager::initialize(const double new_freq) {
@@ -269,7 +267,6 @@ void AudioManager::reinitializeAudioDevice() {
   spdlog::info(
       "Default audio output device changed, reinitializing audio device.");
 
-  // Stop current audio
   if (m_audioDevice) {
     m_audioDevice->close();
     m_audioDevice = nullptr;

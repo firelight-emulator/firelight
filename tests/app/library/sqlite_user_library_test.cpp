@@ -144,7 +144,6 @@ TEST_F(SqliteUserLibraryTest, DeleteFolderEntryTest) {
   ASSERT_TRUE(actualEntry.has_value());
   ASSERT_EQ(actualEntry->folderIds.at(0), info.id);
 
-  // Now delete the folder entry
   ASSERT_TRUE(library.deleteFolderEntry(folderEntry));
 
   actualEntry = library.getEntry(entry.id);
@@ -327,12 +326,10 @@ TEST_F(SqliteUserLibraryTest, DeleteRomForEntryWithMultipleRunConfigsTest) {
 
   ASSERT_TRUE(library.deleteRomFile(romInfo.m_id));
 
-  // Get run configs again after deletion
   runConfigs = library.getRunConfigurations(
       QString::fromStdString(romInfo.m_contentHash));
   ASSERT_EQ(runConfigs.size(), 1);
 
-  // Get entry again after deleting one rom
   actualEntry = library.getEntryWithContentHash(
       QString::fromStdString(romInfo.m_contentHash));
   ASSERT_TRUE(actualEntry.has_value());
@@ -365,7 +362,6 @@ TEST_F(SqliteUserLibraryTest, DeleteRomHidesEntryTest) {
 
   ASSERT_TRUE(library.deleteRomFile(romInfo.m_id));
 
-  // Get entry again after deleting one rom
   actualEntry = library.getEntryWithContentHash(
       QString::fromStdString(romInfo.m_contentHash));
   ASSERT_TRUE(actualEntry.has_value());
@@ -414,11 +410,9 @@ TEST_F(SqliteUserLibraryTest, AddingRomAfterDeletingUnhidesEntryTest) {
 TEST_F(SqliteUserLibraryTest, RomsRemovedWhenContentDirectoryDeletedTest) {
   auto library = library::SqliteUserLibrary(":memory:", "file.txt");
 
-  // Create a content directory
   library::WatchedDirectory main{.path = "test_content_directory"};
   ASSERT_TRUE(library.create(main));
 
-  // Add a rom file to the content directory
   library::RomFileInfo romInfo{.m_fileSizeBytes = 123456,
                                .m_filePath = "test_content_directory/test.rom",
                                .m_fileMd5 = "d41d8cd98f00b204e9800998ecf8427e",
@@ -431,14 +425,11 @@ TEST_F(SqliteUserLibraryTest, RomsRemovedWhenContentDirectoryDeletedTest) {
 
   ASSERT_TRUE(library.create(romInfo));
 
-  // Verify the rom file was added
   auto actualRomInfo = library.getRomFile(romInfo.m_id);
   ASSERT_TRUE(actualRomInfo.has_value());
 
-  // Delete the content directory
   ASSERT_TRUE(library.deleteContentDirectory(main.id));
 
-  // Verify the rom file was removed
   actualRomInfo = library.getRomFile(romInfo.m_id);
   ASSERT_FALSE(actualRomInfo.has_value());
 }

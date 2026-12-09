@@ -152,7 +152,6 @@ TEST_F(PlatformServiceTest, PlatformIdForRcConsoleMapsConsoles) {
   EXPECT_EQ(platformIdForRcConsole(RC_CONSOLE_SATURN), PLATFORM_ID_SEGA_SATURN);
   EXPECT_EQ(platformIdForRcConsole(RC_CONSOLE_PLAYSTATION_2), PLATFORM_ID_PS2);
 
-  // Unknown maps to PLATFORM_ID_UNKNOWN
   EXPECT_EQ(platformIdForRcConsole(RC_CONSOLE_UNKNOWN), PLATFORM_ID_UNKNOWN);
 
   // A console Firelight does not model resolves to nothing at all, rather than to a platform

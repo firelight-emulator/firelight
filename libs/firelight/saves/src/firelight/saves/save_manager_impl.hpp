@@ -32,7 +32,6 @@ public:
   /// Moves one game's saves to another content hash, keeping any slot the other already has
   bool transferSaves(const std::string &fromContentHash, const std::string &toContentHash) override;
 
-  /// The save directory
   [[nodiscard]] std::string getSaveDirectory() const override;
 
   /// The folder cores write their own save files to, created if missing

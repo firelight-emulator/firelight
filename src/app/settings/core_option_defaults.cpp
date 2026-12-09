@@ -8,7 +8,6 @@ namespace {
 
 const std::map<int, std::map<std::string, std::string>> &allDefaults() {
   static const std::map<int, std::map<std::string, std::string>> DEFAULTS = {
-      // GB
       {platforms::PLATFORM_ID_GAMEBOY,
        {{"gambatte_gbc_color_correction", "GBC only"},
         {"gambatte_gbc_color_correction_mode", "accurate"},
@@ -20,7 +19,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"gambatte_gb_internal_palette", "GB - DMG"},
         {"gambatte_gb_bootloader", "disabled"},
         {"gambatte_gb_hwmode", "auto"}}},
-      // GBC
       {platforms::PLATFORM_ID_GAMEBOY_COLOR,
        {{"gambatte_gbc_color_correction", "GBC only"},
         {"gambatte_gbc_color_correction_mode", "accurate"},
@@ -32,7 +30,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"gambatte_gb_internal_palette", "GB - DMG"},
         {"gambatte_gb_bootloader", "disabled"},
         {"gambatte_gb_hwmode", "auto"}}},
-      // GBA
       {platforms::PLATFORM_ID_GAMEBOY_ADVANCE,
        {{"mgba_solar_sensor_level", "0"},
         {"mgba_gb_model", "Autodetect"},
@@ -51,7 +48,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"mgba_force_gbp", "OFF"},
         {"mgba_color_correction", "OFF"},
         {"mgba_interframe_blending", "mix_smart"}}},
-      // NES
       {platforms::PLATFORM_ID_NES,
        {{"fceumm_apu_1", "enabled"},
         {"fceumm_apu_2", "enabled"},
@@ -87,7 +83,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"fceumm_zapper_tolerance", "6"},
         {"fceumm_zapper_trigger", "enabled"},
         {"fceumm_up_down_allowed", "disabled"}}},
-      // SNES
       {platforms::PLATFORM_ID_SNES,
        {{"snes9x_hires_blend", "disabled"},
         {"snes9x_overclock_superfx", "100%"},
@@ -127,7 +122,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"snes9x_block_invalid_vram_access", "enabled"},
         {"snes9x_echo_buffer_hack", "disabled"},
         {"snes9x_blargg", "disabled"}}},
-      // N64
       {platforms::PLATFORM_ID_N64,
        {{"mupen64plus-169screensize", "960x540"},
         {"mupen64plus-43screensize", "1280x960"},
@@ -210,7 +204,6 @@ const std::map<int, std::map<std::string, std::string>> &allDefaults() {
         {"mupen64plus-txHiresFullAlphaChannel", "False"},
         {"mupen64plus-u-cbutton", "C4"},
         {"mupen64plus-virefresh", "Auto"}}},
-      // NDS
       {platforms::PLATFORM_ID_NINTENDO_DS,
        {{"melonds_homebrew_sdcard", "disabled"},
         // {"melonds_render_mode", "opengl"},
