@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #define SDL_MAIN_HANDLED
 
 #include "achievements/achievement_service.hpp"
