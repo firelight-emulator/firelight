@@ -87,10 +87,8 @@ std::string newUuid() {
   return uuid;
 }
 
-// The uuid already recorded, or a new one when there isn't one
 std::string keepOrMakeUuid(const std::string &recorded) { return recorded.empty() ? newUuid() : recorded; }
 
-// The time already recorded, or fallback when there isn't one
 int64_t keepTimeOr(const int64_t recorded, const int64_t fallback) { return recorded > 0 ? recorded : fallback; }
 
 // Whether a file exists and holds exactly these bytes

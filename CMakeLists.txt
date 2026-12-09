@@ -344,7 +344,7 @@ set(DEST_RESOURCES_DIR "${CMAKE_BINARY_DIR}/test_resources")
 
 add_custom_target(copy_resources ALL
         COMMAND ${CMAKE_COMMAND} -E echo "Copying test resources from ${SOURCE_RESOURCES_DIR} to ${DEST_RESOURCES_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${DEST_RESOURCES_DIR}  # Ensure destination directory exists
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${DEST_RESOURCES_DIR}
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${SOURCE_RESOURCES_DIR} ${DEST_RESOURCES_DIR}
         COMMAND ${CMAKE_COMMAND} -E echo "Copy completed"
         COMMENT "Copying test resources to build directory"

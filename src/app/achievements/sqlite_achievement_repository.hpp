@@ -4,76 +4,14 @@
 
 namespace firelight::achievements {
 
-/**
- * @brief SQLite-based implementation of the achievement repository interface
- *
- * Provides persistent storage for achievement data using SQLite database
- * backend. Supports both file-based and in-memory database configurations for
- * production use and testing respectively.
- *
- * Database Schema:
- * - achievement_sets: Game achievement collections with metadata
- * - achievements: Individual achievements with display and completion data
- * - achievement_progress: User progress tracking for incremental achievements
- * - hashes: Content hash to achievement set mappings for automatic loading
- * - user_unlocks: User achievement completion status and sync state
- * - patch_response_cache: Cached RetroAchievements API responses for offline
- * use
- *
- * All write operations use upsert semantics (INSERT ... ON CONFLICT DO UPDATE)
- * to handle both creation and modification scenarios gracefully.
- */
 class SqliteAchievementRepository final : public IAchievementRepository {
 public:
-  /**
-   * @brief Constructs the repository and initializes the database
-   *
-   * Creates or opens the SQLite database at the specified path and sets up
-   * all required tables with proper schema and constraints. Use ":memory:"
-   * for in-memory database suitable for testing.
-   *
-   * @param dbPath Path to the SQLite database file, or ":memory:" for in-memory
-   * DB
-   * @throws std::runtime_error if database initialization fails
-   */
   explicit SqliteAchievementRepository(std::string dbPath);
 
-  /**
-   * @brief Virtual destructor for proper cleanup
-   */
   virtual ~SqliteAchievementRepository() = default;
 
   std::optional<User> getUser(const std::string &username) const override;
 
-  /**
-   * @brief Retrieves all users from the SQLite database
-   *
-   * Executes a SELECT query to fetch all user records from the users table,
-   * ordered alphabetically by username. Each user record includes complete
-   * information: username, authentication token, normal mode points, and
-   * hardcore mode points.
-   *
-   * The method constructs User objects from the database results and returns
-   * them in a vector. If no users exist, an empty vector is returned. Database
-   * errors are logged and result in an empty vector return rather than throwing
-   * exceptions.
-   *
-   * SQL Query: `SELECT username, token, points, hardcore_points FROM users
-   * ORDER BY username`
-   *
-   * @return Vector of User objects containing all users in alphabetical order
-   *         by username, or empty vector if no users exist or on database error
-   *
-   * @note Error handling follows the repository pattern - errors are logged
-   *       but don't propagate as exceptions
-   * @note The alphabetical ordering is case-sensitive per SQLite default
-   * collation
-   * @note All user data including authentication tokens are returned, handle
-   *       with appropriate security measures
-   *
-   * @see getUser() for retrieving a single user by username
-   * @see createOrUpdateUser() for adding or updating user data
-   */
   std::vector<User> listUsers() const override;
 
   bool createOrUpdateUser(const User &user) override;
@@ -132,41 +70,6 @@ public:
 
   std::optional<int> getGameId(const std::string &contentHash) const override;
 
-  /**
-   * @brief Retrieves the content hash associated with an achievement set ID from SQLite
-   *
-   * Executes a SQL query to perform reverse lookup from achievement set ID to
-   * its associated content hash. Queries the hashes table to find the hash
-   * value that has been mapped to the specified achievement set ID.
-   *
-   * The method performs a simple SELECT query against the hashes table with
-   * the achievement_set_id as the key, returning the associated hash string.
-   * Database errors are logged and result in std::nullopt return values for
-   * graceful error handling.
-   *
-   * SQL Query: `SELECT hash FROM hashes WHERE achievement_set_id = :setId`
-   *
-   * Use cases:
-   * - Verifying content hash mappings for loaded achievement sets
-   * - Supporting bidirectional hash <-> set ID navigation
-   * - Debugging and troubleshooting hash mapping issues
-   * - Cache invalidation based on content hash changes
-   * - Multi-version game support where different content hashes map to same set
-   *
-   * @param setId The achievement set ID to lookup the associated content hash for
-   * @return The content hash string if a mapping exists, std::nullopt if no
-   *         mapping found or on database error
-   *
-   * @note This method forms a bidirectional lookup pair with getGameId()
-   * @note Empty hash strings are valid return values if explicitly mapped
-   * @note Database errors are logged via spdlog but don't throw exceptions
-   * @note The lookup is performed via indexed query for optimal performance
-   * @note NULL/missing mappings return std::nullopt, not empty strings
-   *
-   * @see getGameId() for the forward lookup operation (hash -> set ID)
-   * @see setGameId() to create or update hash <-> set ID mappings
-   * @see getAchievementSetByContentHash() to retrieve sets directly by hash
-   */
   std::optional<std::string> getGameHash(unsigned setId) const override;
 
   // Individual Achievement Operations
@@ -218,16 +121,6 @@ public:
 
   // User Unlock Operations
 
-  /**
-   * @brief Retrieves user unlock status for a specific achievement
-   *
-   * Fetches complete unlock data including normal and hardcore mode status,
-   * unlock timestamps, and synchronization status with remote services.
-   *
-   * @param username The username to query unlock status for
-   * @param achievementId The achievement ID to check
-   * @return The unlock data if found, std::nullopt if no unlock record exists
-   */
   [[nodiscard]] std::optional<UserUnlock>
   getUserUnlock(const std::string &username,
                 unsigned achievementId) const override;
@@ -296,15 +189,6 @@ public:
 
   // Patch Response Caching Operations
 
-  /**
-   * @brief Retrieves cached patch response data for offline use
-   *
-   * Fetches previously stored RetroAchievements API patch response data,
-   * enabling achievement functionality without network connectivity.
-   *
-   * @param gameId The game ID to retrieve cached data for
-   * @return The cached patch response if available, std::nullopt otherwise
-   */
   std::optional<PatchResponse> getPatchResponse(int gameId) const override;
 
   /**
@@ -320,10 +204,8 @@ public:
   bool create(PatchResponse patchResponse) override;
 
 private:
-  /** @brief Path to the SQLite database file */
   std::string m_databaseFile;
 
-  /** @brief SQLite database connection handle */
   std::unique_ptr<SQLite::Database> m_database;
 };
 

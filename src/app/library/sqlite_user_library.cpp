@@ -313,7 +313,6 @@ bool SqliteUserLibrary::deleteFolder(int folderId) {
 
   query.finish();
 
-  // Also delete all entries in the folder_entries table
   QSqlQuery deleteEntriesQuery(getDatabase());
   deleteEntriesQuery.prepare(
       "DELETE FROM folder_entries WHERE folder_id = :folderId;");
@@ -575,7 +574,6 @@ bool SqliteUserLibrary::deleteRomFile(int id) {
     return false;
   }
 
-  // Also delete any run configurations associated with this rom file
   QSqlQuery deleteRunConfigsQuery(getDatabase());
   deleteRunConfigsQuery.prepare("DELETE FROM run_configurations WHERE type = "
                                 "\"rom\" AND rom_id = :romId;");
@@ -616,7 +614,6 @@ std::vector<Entry> SqliteUserLibrary::getEntries(int offset, int limit) {
   std::vector<Entry> entries;
 
   while (query.next()) {
-    // Get the entry ID
     int entryId = query.value("id").toInt();
     // Query for folder IDs for this entry
     // QSqlQuery folderQuery(getDatabase());
@@ -658,7 +655,6 @@ std::vector<Entry> SqliteUserLibrary::getEntries(int offset, int limit) {
   query.finish();
 
   for (auto &entry : entries) {
-    // Get folder IDs for each entry
     QSqlQuery folderQuery(getDatabase());
     folderQuery.prepare(
         "SELECT folder_id FROM folder_entries WHERE entry_id = :entryId;");
@@ -1111,7 +1107,7 @@ void SqliteUserLibrary::createRomRunConfiguration(const int romId,
   query.bindValue(":contentHash", contentHash);
   query.bindValue(":romId", romId);
   query.bindValue(":createdAt",
-                  QDateTime::currentSecsSinceEpoch()); // Current timestamp
+                  QDateTime::currentSecsSinceEpoch());
 
   if (!query.exec()) {
     spdlog::error("Failed to create run configuration: {}",

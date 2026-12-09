@@ -46,7 +46,6 @@ private:
   ScopedConnection shortcutToggledConnection;
   ScopedConnection gamepadInputConnection;
 
-  // Auto-repeat functionality
   struct AutoRepeatState {
     std::chrono::steady_clock::time_point pressTime;
     std::chrono::steady_clock::time_point lastRepeatTime;
@@ -58,7 +57,6 @@ private:
 
   QTimer *m_autoRepeatTimer;
 
-  // Auto-repeat configuration (in milliseconds)
   static constexpr std::chrono::milliseconds AUTO_REPEAT_INITIAL_DELAY{500};
   static constexpr std::chrono::milliseconds AUTO_REPEAT_INTERVAL{30};
 

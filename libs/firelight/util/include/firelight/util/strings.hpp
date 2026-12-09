@@ -11,9 +11,6 @@ namespace firelight::strings {
  */
 [[nodiscard]] std::string toLower(std::string_view value);
 
-/**
- * @return The string without leading or trailing whitespace
- */
 [[nodiscard]] std::string trim(std::string_view value);
 
 /**
@@ -33,19 +30,10 @@ namespace firelight::strings {
  */
 [[nodiscard]] std::vector<std::string> split(std::string_view value, char separator, bool keepEmpty = false);
 
-/**
- * @return The pieces joined by separator
- */
 [[nodiscard]] std::string join(const std::vector<std::string> &pieces, std::string_view separator);
 
-/**
- * @return Whether value begins with prefix
- */
 [[nodiscard]] bool startsWith(std::string_view value, std::string_view prefix);
 
-/**
- * @return Whether value begins with prefix, ignoring ASCII case
- */
 [[nodiscard]] bool startsWithIgnoringCase(std::string_view value, std::string_view prefix);
 
 /**
@@ -53,9 +41,6 @@ namespace firelight::strings {
  */
 [[nodiscard]] bool endsWithIgnoringCase(std::string_view value, std::string_view suffix);
 
-/**
- * @return Whether lookingFor appears anywhere in searchString
- */
 [[nodiscard]] bool contains(std::string_view searchString, std::string_view lookingFor);
 
 /**

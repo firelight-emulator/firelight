@@ -19,10 +19,6 @@ public:
     bool hasData;
   };
 
-  /**
-   * @enum Roles
-   * @brief The roles that can be used with this model
-   */
   enum Roles { Id = Qt::UserRole + 1, Index, Timestamp, Locked, ImageUrl, HasData };
 
   explicit SuspendPointListModel(gui::GameImageProvider &imageProvider, QObject *parent = nullptr);

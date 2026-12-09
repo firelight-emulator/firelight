@@ -71,7 +71,6 @@ std::string coreName(const int platformId) {
   }
 }
 
-// The path of the libretro core library for this platform
 std::string coreLibraryPath(const int platformId) {
   return std::string(CORE_DIRECTORY) + coreName(platformId) + CORE_EXTENSION;
 }

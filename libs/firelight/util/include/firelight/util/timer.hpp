@@ -21,7 +21,6 @@ public:
   /// Restarts the timer and returns the total elapsed time in milliseconds
   std::chrono::milliseconds restart();
 
-  /// Returns the total elapsed time in milliseconds
   [[nodiscard]] std::chrono::milliseconds elapsed() const;
 
   /// Returns unix epoch millis (since Jan 1, 1970). Mostly for convenience

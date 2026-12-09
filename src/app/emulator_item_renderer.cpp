@@ -482,12 +482,10 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
     } else {
       m_playSessionTimer.start();
     }
-    // Going from paused to unpaused
   } else if (!m_paused && emulatorItem->paused()) {
     if (m_playSessionTimer.isValid()) {
       m_playSession.unpausedDurationMillis += m_playSessionTimer.elapsed();
     }
-    // Going from unpaused to paused
   }
 
   m_paused = emulatorItem->paused();
@@ -645,7 +643,6 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
 
       m_beforeLastLoadSuspendPoint = SuspendPoint();
 
-      // Handle undo load suspend point
       break;
     case SetPlaybackMultiplier:
       m_playbackMultiplier = command.playbackMultiplier;

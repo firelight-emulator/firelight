@@ -200,7 +200,6 @@ void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
 
 void EmulatorInstance::refreshAllSettings() {
 
-  // Rewind enabled
   setRewindEnabled(settings::SettingsService::instance()
                        ->getValue(m_currentSettingsLevel, m_contentHash,
                                   m_platformId, "rewind-enabled")
@@ -209,7 +208,6 @@ void EmulatorInstance::refreshAllSettings() {
   EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
       .contentHash = m_contentHash, .key = "rewind-enabled"});
 
-  // Picture mode
   setPictureMode(settings::SettingsService::instance()
                      ->getValue(m_currentSettingsLevel, m_contentHash,
                                 m_platformId, "picture-mode")
@@ -218,7 +216,6 @@ void EmulatorInstance::refreshAllSettings() {
   EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
       .contentHash = m_contentHash, .key = "picture-mode"});
 
-  // Aspect ratio mode
   setAspectRatioMode(settings::SettingsService::instance()
                          ->getValue(m_currentSettingsLevel, m_contentHash,
                                     m_platformId, "aspect-ratio")
@@ -227,7 +224,6 @@ void EmulatorInstance::refreshAllSettings() {
   EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
       .contentHash = m_contentHash, .key = "aspect-ratio"});
 
-  // Integer scale
   setIntegerScale(
       std::stoi(settings::SettingsService::instance()
                     ->getValue(m_currentSettingsLevel, m_contentHash,

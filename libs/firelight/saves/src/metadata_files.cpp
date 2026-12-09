@@ -75,7 +75,6 @@ bool readBoolean(const nlohmann::json &object, const char *key, bool &value) {
   return true;
 }
 
-// Writes a JSON object to a file and returns whether it worked
 bool writeObject(const fs::path &file, const nlohmann::ordered_json &object) {
   const auto text = object.dump(2);
   return util::writeAtomic(file, text.data(), text.size());

@@ -99,7 +99,6 @@ TEST_F(InputServiceImplTest, AddKeyboardThenGamepadWithPreferGamepadTest) {
   auto gamepad = std::make_shared<input::TestGamepad>();
   inputService.addGamepad(gamepad);
 
-  // Should have two gamepads
   ASSERT_EQ(inputService.listGamepads().size(), 2);
 
   // Gamepad should be player 1 now

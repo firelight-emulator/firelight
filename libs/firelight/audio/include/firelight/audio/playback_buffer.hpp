@@ -15,7 +15,6 @@ class PlaybackBuffer {
 public:
   static constexpr size_t CHANNELS = 2;
 
-  /// The highest number of frames the buffer can hold
   static constexpr size_t MAX_FRAMES = 65536;
 
   PlaybackBuffer();

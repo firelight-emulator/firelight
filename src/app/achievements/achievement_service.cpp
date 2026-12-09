@@ -138,7 +138,6 @@ bool AchievementService::processStartSessionResponse(
     const StartSessionResponse &startSessionResponse) {
   auto foundUnsupportedEmu = false;
 
-  // Non-hardcore unlocks
   for (const auto &a : startSessionResponse.Unlocks) {
     if (a.ID == UNSUPPORTED_EMULATOR_ACHIEVEMENT_ID) {
       foundUnsupportedEmu = true;
@@ -162,7 +161,6 @@ bool AchievementService::processStartSessionResponse(
     }
   }
 
-  // Hardcore unlocks
   for (const auto &a : startSessionResponse.HardcoreUnlocks) {
     if (a.ID == UNSUPPORTED_EMULATOR_ACHIEVEMENT_ID) {
       foundUnsupportedEmu = true;
@@ -200,7 +198,6 @@ bool AchievementService::processStartSessionResponse(
         [&unlock](const Unlock &u) { return u.ID == unlock.achievementId; });
 
     if (foundInHardcoreUnlocks != startSessionResponse.HardcoreUnlocks.end()) {
-      // Hardcore unlock means both earned and earnedHardcore are true
       unlock.earned = true;
       unlock.earnedHardcore = true;
       unlock.unlockTimestampHardcore = foundInHardcoreUnlocks->When;
@@ -213,7 +210,6 @@ bool AchievementService::processStartSessionResponse(
         unlock.unlockTimestamp = foundInHardcoreUnlocks->When;
       }
     } else if (foundInUnlocks != startSessionResponse.Unlocks.end()) {
-      // Non-hardcore only unlock
       unlock.earned = true;
       unlock.earnedHardcore = false;
       unlock.unlockTimestamp = foundInUnlocks->When;
@@ -264,7 +260,6 @@ void AchievementService::syncOfflineAchievements() {
       continue;
     }
 
-    // Try logging in for current user
     auto postBody = "r=login2&u=" + user.username + "&t=" + user.token;
 
     const auto response =
@@ -287,7 +282,6 @@ void AchievementService::syncOfflineAchievements() {
 
     spdlog::info("[AchievementService] Syncing {} achievements for user {}",
                  unsyncedUnlocks.size(), user.username);
-    // Go through their unlocks
     for (auto &unlock : unsyncedUnlocks) {
       if (unlock.earnedHardcore) {
         auto shouldDemote = true;
@@ -314,7 +308,6 @@ void AchievementService::syncOfflineAchievements() {
                      std::chrono::system_clock::now().time_since_epoch())
                      .count();
 
-      // Calculate hash to send on payload
       auto secondsSinceUnlock = now - achieveTimestamp;
       auto hashContent = std::to_string(unlock.achievementId) + user.username +
                          std::to_string(unlock.earnedHardcore ? 1 : 0) +
@@ -359,7 +352,6 @@ void AchievementService::syncOfflineAchievements() {
 
       auto unlockJson = nlohmann::json::parse(unlockResponse.text);
 
-      // If not successful, check error
       if (!unlockJson.contains("Success") ||
           !unlockJson["Success"].is_boolean() ||
           !unlockJson["Success"].get<bool>()) {

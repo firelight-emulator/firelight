@@ -639,7 +639,6 @@ void SDLInputService::openSdlGamepad(const int deviceIndex) {
 
   addGamepad(std::make_shared<SdlController>(gameController));
 
-  // Retrieve the gamepad profile and assign it to the gamepad
 }
 
 int SDLInputService::getNextAvailablePlayerIndex() const {

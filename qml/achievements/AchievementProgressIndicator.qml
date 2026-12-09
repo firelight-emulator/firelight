@@ -145,8 +145,8 @@ Popup {
 
                         Behavior on y {
                             NumberAnimation {
-                                duration: 150 // Duration of the animation in milliseconds
-                                easing.type: Easing.OutBounce // Easing function for bounce effect
+                                duration: 150
+                                easing.type: Easing.OutBounce
                             }
                         }
 

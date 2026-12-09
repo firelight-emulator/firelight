@@ -17,7 +17,6 @@ struct PcmData {
   int sampleRate = 0;
   int channelCount = 0;
 
-  /// @return The size in bytes of a single sample of sampleType
   [[nodiscard]] int getBytesPerSample() const;
 
   /// @return How many interleaved frames the byte buffer holds

@@ -8,13 +8,6 @@
 
 namespace firelight::achievements {
 
-/**
- * @brief Test fixture for AchievementService functionality
- *
- * Comprehensive test suite for the AchievementService class using an in-memory
- * SQLite database for testing. Tests cover service delegation, patch response
- * processing, start session response processing, and edge cases.
- */
 class AchievementServiceTest : public testing::Test {
 protected:
   std::unique_ptr<SqliteAchievementRepository> repository;
@@ -133,7 +126,6 @@ TEST_F(AchievementServiceTest, CreateUser_Success) {
 
   EXPECT_TRUE(result);
 
-  // Verify the user was created
   auto savedUser = service->getUser("testuser");
   ASSERT_TRUE(savedUser.has_value());
   EXPECT_EQ(savedUser->username, "testuser");
@@ -145,10 +137,8 @@ TEST_F(AchievementServiceTest, CreateUser_Success) {
 TEST_F(AchievementServiceTest, UpdateUser_Success) {
   auto user = createTestUser("testuser", "test_token_123", 1500, 750);
 
-  // Create user
   EXPECT_TRUE(service->createOrUpdateUser(user));
 
-  // Update user data
   user.token = "updated_token_456";
   user.points = 2000;
   user.hardcore_points = 1000;
@@ -157,7 +147,6 @@ TEST_F(AchievementServiceTest, UpdateUser_Success) {
 
   EXPECT_TRUE(result);
 
-  // Verify the user was updated
   auto updatedUser = service->getUser("testuser");
   ASSERT_TRUE(updatedUser.has_value());
   EXPECT_EQ(updatedUser->username, "testuser");
@@ -192,7 +181,6 @@ TEST_F(AchievementServiceTest, CreateOrUpdateUser_MultipleUsers) {
   EXPECT_TRUE(service->createOrUpdateUser(user1));
   EXPECT_TRUE(service->createOrUpdateUser(user2));
 
-  // Verify both users exist independently
   auto retrievedUser1 = service->getUser("user1");
   auto retrievedUser2 = service->getUser("user2");
 
@@ -241,10 +229,8 @@ TEST_F(AchievementServiceTest, GetGameId_ExistingMapping) {
   const std::string contentHash = "test_hash_123";
   const int setId = 42;
 
-  // First set the mapping
   EXPECT_TRUE(service->setGameId(contentHash, setId));
 
-  // Then retrieve it
   auto result = service->getGameId(contentHash);
 
   ASSERT_TRUE(result.has_value());
@@ -262,14 +248,12 @@ TEST_F(AchievementServiceTest, GetGameId_UpdateMapping) {
   const int originalSetId = 10;
   const int updatedSetId = 20;
 
-  // Set initial mapping
   EXPECT_TRUE(service->setGameId(contentHash, originalSetId));
 
   auto firstResult = service->getGameId(contentHash);
   ASSERT_TRUE(firstResult.has_value());
   EXPECT_EQ(firstResult.value(), originalSetId);
 
-  // Update the mapping
   EXPECT_TRUE(service->setGameId(contentHash, updatedSetId));
 
   auto secondResult = service->getGameId(contentHash);
@@ -283,11 +267,9 @@ TEST_F(AchievementServiceTest, GetGameId_MultipleMappings) {
   const int setId1 = 100;
   const int setId2 = 200;
 
-  // Set multiple mappings
   EXPECT_TRUE(service->setGameId(hash1, setId1));
   EXPECT_TRUE(service->setGameId(hash2, setId2));
 
-  // Verify each mapping independently
   auto result1 = service->getGameId(hash1);
   auto result2 = service->getGameId(hash2);
 
@@ -298,23 +280,18 @@ TEST_F(AchievementServiceTest, GetGameId_MultipleMappings) {
 }
 
 TEST_F(AchievementServiceTest, GetGameId_IntegrationWithSetGameId) {
-  // This test verifies the complete round-trip functionality
   const std::string contentHash = "integration_test_hash";
   const int setId = 777;
 
-  // First create some achievement data
   auto patchResponse = createTestPatchResponse(setId);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
-  // Set the game ID mapping
   EXPECT_TRUE(service->setGameId(contentHash, setId));
 
-  // Verify we can get the game ID back
   auto retrievedGameId = service->getGameId(contentHash);
   ASSERT_TRUE(retrievedGameId.has_value());
   EXPECT_EQ(retrievedGameId.value(), setId);
 
-  // Verify we can also get the achievement set by content hash
   auto achievementSet = service->getAchievementSetByContentHash(contentHash);
   ASSERT_TRUE(achievementSet.has_value());
   EXPECT_EQ(achievementSet->id, setId);
@@ -324,10 +301,8 @@ TEST_F(AchievementServiceTest, GetGameId_EmptyContentHash) {
   const std::string emptyHash = "";
   const int setId = 123;
 
-  // Set mapping with empty hash
   EXPECT_TRUE(service->setGameId(emptyHash, setId));
 
-  // Verify we can retrieve it
   auto result = service->getGameId(emptyHash);
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(result.value(), setId);
@@ -336,7 +311,6 @@ TEST_F(AchievementServiceTest, GetGameId_EmptyContentHash) {
 TEST_F(AchievementServiceTest, GetAchievementSetByContentHash_Delegates) {
   const std::string contentHash = "test_hash";
 
-  // First set up some data in the repository
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
   EXPECT_TRUE(service->setGameId(contentHash, 1));
@@ -372,7 +346,6 @@ TEST_F(AchievementServiceTest, UpdateAchievementProgress_Success) {
 }
 
 TEST_F(AchievementServiceTest, GetUserUnlock_ExistingUnlock) {
-  // Set up achievement data first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -381,7 +354,7 @@ TEST_F(AchievementServiceTest, GetUserUnlock_ExistingUnlock) {
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(result->username, "testuser");
   EXPECT_EQ(result->achievementId, 1);
-  EXPECT_FALSE(result->earned); // Should be false initially
+  EXPECT_FALSE(result->earned);
 }
 
 TEST_F(AchievementServiceTest, GetUserUnlock_NotFound) {
@@ -416,7 +389,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_Success) {
 
   EXPECT_TRUE(result);
 
-  // Verify the achievement set was created
   auto savedResponse = service->getPatchResponse(1);
   ASSERT_TRUE(savedResponse.has_value());
   EXPECT_EQ(savedResponse->PatchData.Title, "Test Game 1");
@@ -429,7 +401,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_CreatesUserUnlocks) {
 
   EXPECT_TRUE(result);
 
-  // Verify user unlocks were created for both achievements
   auto unlock1 = service->getUserUnlock("testuser", 1);
   auto unlock2 = service->getUserUnlock("testuser", 2);
 
@@ -459,7 +430,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_SkipsInactiveAchievements) {
 
   EXPECT_TRUE(result);
 
-  // Verify only active achievements have unlocks created
   auto unlock1 = service->getUserUnlock("testuser", 1);
   auto unlock2 = service->getUserUnlock("testuser", 2);
   auto unlock3 = service->getUserUnlock("testuser", 3);
@@ -483,7 +453,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_CalculatesCorrectPoints) {
 
   EXPECT_TRUE(result);
 
-  // Get the created achievement set via hash mapping
   EXPECT_TRUE(service->setGameId("test_hash", 1));
   auto achievementSet = service->getAchievementSetByContentHash("test_hash");
 
@@ -496,10 +465,8 @@ TEST_F(AchievementServiceTest,
        ProcessPatchResponse_DoesNotOverwriteExistingUnlocks) {
   auto patchResponse = createTestPatchResponse(1);
 
-  // Process once
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
-  // Manually update an unlock
   auto unlock = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock.has_value());
   unlock->earned = true;
@@ -511,7 +478,7 @@ TEST_F(AchievementServiceTest,
 
   auto updatedUnlock = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(updatedUnlock.has_value());
-  EXPECT_TRUE(updatedUnlock->earned); // Should still be earned
+  EXPECT_TRUE(updatedUnlock->earned);
   EXPECT_EQ(updatedUnlock->unlockTimestamp,
             1609545600); // Should keep timestamp
 }
@@ -543,7 +510,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_MultipleUsers) {
   EXPECT_TRUE(result1);
   EXPECT_TRUE(result2);
 
-  // Verify both users have separate unlocks
   auto unlock1_user1 = service->getUserUnlock("user1", 1);
   auto unlock1_user2 = service->getUserUnlock("user2", 1);
 
@@ -557,7 +523,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_MultipleUsers) {
 // ProcessStartSessionResponse Tests
 
 TEST_F(AchievementServiceTest, ProcessStartSessionResponse_Success) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -571,14 +536,12 @@ TEST_F(AchievementServiceTest, ProcessStartSessionResponse_Success) {
 
   EXPECT_TRUE(result);
 
-  // Verify normal unlock
   auto unlock1 = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock1.has_value());
   EXPECT_TRUE(unlock1->earned);
   EXPECT_EQ(unlock1->unlockTimestamp, 1609459200);
   EXPECT_TRUE(unlock1->synced);
 
-  // Verify hardcore unlock
   auto unlock2 = service->getUserUnlock("testuser", 2);
   ASSERT_TRUE(unlock2.has_value());
   EXPECT_TRUE(unlock2->earnedHardcore);
@@ -614,7 +577,6 @@ TEST_F(AchievementServiceTest,
 
   EXPECT_TRUE(result);
 
-  // Regular unlock should be processed
   auto regularUnlock = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(regularUnlock.has_value());
   EXPECT_TRUE(regularUnlock->earned);
@@ -647,11 +609,9 @@ TEST_F(AchievementServiceTest,
 
 TEST_F(AchievementServiceTest,
        ProcessStartSessionResponse_RelocksRemovedAchievements) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
-  // Manually set achievements as earned
   auto unlock1 = service->getUserUnlock("testuser", 1);
   auto unlock2 = service->getUserUnlock("testuser", 2);
   ASSERT_TRUE(unlock1.has_value() && unlock2.has_value());
@@ -664,7 +624,6 @@ TEST_F(AchievementServiceTest,
   EXPECT_TRUE(repository->createOrUpdate(*unlock1));
   EXPECT_TRUE(repository->createOrUpdate(*unlock2));
 
-  // Process start session with only achievement 1 unlocked
   std::vector<Unlock> unlocks = {createTestUnlock(1, 1609459200)};
   auto startSessionResponse = createTestStartSessionResponse(unlocks, {});
 
@@ -673,7 +632,6 @@ TEST_F(AchievementServiceTest,
 
   EXPECT_TRUE(result);
 
-  // Achievement 1 should remain earned
   auto updatedUnlock1 = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(updatedUnlock1.has_value());
   EXPECT_TRUE(updatedUnlock1->earned);
@@ -687,11 +645,9 @@ TEST_F(AchievementServiceTest,
 
 TEST_F(AchievementServiceTest,
        ProcessStartSessionResponse_RelocksRemovedHardcoreAchievements) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
-  // Manually set achievements as hardcore earned
   auto unlock1 = service->getUserUnlock("testuser", 1);
   auto unlock2 = service->getUserUnlock("testuser", 2);
   ASSERT_TRUE(unlock1.has_value() && unlock2.has_value());
@@ -704,7 +660,6 @@ TEST_F(AchievementServiceTest,
   EXPECT_TRUE(repository->createOrUpdate(*unlock1));
   EXPECT_TRUE(repository->createOrUpdate(*unlock2));
 
-  // Process start session with only achievement 1 hardcore unlocked
   std::vector<Unlock> hardcoreUnlocks = {createTestUnlock(1, 1609459200)};
   auto startSessionResponse =
       createTestStartSessionResponse({}, hardcoreUnlocks);
@@ -714,7 +669,6 @@ TEST_F(AchievementServiceTest,
 
   EXPECT_TRUE(result);
 
-  // Achievement 1 hardcore should remain earned
   auto updatedUnlock1 = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(updatedUnlock1.has_value());
   EXPECT_TRUE(updatedUnlock1->earnedHardcore);
@@ -734,7 +688,6 @@ TEST_F(AchievementServiceTest, ProcessStartSessionResponse_EmptyResponse) {
 
   EXPECT_TRUE(result);
 
-  // Should still create unsupported emulator unlock
   auto unsupportedUnlock =
       service->getUserUnlock("testuser", UNSUPPORTED_EMULATOR_ACHIEVEMENT_ID);
   ASSERT_TRUE(unsupportedUnlock.has_value());
@@ -743,7 +696,6 @@ TEST_F(AchievementServiceTest, ProcessStartSessionResponse_EmptyResponse) {
 
 TEST_F(AchievementServiceTest,
        ProcessStartSessionResponse_MixedNormalAndHardcore) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -758,7 +710,6 @@ TEST_F(AchievementServiceTest,
 
   EXPECT_TRUE(result);
 
-  // Verify normal unlock
   auto unlock1 = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock1.has_value());
   EXPECT_TRUE(unlock1->earned);
@@ -767,7 +718,6 @@ TEST_F(AchievementServiceTest,
   EXPECT_EQ(unlock1->unlockTimestampHardcore, 0);
   EXPECT_TRUE(unlock1->synced);
 
-  // Verify hardcore unlock
   auto unlock2 = service->getUserUnlock("testuser", 2);
   ASSERT_TRUE(unlock2.has_value());
   EXPECT_TRUE(unlock2->earned);
@@ -779,7 +729,6 @@ TEST_F(AchievementServiceTest,
 
 TEST_F(AchievementServiceTest,
        ProcessStartSessionResponse_HardcoreUnlockSetsEarnedTrue) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -797,7 +746,6 @@ TEST_F(AchievementServiceTest,
   auto unlock = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock.has_value());
 
-  // Hardcore unlock should set BOTH earned and earnedHardcore to true
   EXPECT_TRUE(unlock->earned);
   EXPECT_TRUE(unlock->earnedHardcore);
   EXPECT_EQ(unlock->unlockTimestamp,
@@ -808,7 +756,6 @@ TEST_F(AchievementServiceTest,
 
 TEST_F(AchievementServiceTest,
        ProcessStartSessionResponse_HardcoreWithExistingNonHardcore) {
-  // Set up achievements first
   auto patchResponse = createTestPatchResponse(1);
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -823,7 +770,6 @@ TEST_F(AchievementServiceTest,
 
   EXPECT_TRUE(result);
 
-  // Verify normal unlock
   auto unlock1 = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock1.has_value());
   EXPECT_TRUE(unlock1->earned);
@@ -845,7 +791,6 @@ TEST_F(AchievementServiceTest,
 // Edge Cases and Error Handling
 
 TEST_F(AchievementServiceTest, ProcessStartSessionResponse_NonExistentSetId) {
-  // Try to process start session response for a set that doesn't exist
   std::vector<Unlock> unlocks = {createTestUnlock(1, 1609459200)};
   auto startSessionResponse = createTestStartSessionResponse(unlocks, {});
 
@@ -855,7 +800,6 @@ TEST_F(AchievementServiceTest, ProcessStartSessionResponse_NonExistentSetId) {
   // Should still succeed even if set doesn't exist
   EXPECT_TRUE(result);
 
-  // Unlock should still be created
   auto unlock = service->getUserUnlock("testuser", 1);
   ASSERT_TRUE(unlock.has_value());
   EXPECT_TRUE(unlock->earned);
@@ -864,7 +808,6 @@ TEST_F(AchievementServiceTest, ProcessStartSessionResponse_NonExistentSetId) {
 TEST_F(AchievementServiceTest, ProcessPatchResponse_DuplicateProcessing) {
   auto patchResponse = createTestPatchResponse(1);
 
-  // Process the same response twice
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
   EXPECT_TRUE(service->processPatchResponse("testuser", patchResponse));
 
@@ -875,7 +818,6 @@ TEST_F(AchievementServiceTest, ProcessPatchResponse_DuplicateProcessing) {
   EXPECT_TRUE(unlock1.has_value());
   EXPECT_TRUE(unlock2.has_value());
 
-  // Verify the cached response exists
   auto cachedResponse = service->getPatchResponse(1);
   EXPECT_TRUE(cachedResponse.has_value());
 }

@@ -31,7 +31,7 @@ Item {
 
         onStopped: {
             player.stop();
-            player.audioOutput.volume = root.defaultVolume;  // Reset volume
+            player.audioOutput.volume = root.defaultVolume;
             player.playbackRate = (Math.random() * 0.5) + 1;
             player.play();
         }  // Stop sound once faded out

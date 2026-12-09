@@ -333,7 +333,7 @@ Flickable {
 
     Timer {
         id: timer
-        interval: 3000 // Adjust the duration in milliseconds (e.g., 3000 for 3 seconds)
+        interval: 3000
         running: false
         repeat: false
         onTriggered: {

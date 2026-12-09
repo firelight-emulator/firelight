@@ -1,5 +1,3 @@
-# Additional targets to perform clang-format/clang-tidy
-# Get all project files
 file(GLOB_RECURSE
         ALL_CXX_SOURCE_FILES
         *.[chi]pp *.[chi]xx *.cc *.hh *.ii *.[CHI]
@@ -17,7 +15,6 @@ if (CLANG_FORMAT)
     )
 endif ()
 
-# Adding clang-tidy target if executable is found
 find_program(CLANG_TIDY "clang-tidy")
 if (CLANG_TIDY)
     add_custom_target(

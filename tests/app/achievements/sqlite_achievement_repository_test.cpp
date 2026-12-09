@@ -4,13 +4,6 @@
 
 namespace firelight::achievements {
 
-/**
- * @brief Test fixture for SqliteAchievementRepository functionality
- *
- * Comprehensive test suite for the SQLite-based achievement repository
- * implementation, covering CRUD operations for achievement sets, achievements,
- * progress tracking, and hash-based lookups.
- */
 class SqliteAchievementRepositoryTest : public testing::Test {
 protected:
   std::unique_ptr<SqliteAchievementRepository> repository;
@@ -94,7 +87,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUser_Success) {
 TEST_F(SqliteAchievementRepositoryTest, CreateUser_UpsertBehavior) {
   User user = createTestUser("testuser", "test_token_123", 1500, 750);
 
-  // First creation
   EXPECT_TRUE(repository->createOrUpdateUser(user));
 
   // Modify and update (should upsert)
@@ -105,7 +97,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUser_UpsertBehavior) {
   bool result = repository->createOrUpdateUser(user);
   EXPECT_TRUE(result);
 
-  // Verify the update took effect
   auto retrieved = repository->getUser("testuser");
   ASSERT_TRUE(retrieved.has_value());
   EXPECT_EQ(retrieved->username, "testuser");
@@ -140,7 +131,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUser_MultipleUsers) {
   EXPECT_TRUE(repository->createOrUpdateUser(user1));
   EXPECT_TRUE(repository->createOrUpdateUser(user2));
 
-  // Verify both users exist independently
   auto retrievedUser1 = repository->getUser("user1");
   auto retrievedUser2 = repository->getUser("user2");
 
@@ -205,7 +195,6 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_SingleUser) {
 }
 
 TEST_F(SqliteAchievementRepositoryTest, ListUsers_MultipleUsers) {
-  // Create multiple users with different data
   User user1 = createTestUser("alice", "token_alice", 2000, 1800);
   User user2 = createTestUser("bob", "token_bob", 1200, 900);
   User user3 = createTestUser("charlie", "token_charlie", 3500, 2100);
@@ -266,7 +255,6 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_WithZeroPoints) {
 
   ASSERT_EQ(result.size(), 2);
 
-  // Find the newbie user
   auto newbieIt = std::find_if(result.begin(), result.end(), [](const User &u) {
     return u.username == "newbie";
   });
@@ -274,7 +262,6 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_WithZeroPoints) {
   EXPECT_EQ(newbieIt->points, 0);
   EXPECT_EQ(newbieIt->hardcore_points, 0);
 
-  // Find the veteran user
   auto veteranIt =
       std::find_if(result.begin(), result.end(),
                    [](const User &u) { return u.username == "veteran"; });
@@ -294,14 +281,12 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_WithEmptyTokens) {
 
   ASSERT_EQ(result.size(), 2);
 
-  // Find user with empty token
   auto emptyTokenIt =
       std::find_if(result.begin(), result.end(),
                    [](const User &u) { return u.username == "user1"; });
   ASSERT_NE(emptyTokenIt, result.end());
   EXPECT_EQ(emptyTokenIt->token, "");
 
-  // Find user with real token
   auto realTokenIt =
       std::find_if(result.begin(), result.end(),
                    [](const User &u) { return u.username == "user2"; });
@@ -313,7 +298,6 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_AfterUserUpdate) {
   User user = createTestUser("updatable", "old_token", 1000, 500);
   repository->createOrUpdateUser(user);
 
-  // Update the user
   user.token = "new_token";
   user.points = 2000;
   user.hardcore_points = 1500;
@@ -351,7 +335,6 @@ TEST_F(SqliteAchievementRepositoryTest, ListUsers_LargeDataset) {
     EXPECT_LT(result[i].username, result[i + 1].username);
   }
 
-  // Verify a few specific users
   auto user0It = std::find_if(result.begin(), result.end(), [](const User &u) {
     return u.username == "user0";
   });
@@ -380,7 +363,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateAchievementSet_Success) {
 TEST_F(SqliteAchievementRepositoryTest, CreateAchievementSet_UpsertBehavior) {
   AchievementSet achievementSet = createTestAchievementSet();
 
-  // First creation
   EXPECT_TRUE(repository->create(achievementSet));
 
   // Modify and createOrUpdate again (should update)
@@ -388,7 +370,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateAchievementSet_UpsertBehavior) {
   achievementSet.totalPoints = 200;
   EXPECT_TRUE(repository->create(achievementSet));
 
-  // Verify the update took effect
   auto retrieved = repository->getAchievementSet(achievementSet.id);
   ASSERT_TRUE(retrieved.has_value());
   EXPECT_EQ(retrieved->name, "Updated Game Achievements");
@@ -441,7 +422,7 @@ TEST_F(SqliteAchievementRepositoryTest, UpdateAchievementSet_NonExistentSet) {
 
   bool result = repository->update(achievementSet);
 
-  EXPECT_FALSE(result); // Should return false for non-existent set
+  EXPECT_FALSE(result);
 }
 
 // Achievement CRUD Tests
@@ -516,7 +497,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievement_AfterUpdate) {
   achievement.points = 25;
   repository->create(achievement);
 
-  // Update the achievement
   achievement.name = "Updated Achievement";
   achievement.points = 50;
   achievement.description = "Updated description";
@@ -536,7 +516,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievement_MultipleAchievements) {
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
-  // Create multiple achievements
   Achievement achievement1 = createTestAchievement(401, 1);
   achievement1.name = "First Achievement";
   achievement1.points = 10;
@@ -552,7 +531,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievement_MultipleAchievements) {
   achievement3.points = 30;
   repository->create(achievement3);
 
-  // Verify each achievement can be retrieved independently
   auto result1 = repository->getAchievement(401);
   auto result2 = repository->getAchievement(402);
   auto result3 = repository->getAchievement(403);
@@ -586,7 +564,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievement_DifferentFlags) {
   inactiveAchievement.flags = 5; // Inactive/prototype
   repository->create(inactiveAchievement);
 
-  // Both should be retrievable individually
   auto activeResult = repository->getAchievement(501);
   auto inactiveResult = repository->getAchievement(502);
 
@@ -621,7 +598,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievement_EmptyStringFields) {
 }
 
 TEST_F(SqliteAchievementRepositoryTest, CreateAchievement_Success) {
-  // First createOrUpdate the achievement set
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
@@ -638,7 +614,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateAchievement_UpsertBehavior) {
 
   Achievement achievement = createTestAchievement();
 
-  // First creation
   EXPECT_TRUE(repository->create(achievement));
 
   // Modify and createOrUpdate again (should update)
@@ -647,7 +622,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateAchievement_UpsertBehavior) {
   achievement.type = "challenge";
   EXPECT_TRUE(repository->create(achievement));
 
-  // Verify by retrieving the achievement set
   auto retrievedSet = repository->getAchievementSet(achievementSet.id);
   ASSERT_TRUE(retrievedSet.has_value());
   ASSERT_EQ(retrievedSet->achievements.size(), 1);
@@ -660,7 +634,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievementSet_WithAchievements) {
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
-  // Add multiple achievements with different display orders
   Achievement achievement1 = createTestAchievement(101, 1);
   achievement1.name = "First Achievement";
   achievement1.displayOrder = 2;
@@ -689,7 +662,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAchievementSet_WithAchievements) {
   EXPECT_EQ(result->achievements[2].name, "Third Achievement");
   EXPECT_EQ(result->achievements[2].displayOrder, 3);
 
-  // Verify all achievement fields are populated
   const auto &firstAchievement = result->achievements[0];
   EXPECT_EQ(firstAchievement.id, 102);
   EXPECT_EQ(firstAchievement.description, "Complete a test task");
@@ -726,10 +698,8 @@ TEST_F(SqliteAchievementRepositoryTest,
 
   AchievementProgress progress = createTestProgress();
 
-  // First creation
   EXPECT_TRUE(repository->create(progress));
 
-  // Update progress
   progress.numerator = 8;
   progress.denominator = 10;
   EXPECT_TRUE(repository->create(progress));
@@ -780,7 +750,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUserUnlock_UpsertBehavior) {
 
   UserUnlock unlock = createTestUserUnlock();
 
-  // First creation
   EXPECT_TRUE(repository->createOrUpdate(unlock));
 
   // Modify and createOrUpdate again (should update)
@@ -791,7 +760,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUserUnlock_UpsertBehavior) {
   unlock.synced = true;
   EXPECT_TRUE(repository->createOrUpdate(unlock));
 
-  // Verify the update took effect by retrieving the unlock
   auto retrieved =
       repository->getUserUnlock(unlock.username, unlock.achievementId);
   ASSERT_TRUE(retrieved.has_value());
@@ -820,7 +788,6 @@ TEST_F(SqliteAchievementRepositoryTest, CreateUserUnlock_MultipleUsers) {
   EXPECT_TRUE(repository->createOrUpdate(unlock1));
   EXPECT_TRUE(repository->createOrUpdate(unlock2));
 
-  // Verify both unlocks exist independently
   auto retrieved1 = repository->getUserUnlock("user1", 100);
   auto retrieved2 = repository->getUserUnlock("user2", 100);
 
@@ -893,7 +860,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_WithUnlocks) {
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
-  // Create multiple achievements in the set
   Achievement achievement1 = createTestAchievement(101, 1);
   achievement1.name = "First Achievement";
   achievement1.displayOrder = 1;
@@ -909,7 +875,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_WithUnlocks) {
   achievement3.displayOrder = 3;
   repository->create(achievement3);
 
-  // Create unlocks for some achievements
   UserUnlock unlock1 = createTestUserUnlock("testuser", 101);
   unlock1.earned = true;
   unlock1.earnedHardcore = false;
@@ -944,7 +909,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_MultipleUsers) {
   Achievement achievement = createTestAchievement(101, 1);
   repository->create(achievement);
 
-  // Create unlocks for different users
   UserUnlock unlock1 = createTestUserUnlock("user1", 101);
   UserUnlock unlock2 = createTestUserUnlock("user2", 101);
 
@@ -963,7 +927,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_MultipleUsers) {
 }
 
 TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_FiltersBySet) {
-  // Create two achievement sets
   AchievementSet achievementSet1 = createTestAchievementSet();
   achievementSet1.id = 1;
   repository->create(achievementSet1);
@@ -973,14 +936,12 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUserUnlocks_FiltersBySet) {
   achievementSet2.name = "Second Set";
   repository->create(achievementSet2);
 
-  // Create achievements in different sets
   Achievement achievement1 = createTestAchievement(101, 1);
   repository->create(achievement1);
 
   Achievement achievement2 = createTestAchievement(102, 2);
   repository->create(achievement2);
 
-  // Create unlocks for achievements in both sets
   UserUnlock unlock1 = createTestUserUnlock("testuser", 101);
   UserUnlock unlock2 = createTestUserUnlock("testuser", 102);
 
@@ -1035,13 +996,11 @@ TEST_F(SqliteAchievementRepositoryTest, SetGameHash_UpsertBehavior) {
 
   const std::string contentHash = "abc123def456";
 
-  // Initially map hash to first set
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet1.id));
 
   // Update mapping to second set (upsert behavior)
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet2.id));
 
-  // Verify the hash now points to the second set
   auto result = repository->getAchievementSetByContentHash(contentHash);
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(result->id, achievementSet2.id);
@@ -1084,7 +1043,6 @@ TEST_F(SqliteAchievementRepositoryTest,
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
-  // Add achievements with different flags
   Achievement activeAchievement = createTestAchievement(101, 1);
   activeAchievement.flags = 3; // Active
   activeAchievement.points = 50;
@@ -1112,10 +1070,8 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_ExistingMapping) {
 
   const std::string contentHash = "test_hash_123";
 
-  // First set the mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Then retrieve it
   auto result = repository->getGameId(contentHash);
 
   ASSERT_TRUE(result.has_value());
@@ -1139,14 +1095,12 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_UpdateMapping) {
 
   const std::string contentHash = "test_hash_456";
 
-  // Set initial mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet1.id));
 
   auto firstResult = repository->getGameId(contentHash);
   ASSERT_TRUE(firstResult.has_value());
   EXPECT_EQ(firstResult.value(), achievementSet1.id);
 
-  // Update the mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet2.id));
 
   auto secondResult = repository->getGameId(contentHash);
@@ -1166,11 +1120,9 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_MultipleMappings) {
   const std::string hash1 = "hash_1";
   const std::string hash2 = "hash_2";
 
-  // Set multiple mappings
   EXPECT_TRUE(repository->setGameId(hash1, achievementSet1.id));
   EXPECT_TRUE(repository->setGameId(hash2, achievementSet2.id));
 
-  // Verify each mapping independently
   auto result1 = repository->getGameId(hash1);
   auto result2 = repository->getGameId(hash2);
 
@@ -1186,10 +1138,8 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_EmptyContentHash) {
 
   const std::string emptyHash = "";
 
-  // Set mapping with empty hash
   EXPECT_TRUE(repository->setGameId(emptyHash, achievementSet.id));
 
-  // Verify we can retrieve it
   auto result = repository->getGameId(emptyHash);
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(result.value(), achievementSet.id);
@@ -1204,15 +1154,12 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_IntegrationWithSetAndGet) {
 
   const std::string contentHash = "integration_test_hash";
 
-  // Set the game ID mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Verify we can get the game ID back
   auto retrievedGameId = repository->getGameId(contentHash);
   ASSERT_TRUE(retrievedGameId.has_value());
   EXPECT_EQ(retrievedGameId.value(), achievementSet.id);
 
-  // Verify we can also get the achievement set by content hash
   auto achievementSetByHash =
       repository->getAchievementSetByContentHash(contentHash);
   ASSERT_TRUE(achievementSetByHash.has_value());
@@ -1238,7 +1185,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_ReturnsNonZeroGameId) {
 
   const std::string contentHash = "hash_with_nonzero_game_id";
 
-  // Set a mapping with non-zero game ID
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
   // getGameId should return the ID since it's not 0
@@ -1255,17 +1201,14 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_UpdateFromZeroToNonZero) {
 
   const std::string contentHash = "hash_to_update";
 
-  // First set mapping to 0
   EXPECT_TRUE(repository->setGameId(contentHash, 0));
 
   // Should return nullopt for 0
   auto zeroResult = repository->getGameId(contentHash);
   EXPECT_FALSE(zeroResult.has_value());
 
-  // Update mapping to non-zero
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Should now return the non-zero value
   auto nonZeroResult = repository->getGameId(contentHash);
   ASSERT_TRUE(nonZeroResult.has_value());
   EXPECT_EQ(nonZeroResult.value(), 100);
@@ -1278,15 +1221,12 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameId_UpdateFromNonZeroToZero) {
 
   const std::string contentHash = "hash_to_zero";
 
-  // First set mapping to non-zero
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Should return the non-zero value
   auto nonZeroResult = repository->getGameId(contentHash);
   ASSERT_TRUE(nonZeroResult.has_value());
   EXPECT_EQ(nonZeroResult.value(), 50);
 
-  // Update mapping to 0
   EXPECT_TRUE(repository->setGameId(contentHash, 0));
 
   // Should now return nullopt for 0
@@ -1302,10 +1242,8 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_ExistingMapping) {
 
   const std::string contentHash = "test_hash_abc123";
 
-  // First set the mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Then retrieve the hash by set ID
   auto result = repository->getGameHash(achievementSet.id);
 
   ASSERT_TRUE(result.has_value());
@@ -1330,11 +1268,9 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_MultipleMappings) {
   const std::string hash1 = "hash_for_set_1";
   const std::string hash2 = "hash_for_set_2";
 
-  // Set multiple mappings
   EXPECT_TRUE(repository->setGameId(hash1, achievementSet1.id));
   EXPECT_TRUE(repository->setGameId(hash2, achievementSet2.id));
 
-  // Verify each mapping independently
   auto result1 = repository->getGameHash(achievementSet1.id);
   auto result2 = repository->getGameHash(achievementSet2.id);
 
@@ -1350,7 +1286,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_EmptyHash) {
 
   const std::string emptyHash = "";
 
-  // Set mapping with empty hash
   EXPECT_TRUE(repository->setGameId(emptyHash, achievementSet.id));
 
   auto result = repository->getGameHash(achievementSet.id);
@@ -1377,7 +1312,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_SpecialCharacters) {
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
-  // Test hash with special characters
   const std::string specialHash = "hash-with_special.chars+symbols@2024!";
 
   EXPECT_TRUE(repository->setGameId(specialHash, achievementSet.id));
@@ -1393,20 +1327,16 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_RoundTripConsistency) {
 
   const std::string originalHash = "round_trip_test_hash_789";
 
-  // Set the hash->ID mapping
   EXPECT_TRUE(repository->setGameId(originalHash, achievementSet.id));
 
-  // Get ID from hash
   auto retrievedId = repository->getGameId(originalHash);
   ASSERT_TRUE(retrievedId.has_value());
   EXPECT_EQ(retrievedId.value(), achievementSet.id);
 
-  // Get hash from ID
   auto retrievedHash = repository->getGameHash(achievementSet.id);
   ASSERT_TRUE(retrievedHash.has_value());
   EXPECT_EQ(retrievedHash.value(), originalHash);
 
-  // Verify round-trip consistency
   EXPECT_EQ(retrievedHash.value(), originalHash);
 }
 
@@ -1416,10 +1346,8 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_AfterSetDeletion) {
 
   const std::string contentHash = "hash_for_deleted_set";
 
-  // Set mapping
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Verify mapping exists
   auto beforeResult = repository->getGameHash(achievementSet.id);
   ASSERT_TRUE(beforeResult.has_value());
   EXPECT_EQ(beforeResult.value(), contentHash);
@@ -1437,10 +1365,8 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_IntegrationWithGetGameId) {
 
   const std::string contentHash = "integration_test_hash_bidirectional";
 
-  // Set the hash->ID mapping using setGameId
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Test both directions of the mapping
   auto retrievedId = repository->getGameId(contentHash);
   auto retrievedHash = repository->getGameHash(achievementSet.id);
 
@@ -1450,7 +1376,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_IntegrationWithGetGameId) {
   EXPECT_EQ(retrievedId.value(), achievementSet.id);
   EXPECT_EQ(retrievedHash.value(), contentHash);
 
-  // Verify bidirectional consistency
   auto doubleCheckId = repository->getGameId(retrievedHash.value());
   auto doubleCheckHash = repository->getGameHash(retrievedId.value());
 
@@ -1464,11 +1389,9 @@ TEST_F(SqliteAchievementRepositoryTest, GetGameHash_IntegrationWithGetGameId) {
 // Integration Tests
 
 TEST_F(SqliteAchievementRepositoryTest, CompleteWorkflow_CreateRetrieveUpdate) {
-  // Create achievement set
   AchievementSet achievementSet = createTestAchievementSet();
   EXPECT_TRUE(repository->create(achievementSet));
 
-  // Add achievements
   Achievement achievement1 = createTestAchievement(101, 1);
   achievement1.name = "First Achievement";
   achievement1.displayOrder = 1;
@@ -1479,29 +1402,24 @@ TEST_F(SqliteAchievementRepositoryTest, CompleteWorkflow_CreateRetrieveUpdate) {
   achievement2.displayOrder = 2;
   EXPECT_TRUE(repository->create(achievement2));
 
-  // Set hash mapping
   const std::string contentHash = "integration_test_hash";
   EXPECT_TRUE(repository->setGameId(contentHash, achievementSet.id));
 
-  // Add progress
   AchievementProgress progress1 = createTestProgress("user1", 101);
   AchievementProgress progress2 = createTestProgress("user1", 102);
   EXPECT_TRUE(repository->create(progress1));
   EXPECT_TRUE(repository->create(progress2));
 
-  // Retrieve by ID
   auto retrievedById = repository->getAchievementSet(achievementSet.id);
   ASSERT_TRUE(retrievedById.has_value());
   EXPECT_EQ(retrievedById->achievements.size(), 2);
 
-  // Retrieve by hash
   auto retrievedByHash =
       repository->getAchievementSetByContentHash(contentHash);
   ASSERT_TRUE(retrievedByHash.has_value());
   EXPECT_EQ(retrievedByHash->id, achievementSet.id);
   EXPECT_EQ(retrievedByHash->achievements.size(), 2);
 
-  // Update achievement set
   achievementSet.name = "Updated Achievement Set";
   EXPECT_TRUE(repository->update(achievementSet));
 
@@ -1520,7 +1438,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUnsyncedUserUnlocks_NoUnlocks) {
 
 TEST_F(SqliteAchievementRepositoryTest,
        GetAllUnsyncedUserUnlocks_OnlyUnsyncedUnlocks) {
-  // Setup test data
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
@@ -1531,7 +1448,6 @@ TEST_F(SqliteAchievementRepositoryTest,
   repository->create(achievement2);
   repository->create(achievement3);
 
-  // Create unsynced unlocks
   UserUnlock unlock1 = createTestUserUnlock("testuser", 101);
   unlock1.synced = false;
   unlock1.earned = true;
@@ -1565,7 +1481,6 @@ TEST_F(SqliteAchievementRepositoryTest,
     EXPECT_FALSE(unlock.synced);
   }
 
-  // Verify specific unlock data
   auto unlock1_result =
       std::find_if(result.begin(), result.end(),
                    [](const UserUnlock &u) { return u.achievementId == 101; });
@@ -1585,7 +1500,6 @@ TEST_F(SqliteAchievementRepositoryTest,
 
 TEST_F(SqliteAchievementRepositoryTest,
        GetAllUnsyncedUserUnlocks_MixedSyncStatus) {
-  // Setup test data
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
@@ -1627,7 +1541,6 @@ TEST_F(SqliteAchievementRepositoryTest,
 }
 
 TEST_F(SqliteAchievementRepositoryTest, GetAllUnsyncedUserUnlocks_AllSynced) {
-  // Setup test data
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
@@ -1636,7 +1549,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUnsyncedUserUnlocks_AllSynced) {
   repository->create(achievement1);
   repository->create(achievement2);
 
-  // Create only synced unlocks
   UserUnlock syncedUnlock1 = createTestUserUnlock("testuser", 301);
   syncedUnlock1.synced = true;
 
@@ -1654,7 +1566,6 @@ TEST_F(SqliteAchievementRepositoryTest, GetAllUnsyncedUserUnlocks_AllSynced) {
 
 TEST_F(SqliteAchievementRepositoryTest,
        GetAllUnsyncedUserUnlocks_MultipleUsers) {
-  // Setup test data
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 
@@ -1663,7 +1574,6 @@ TEST_F(SqliteAchievementRepositoryTest,
   repository->create(achievement1);
   repository->create(achievement2);
 
-  // Create unlocks for multiple users
   UserUnlock user1Unlock = createTestUserUnlock("user1", 401);
   user1Unlock.synced = false;
 
@@ -1671,7 +1581,7 @@ TEST_F(SqliteAchievementRepositoryTest,
   user2Unlock.synced = false;
 
   UserUnlock user1Unlock2 = createTestUserUnlock("user1", 402);
-  user1Unlock2.synced = true; // This one is synced
+  user1Unlock2.synced = true;
 
   repository->createOrUpdate(user1Unlock);
   repository->createOrUpdate(user2Unlock);
@@ -1694,7 +1604,6 @@ TEST_F(SqliteAchievementRepositoryTest,
 
 TEST_F(SqliteAchievementRepositoryTest,
        GetAllUnsyncedUserUnlocks_ZeroTimestamps) {
-  // Setup test data
   AchievementSet achievementSet = createTestAchievementSet();
   repository->create(achievementSet);
 

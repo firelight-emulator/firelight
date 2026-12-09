@@ -49,7 +49,6 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
 
   connect(&m_emulationTimer, &QChronoTimer::timeout, [this] {
     auto actualTargetNs = m_emulationTimingTargetNs;
-    // Static variables for timing and rolling average
     static int64_t previousFrameActualEndTimeNs =
         0; // When the last frame *actually* ended (after spin)
     static int64_t timingCorrectionNs =
@@ -124,7 +123,7 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
     }
 
     int64_t currentSignedDifferenceNs =
-        actualTargetNs - achievedFrameDurationNs; // Target - Actual
+        actualTargetNs - achievedFrameDurationNs;
     int64_t currentAbsoluteDifferenceNs = std::abs(currentSignedDifferenceNs);
 
     rollingSumOfSignedDifferencesNs += currentSignedDifferenceNs;

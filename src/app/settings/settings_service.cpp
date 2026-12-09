@@ -9,7 +9,6 @@ SettingsService *SettingsService::s_instance = nullptr;
 SettingsService::SettingsService(ISettingsRepository &settingsRepo)
     : m_settingsRepo(settingsRepo) {}
 
-/** Settings level **/
 SettingsLevel
 SettingsService::getSettingsLevel(const std::string &contentHash) const {
   return m_settingsRepo.getSettingsLevel(contentHash);
@@ -26,7 +25,6 @@ bool SettingsService::setSettingsLevel(const std::string &contentHash,
   return result;
 }
 
-/** Platform settings **/
 std::optional<std::string>
 SettingsService::getPlatformValue(const int platformId,
                                   const std::string &key) {
@@ -59,7 +57,6 @@ bool SettingsService::resetPlatformValue(int platformId,
   return result;
 }
 
-/** Game settings **/
 std::optional<std::string>
 SettingsService::getGameValue(const std::string &contentHash,
                               const std::string &key) {

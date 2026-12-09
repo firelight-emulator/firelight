@@ -1,7 +1,3 @@
-//
-// Created by alexs on 9/5/2025.
-//
-
 #include "game_activity_list_model.hpp"
 
 #include <firelight/platforms/platform_catalog.hpp>

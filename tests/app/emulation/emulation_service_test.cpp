@@ -11,12 +11,6 @@
 
 namespace firelight::emulation {
 
-/**
- * @brief Test fixture for EmulationService functionality
- *
- * Tests the core emulation service operations including ROM loading,
- * archive extraction, and emulator instance management.
- */
 class EmulationServiceTest : public testing::Test {
 protected:
   std::unique_ptr<library::SqliteUserLibrary> m_library;
@@ -41,12 +35,6 @@ protected:
   }
 };
 
-/**
- * @brief Test that loading a non-existent entry fails gracefully
- *
- * Verifies that attempting to load an entry that doesn't exist in the library
- * returns nullptr and triggers a GameLoadFailedEvent.
- */
 TEST_F(EmulationServiceTest, LoadWithNoEntryFails) {
   bool gameLoadFailedEventReceived = false;
   ScopedConnection loadFailedConnection =
@@ -62,13 +50,6 @@ TEST_F(EmulationServiceTest, LoadWithNoEntryFails) {
   ASSERT_TRUE(gameLoadFailedEventReceived);
 }
 
-/**
- * @brief Test successful loading of a valid ROM file
- *
- * Verifies that a valid ROM file can be loaded, creates an EmulatorInstance,
- * and triggers a GameLoadedEvent. Tests that the instance has correct metadata
- * including content hash and platform ID.
- */
 TEST_F(EmulationServiceTest, LoadValidRomSucceeds) {
   bool gameLoadedEventReceived = false;
   ScopedConnection loadedConnection =
@@ -103,13 +84,6 @@ TEST_F(EmulationServiceTest, LoadValidRomSucceeds) {
   ASSERT_EQ(3, currentEmulatorInstance->getPlatformId());
 }
 
-/**
- * @brief Test successful loading of a ROM file from a ZIP archive
- *
- * Verifies that ROM files stored in ZIP archives can be properly extracted
- * and loaded. Tests archive extraction functionality and ensures the
- * EmulatorInstance is created with correct metadata.
- */
 TEST_F(EmulationServiceTest, LoadValidRomInZipSucceeds) {
   bool gameLoadedEventReceived = false;
   ScopedConnection loadedConnection =
@@ -145,13 +119,6 @@ TEST_F(EmulationServiceTest, LoadValidRomInZipSucceeds) {
   ASSERT_EQ(3, currentEmulatorInstance->getPlatformId());
 }
 
-/**
- * @brief Test successful loading of a ROM file from a 7Z archive
- *
- * Verifies that ROM files stored in 7Z archives can be properly extracted
- * and loaded. Tests 7-Zip archive format support and ensures proper
- * EmulatorInstance creation.
- */
 TEST_F(EmulationServiceTest, LoadValidRomIn7ZSucceeds) {
   bool gameLoadedEventReceived = false;
   ScopedConnection loadedConnection =
@@ -187,13 +154,6 @@ TEST_F(EmulationServiceTest, LoadValidRomIn7ZSucceeds) {
   ASSERT_EQ(3, currentEmulatorInstance->getPlatformId());
 }
 
-/**
- * @brief Test successful loading of a ROM file from a TAR archive
- *
- * Verifies that ROM files stored in TAR archives can be properly extracted
- * and loaded. Tests TAR archive format support and validates that the
- * resulting EmulatorInstance has correct properties.
- */
 TEST_F(EmulationServiceTest, LoadValidRomInTarSucceeds) {
   bool gameLoadedEventReceived = false;
   ScopedConnection loadedConnection =
