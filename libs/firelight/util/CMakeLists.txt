@@ -3,6 +3,7 @@ set(CMAKE_CXX_STANDARD 20)
 find_package(nlohmann_json REQUIRED)
 
 add_library(firelight_util STATIC
+        ${CMAKE_CURRENT_LIST_DIR}/src/files.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/game_metadata.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/region_codes.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/strings.cpp
@@ -26,6 +27,7 @@ enable_testing()
 
 add_executable(firelight_util_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/main.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/files_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/fuzzy_string_matcher_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/game_metadata_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/strings_test.cpp
