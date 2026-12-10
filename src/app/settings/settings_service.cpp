@@ -9,22 +9,6 @@ SettingsService *SettingsService::s_instance = nullptr;
 SettingsService::SettingsService(ISettingsRepository &settingsRepo)
     : m_settingsRepo(settingsRepo) {}
 
-SettingsLevel
-SettingsService::getSettingsLevel(const std::string &contentHash) const {
-  return m_settingsRepo.getSettingsLevel(contentHash);
-}
-
-bool SettingsService::setSettingsLevel(const std::string &contentHash,
-                                       const SettingsLevel level) {
-  const auto result = m_settingsRepo.setSettingsLevel(contentHash, level);
-  if (result) {
-    EventDispatcher::instance().publish(
-        SettingsLevelChangedEvent{.contentHash = contentHash, .level = level});
-  }
-
-  return result;
-}
-
 std::optional<std::string>
 SettingsService::getPlatformValue(const int platformId,
                                   const std::string &key) {
@@ -87,6 +71,17 @@ bool SettingsService::resetGameValue(const std::string &contentHash,
   }
 
   return result;
+}
+
+std::optional<std::string>
+SettingsService::getEffectiveValue(const std::string &contentHash,
+                                   const int platformId,
+                                   const std::string &key) {
+  if (auto value = getGameValue(contentHash, key)) {
+    return value;
+  }
+
+  return getPlatformValue(platformId, key);
 }
 
 /** Delegating methods **/

@@ -27,54 +27,11 @@ settings::SqliteSettingsRepository::SqliteSettingsRepository(
                 value TEXT NOT NULL,
                 PRIMARY KEY (content_hash, platform_id, key)
             );
-
-            CREATE TABLE IF NOT EXISTS game_setting_levels (
-                content_hash TEXT NOT NULL,
-                level INTEGER NOT NULL,
-                PRIMARY KEY (content_hash)
-            );
         )";
 
   m_database->exec(setupQueryString);
 }
 settings::SqliteSettingsRepository::~SqliteSettingsRepository() = default;
-settings::SettingsLevel settings::SqliteSettingsRepository::getSettingsLevel(
-    const std::string contentHash) {
-  try {
-    SQLite::Statement query(*m_database,
-                            "SELECT level FROM game_setting_levels WHERE "
-                            "content_hash = :contentHash");
-    query.bind(":contentHash", contentHash);
-
-    if (query.executeStep()) {
-      int level = query.getColumn(0);
-      return static_cast<SettingsLevel>(level);
-    }
-
-    // Default to Platform level if no entry found
-    return Platform;
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to get settings level: {}", e.what());
-    return Platform;
-  }
-}
-bool settings::SqliteSettingsRepository::setSettingsLevel(
-    const std::string contentHash, const SettingsLevel level) {
-  try {
-    SQLite::Statement query(
-        *m_database, "INSERT OR REPLACE INTO game_setting_levels "
-                     "(content_hash, level) VALUES (:contentHash, :level)");
-    query.bind(":contentHash", contentHash);
-    query.bind(":level", level);
-
-    query.exec();
-    return true;
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to set settings level: {}", e.what());
-    return false;
-  }
-}
-
 std::optional<std::string>
 settings::SqliteSettingsRepository::getPlatformValue(const int platformId,
                                                      const std::string &key) {

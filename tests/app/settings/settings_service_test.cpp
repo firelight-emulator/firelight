@@ -12,14 +12,12 @@ protected:
   std::unique_ptr<SettingsService> service;
 
   // Event handlers
-  ScopedConnection settingsLevelChangedHandler;
   ScopedConnection platformSettingChangedHandler;
   ScopedConnection platformSettingResetHandler;
   ScopedConnection gameSettingChangedHandler;
   ScopedConnection gameSettingResetHandler;
 
   // Event storage
-  std::vector<SettingsLevelChangedEvent> settingsLevelChangedEvents;
   std::vector<PlatformSettingChangedEvent> platformSettingChangedEvents;
   std::vector<PlatformSettingResetEvent> platformSettingResetEvents;
   std::vector<GameSettingChangedEvent> gameSettingChangedEvents;
@@ -28,12 +26,6 @@ protected:
   void SetUp() override {
     repository = std::make_unique<SqliteSettingsRepository>(":memory:");
     service = std::make_unique<SettingsService>(*repository);
-
-    settingsLevelChangedHandler =
-        EventDispatcher::instance().subscribe<SettingsLevelChangedEvent>(
-            [this](const SettingsLevelChangedEvent &event) {
-              settingsLevelChangedEvents.push_back(event);
-            });
 
     platformSettingChangedHandler =
         EventDispatcher::instance().subscribe<PlatformSettingChangedEvent>(
@@ -64,50 +56,12 @@ protected:
     service.reset();
     repository.reset();
 
-    settingsLevelChangedEvents.clear();
     platformSettingChangedEvents.clear();
     platformSettingResetEvents.clear();
     gameSettingChangedEvents.clear();
     gameSettingResetEvents.clear();
   }
 };
-
-// Settings Level Tests
-TEST_F(SettingsServiceTest, GetSettingsLevel_DefaultsToPlatform) {
-  const std::string contentHash = "test_content_hash";
-
-  SettingsLevel level = service->getSettingsLevel(contentHash);
-
-  EXPECT_EQ(level, SettingsLevel::Platform);
-}
-
-TEST_F(SettingsServiceTest, SetSettingsLevel_Success_PublishesEvent) {
-  const std::string contentHash = "test_content_hash";
-  const SettingsLevel level = Game;
-
-  bool success = service->setSettingsLevel(contentHash, level);
-
-  EXPECT_TRUE(success);
-  EXPECT_EQ(service->getSettingsLevel(contentHash), level);
-
-  ASSERT_EQ(settingsLevelChangedEvents.size(), 1);
-  EXPECT_EQ(settingsLevelChangedEvents[0].contentHash, contentHash);
-  EXPECT_EQ(settingsLevelChangedEvents[0].level, level);
-}
-
-TEST_F(SettingsServiceTest,
-       SetSettingsLevel_MultipleChanges_PublishesMultipleEvents) {
-  const std::string contentHash = "test_content_hash";
-
-  service->setSettingsLevel(contentHash, Game);
-  service->setSettingsLevel(contentHash, Platform);
-  service->setSettingsLevel(contentHash, Game);
-
-  ASSERT_EQ(settingsLevelChangedEvents.size(), 3);
-  EXPECT_EQ(settingsLevelChangedEvents[0].level, SettingsLevel::Game);
-  EXPECT_EQ(settingsLevelChangedEvents[1].level, SettingsLevel::Platform);
-  EXPECT_EQ(settingsLevelChangedEvents[2].level, SettingsLevel::Game);
-}
 
 // Platform Value Tests
 TEST_F(SettingsServiceTest, GetPlatformValue_NonExistentReturnsNullopt) {
@@ -264,20 +218,15 @@ TEST_F(SettingsServiceTest, MixedOperations_PublishesCorrectEvents) {
   const std::string key = "setting_key";
   const std::string value = "setting_value";
 
-  service->setSettingsLevel(contentHash, Game);
   service->setPlatformValue(platformId, key, value);
   service->setGameValue(contentHash, key, value);
   service->resetPlatformValue(platformId, key);
   service->resetGameValue(contentHash, key);
 
-  EXPECT_EQ(settingsLevelChangedEvents.size(), 1);
   EXPECT_EQ(platformSettingChangedEvents.size(), 1);
   EXPECT_EQ(gameSettingChangedEvents.size(), 1);
   EXPECT_EQ(platformSettingResetEvents.size(), 1);
   EXPECT_EQ(gameSettingResetEvents.size(), 1);
-
-  EXPECT_EQ(settingsLevelChangedEvents[0].contentHash, contentHash);
-  EXPECT_EQ(settingsLevelChangedEvents[0].level, SettingsLevel::Game);
 
   EXPECT_EQ(platformSettingChangedEvents[0].platformId, platformId);
   EXPECT_EQ(platformSettingChangedEvents[0].key, key);

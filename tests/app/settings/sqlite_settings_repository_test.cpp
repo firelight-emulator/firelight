@@ -17,69 +17,6 @@ protected:
   }
 };
 
-TEST_F(SqliteSettingsRepositoryTest, GetSettingsLevel_DefaultsToPlatform) {
-  const std::string contentHash = "test_content_hash";
-  
-  SettingsLevel level = repository->getSettingsLevel(contentHash);
-  
-  EXPECT_EQ(level, SettingsLevel::Platform);
-}
-
-TEST_F(SqliteSettingsRepositoryTest, SetAndGetSettingsLevel_Platform) {
-  const std::string contentHash = "test_content_hash";
-  
-  bool success = repository->setSettingsLevel(contentHash, SettingsLevel::Platform);
-  EXPECT_TRUE(success);
-  
-  SettingsLevel level = repository->getSettingsLevel(contentHash);
-  EXPECT_EQ(level, SettingsLevel::Platform);
-}
-
-TEST_F(SqliteSettingsRepositoryTest, SetAndGetSettingsLevel_Game) {
-  const std::string contentHash = "test_content_hash";
-  
-  bool success = repository->setSettingsLevel(contentHash, SettingsLevel::Game);
-  EXPECT_TRUE(success);
-  
-  SettingsLevel level = repository->getSettingsLevel(contentHash);
-  EXPECT_EQ(level, SettingsLevel::Game);
-}
-
-TEST_F(SqliteSettingsRepositoryTest, SetSettingsLevel_UpdatesExisting) {
-  const std::string contentHash = "test_content_hash";
-  
-  repository->setSettingsLevel(contentHash, SettingsLevel::Platform);
-  EXPECT_EQ(repository->getSettingsLevel(contentHash), SettingsLevel::Platform);
-  
-  repository->setSettingsLevel(contentHash, SettingsLevel::Game);
-  EXPECT_EQ(repository->getSettingsLevel(contentHash), SettingsLevel::Game);
-  
-  repository->setSettingsLevel(contentHash, SettingsLevel::Platform);
-  EXPECT_EQ(repository->getSettingsLevel(contentHash), SettingsLevel::Platform);
-}
-
-TEST_F(SqliteSettingsRepositoryTest, SettingsLevel_MultipleDifferentContentHashes) {
-  const std::string contentHash1 = "content_hash_1";
-  const std::string contentHash2 = "content_hash_2";
-  const std::string contentHash3 = "content_hash_3";
-  
-  repository->setSettingsLevel(contentHash1, SettingsLevel::Game);
-  repository->setSettingsLevel(contentHash2, SettingsLevel::Platform);
-  
-  EXPECT_EQ(repository->getSettingsLevel(contentHash1), SettingsLevel::Game);
-  EXPECT_EQ(repository->getSettingsLevel(contentHash2), SettingsLevel::Platform);
-  EXPECT_EQ(repository->getSettingsLevel(contentHash3), SettingsLevel::Platform); // Should default
-}
-
-TEST_F(SqliteSettingsRepositoryTest, SettingsLevel_EmptyContentHash) {
-  const std::string emptyContentHash = "";
-  
-  repository->setSettingsLevel(emptyContentHash, SettingsLevel::Game);
-  SettingsLevel level = repository->getSettingsLevel(emptyContentHash);
-  
-  EXPECT_EQ(level, SettingsLevel::Game);
-}
-
 TEST_F(SqliteSettingsRepositoryTest, GetPlatformValue_NonExistentReturnsNullopt) {
   const int platformId = 1;
   const std::string key = "test_key";

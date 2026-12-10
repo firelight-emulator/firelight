@@ -11,41 +11,16 @@ EmulationSettingsModel::EmulationSettingsModel(QObject *parent)
   m_platformSettingChangedConnection =
       EventDispatcher::instance().subscribe<PlatformSettingChangedEvent>(
           [this](const PlatformSettingChangedEvent &e) {
-            if (m_level != Platform) {
-              return;
-            }
-
-            if (e.platformId != m_platformId) {
-              return;
-            }
-
-            for (int i = 0; i < m_items.size(); ++i) {
-              if (m_items[i].key == QString::fromStdString(e.key)) {
-                auto &item = m_items[i];
-                setItemValue(i, item, e.value);
-                break;
-              }
+            if (e.platformId == m_platformId) {
+              refreshValues();
             }
           });
 
   m_gameSettingChangedConnection =
       EventDispatcher::instance().subscribe<GameSettingChangedEvent>(
           [this](const GameSettingChangedEvent &e) {
-            if (m_level != Game) {
-              return;
-            }
-
-            if (m_contentHash.isEmpty() ||
-                m_contentHash.toStdString() != e.contentHash) {
-              return;
-            }
-
-            for (int i = 0; i < m_items.size(); ++i) {
-              if (m_items[i].key == QString::fromStdString(e.key)) {
-                auto &item = m_items[i];
-                setItemValue(i, item, e.value);
-                break;
-              }
+            if (m_contentHash.toStdString() == e.contentHash) {
+              refreshValues();
             }
           });
 
@@ -182,8 +157,6 @@ void EmulationSettingsModel::setLevel(int level) {
   m_level = static_cast<SettingsLevel>(level);
   emit levelChanged();
 
-  m_settingsService->setSettingsLevel(m_contentHash.toStdString(), m_level);
-
   refreshValues();
 }
 
@@ -301,9 +274,11 @@ void EmulationSettingsModel::refreshValues() {
   for (auto i = 0; i < m_items.size(); ++i) {
     auto &item = m_items[i];
     auto valueString = item.defaultValue;
-    auto val =
-        m_settingsService->getValue(m_level, m_contentHash.toStdString(),
-                                    m_platformId, item.key.toStdString());
+    const auto key = item.key.toStdString();
+    const auto val = m_level == Game
+                         ? m_settingsService->getEffectiveValue(
+                               m_contentHash.toStdString(), m_platformId, key)
+                         : m_settingsService->getPlatformValue(m_platformId, key);
     if (val) {
       valueString = QString::fromStdString(*val);
     }

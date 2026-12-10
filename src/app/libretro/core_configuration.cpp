@@ -3,7 +3,7 @@
 #include <firelight/platforms/platform.hpp>
 
 #include <algorithm>
-#include <settings/core_option_defaults.hpp>
+#include <libretro/core_option_defaults.hpp>
 #include <settings/platform_emulation_settings.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -12,9 +12,7 @@ CoreConfiguration::CoreConfiguration(
     std::string contentHash, firelight::platforms::Platform platform,
     firelight::settings::SettingsService &settingsService)
     : m_contentHash(std::move(contentHash)), m_platform(std::move(platform)),
-      m_settingsService(settingsService) {
-  m_settingsLevel = m_settingsService.getSettingsLevel(m_contentHash);
-}
+      m_settingsService(settingsService) {}
 
 void CoreConfiguration::registerOption(Option option) {
   m_options.emplace(option.key, option);
@@ -67,8 +65,8 @@ CoreConfiguration::getOptionValue(const std::string &key) {
   // genesis_plus_gx_overclock
 
   // 1. See if we have it in the cache. If so, return it.
-  // 2. If not, check the settings service for the value given the current
-  // level.
+  // 2. If not, check the settings service for the game's value, then the
+  // platform's.
   // 3. If it's there, cache it and return it.
   // 4. If not, get the default value from the platform service, cache, return.
 
@@ -77,8 +75,8 @@ CoreConfiguration::getOptionValue(const std::string &key) {
     return {m_cache[key]};
   }
 
-  auto value = m_settingsService.getValue(m_settingsLevel, m_contentHash,
-                                          m_platform.id, key);
+  auto value =
+      m_settingsService.getEffectiveValue(m_contentHash, m_platform.id, key);
   if (value.has_value()) {
     spdlog::info("[CoreConfiguration] ...using user value {}", value->c_str());
     return value;

@@ -215,7 +215,8 @@ add_library(firelight_lib
         src/app/emulation/emulator_instance.cpp
         src/app/settings/emulation_setting.hpp
         src/app/settings/platform_emulation_settings.cpp
-        src/app/settings/core_option_defaults.cpp
+        src/app/libretro/core_option_defaults.cpp
+        src/app/libretro/platform_cores.cpp
         src/gui/models/game_activity_list_model.cpp
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp
@@ -402,6 +403,10 @@ add_executable(fl_test
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
         tests/app/settings/sqlite_settings_repository_test.cpp
         tests/app/settings/settings_service_test.cpp
+        tests/app/libretro/core_configuration_test.cpp
+        tests/gui/models/emulation_settings_model_test.cpp
+        src/gui/models/emulation_settings_model.cpp
+        src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
 
         tests/main.cpp

@@ -12,9 +12,6 @@ public:
   explicit SqliteSettingsRepository(std::string databaseFile);
   ~SqliteSettingsRepository() override;
 
-  SettingsLevel getSettingsLevel(std::string contentHash) override;
-  bool setSettingsLevel(std::string contentHash, SettingsLevel level) override;
-
   /** Platform values **/
   std::optional<std::string> getPlatformValue(int platformId,
                                               const std::string &key) override;

@@ -34,7 +34,6 @@ private:
   std::string m_contentHash;
   firelight::platforms::Platform m_platform;
   firelight::settings::SettingsService &m_settingsService;
-  firelight::settings::SettingsLevel m_settingsLevel;
 
   std::map<std::string, std::string> m_cache;
   // std::map<std::string, bool> m_changedFlags;
@@ -42,7 +41,6 @@ private:
 
   ScopedConnection m_platformSettingChangedConnection;
   ScopedConnection m_gameSettingChangedConnection;
-  ScopedConnection m_levelChangedConnection;
 
   std::map<std::string, Option> m_options;
   bool m_changedSinceLastChecked = false;

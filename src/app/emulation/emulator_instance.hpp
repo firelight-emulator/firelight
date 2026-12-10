@@ -76,12 +76,12 @@ private:
   int m_integerScale = 0;
 
   // Settings
-  settings::SettingsLevel m_currentSettingsLevel;
   void refreshAllSettings();
 
   ScopedConnection m_platformSettingChangedConnection;
   ScopedConnection m_gameSettingChangedConnection;
-  ScopedConnection m_settingsLevelChangedConnection;
+  ScopedConnection m_platformSettingResetConnection;
+  ScopedConnection m_gameSettingResetConnection;
 };
 
 } // namespace firelight::emulation

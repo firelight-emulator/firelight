@@ -4,7 +4,6 @@
 
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
-#include <firelight/platforms/platform_id.hpp>
 #include <firelight/saves/isave_manager.hpp>
 
 #include <QFile>
@@ -12,6 +11,7 @@
 #include <library/rom_file.hpp>
 #include <libretro/core.hpp>
 #include <libretro/core_configuration.hpp>
+#include <libretro/platform_cores.hpp>
 #include <spdlog/spdlog.h>
 
 firelight::emulation::EmulationService
@@ -36,44 +36,8 @@ constexpr auto CORE_DIRECTORY = "";
 constexpr auto CORE_EXTENSION = "";
 #endif
 
-// The libretro core Firelight runs for each platform; empty if it has none
-std::string coreName(const int platformId) {
-  switch (platformId) {
-  case platforms::PLATFORM_ID_GAMEBOY:
-  case platforms::PLATFORM_ID_GAMEBOY_COLOR:
-    return "gambatte_libretro";
-  case platforms::PLATFORM_ID_GAMEBOY_ADVANCE:
-    return "mgba_libretro";
-  case platforms::PLATFORM_ID_NES:
-    return "fceumm_libretro";
-  case platforms::PLATFORM_ID_SNES:
-    return "snes9x_libretro";
-  case platforms::PLATFORM_ID_N64:
-    return "mupen64plus_next_libretro";
-  case platforms::PLATFORM_ID_NINTENDO_DS:
-    return "melondsds_libretro";
-  case platforms::PLATFORM_ID_SG1000:
-  case platforms::PLATFORM_ID_SEGA_GENESIS:
-  case platforms::PLATFORM_ID_SEGA_GAMEGEAR:
-  case platforms::PLATFORM_ID_SEGA_MASTER_SYSTEM:
-    return "genesis_plus_gx_libretro";
-  case platforms::PLATFORM_ID_PLAYSTATION_PORTABLE:
-    return "ppsspp_libretro";
-  case platforms::PLATFORM_ID_TURBOGRAFX16:
-    return "mednafen_supergrafx_libretro";
-  case platforms::PLATFORM_ID_POKEMON_MINI:
-    return "pokemini_libretro";
-  case platforms::PLATFORM_ID_WONDERSWAN:
-    return "mednafen_wswan_libretro";
-  case platforms::PLATFORM_ID_NEOGEO_POCKET:
-    return "mednafen_ngp_libretro";
-  default:
-    return "";
-  }
-}
-
 std::string coreLibraryPath(const int platformId) {
-  return std::string(CORE_DIRECTORY) + coreName(platformId) + CORE_EXTENSION;
+  return std::string(CORE_DIRECTORY) + coreNameForPlatform(platformId) + CORE_EXTENSION;
 }
 
 } // namespace

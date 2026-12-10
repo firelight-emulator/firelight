@@ -11,11 +11,6 @@ class ISettingsRepository {
 public:
   virtual ~ISettingsRepository() = default;
 
-  virtual SettingsLevel getSettingsLevel(std::string contentHash) = 0;
-
-  virtual bool setSettingsLevel(std::string contentHash,
-                                SettingsLevel level) = 0;
-
   virtual std::optional<std::string>
   getPlatformValue(int platformId, const std::string &key) = 0;
 

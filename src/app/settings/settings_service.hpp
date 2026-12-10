@@ -6,11 +6,6 @@
 
 namespace firelight::settings {
 
-struct SettingsLevelChangedEvent {
-  std::string contentHash;
-  SettingsLevel level;
-};
-
 struct GameSettingChangedEvent {
   std::string contentHash;
   std::string key;
@@ -60,10 +55,6 @@ public:
   static void setInstance(SettingsService *instance) { s_instance = instance; }
   static SettingsService *instance() { return s_instance; }
 
-  SettingsLevel getSettingsLevel(const std::string &contentHash) const;
-
-  bool setSettingsLevel(const std::string &contentHash, SettingsLevel level);
-
   std::optional<std::string> getPlatformValue(int platformId,
                                               const std::string &key);
 
@@ -79,6 +70,10 @@ public:
                     const std::string &value);
 
   bool resetGameValue(const std::string &contentHash, const std::string &key);
+
+  std::optional<std::string> getEffectiveValue(const std::string &contentHash,
+                                               int platformId,
+                                               const std::string &key);
 
   bool setValue(SettingsLevel level, const std::string &contentHash,
                 int platformId, const std::string &key,
