@@ -622,7 +622,7 @@ TEST_F(SqliteSettingsRepositoryTest, ResetControllerValue_MissingRowReturnsTrue)
   EXPECT_TRUE(m_repository->resetControllerValue("hash", 9, "never-set"));
 }
 
-TEST(SqliteSettingsRepositoryMigrationTest, Version1FileMigratesToVersion2) {
+TEST(SqliteSettingsRepositoryMigrationTest, Version1FileMigratesToTheLatestVersion) {
   const auto path = std::filesystem::temp_directory_path() / "fl-settings-migration-test.db";
   std::filesystem::remove(path);
 
@@ -658,11 +658,73 @@ TEST(SqliteSettingsRepositoryMigrationTest, Version1FileMigratesToVersion2) {
 
   {
     SQLite::Database database(path.string(), SQLite::OPEN_READONLY);
-    EXPECT_EQ(database.execAndGet("PRAGMA user_version").getInt(), 2);
+    EXPECT_EQ(database.execAndGet("PRAGMA user_version").getInt(), 3);
     EXPECT_TRUE(database.tableExists("controller_settings"));
   }
 
   std::filesystem::remove(path);
+}
+
+class OldSettingsDatabaseTest : public testing::Test {
+protected:
+  const std::filesystem::path m_path =
+      std::filesystem::temp_directory_path() /
+      (std::string("fl_old_settings_") + testing::UnitTest::GetInstance()->current_test_info()->name() + ".db");
+
+  void SetUp() override {
+    std::filesystem::remove(m_path);
+    run(R"(
+      CREATE TABLE platform_settings (platform_id INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+                                      PRIMARY KEY (platform_id, key));
+      CREATE TABLE game_settings (content_hash TEXT NOT NULL, platform_id INTEGER NOT NULL, key TEXT NOT NULL,
+                                  value TEXT NOT NULL, PRIMARY KEY (content_hash, platform_id, key));
+      CREATE TABLE game_setting_levels (content_hash TEXT NOT NULL, level INTEGER NOT NULL,
+                                        PRIMARY KEY (content_hash));
+    )");
+  }
+
+  void TearDown() override { std::filesystem::remove(m_path); }
+
+  void run(const std::string &sql) const {
+    SQLite::Database database(m_path.string(), SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+    database.exec(sql);
+  }
+
+  std::optional<std::string> openAndRead(const std::string &contentHash, const std::string &key) const {
+    SqliteSettingsRepository repository(m_path.string());
+    return repository.getGameValue(contentHash, key);
+  }
+};
+
+TEST_F(OldSettingsDatabaseTest, KeepsTheValuesOfAGameThatUsedItsOwnSettings) {
+  run("INSERT INTO game_settings VALUES ('abc', 3, 'picture-mode', 'stretch');"
+      "INSERT INTO game_setting_levels VALUES ('abc', 0);");
+
+  EXPECT_EQ("stretch", openAndRead("abc", "picture-mode"));
+}
+
+TEST_F(OldSettingsDatabaseTest, DoesNotApplyTheValuesOfAGameThatFollowedItsPlatform) {
+  run("INSERT INTO game_settings VALUES ('abc', 3, 'picture-mode', 'stretch');"
+      "INSERT INTO game_setting_levels VALUES ('abc', 1);"
+      "INSERT INTO game_settings VALUES ('def', 3, 'picture-mode', 'stretch');");
+
+  EXPECT_FALSE(openAndRead("abc", "picture-mode").has_value());
+  EXPECT_FALSE(openAndRead("def", "picture-mode").has_value());
+}
+
+TEST_F(OldSettingsDatabaseTest, KeepsEveryGameValueWhenNoLevelsWereRecorded) {
+  run("DROP TABLE game_setting_levels;"
+      "INSERT INTO game_settings VALUES ('abc', 3, 'picture-mode', 'stretch');");
+
+  EXPECT_EQ("stretch", openAndRead("abc", "picture-mode"));
+}
+
+TEST_F(OldSettingsDatabaseTest, PrefersAValueTheNewAppAlreadySaved) {
+  run("INSERT INTO game_settings VALUES ('abc', 3, 'picture-mode', 'stretch');"
+      "INSERT INTO game_settings VALUES ('abc', -1, 'picture-mode', 'integer-scale');"
+      "INSERT INTO game_setting_levels VALUES ('abc', 0);");
+
+  EXPECT_EQ("integer-scale", openAndRead("abc", "picture-mode"));
 }
 
 }
