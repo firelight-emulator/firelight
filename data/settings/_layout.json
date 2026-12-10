@@ -1,0 +1,367 @@
+{
+  "pages": [
+    {
+      "id": "appearance",
+      "label": "Appearance",
+      "icon": "palette",
+      "route": "/settings/appearance",
+      "keywords": [
+        "theme",
+        "color",
+        "colour",
+        "accent",
+        "background",
+        "wallpaper",
+        "blur",
+        "tint",
+        "glass"
+      ],
+      "groups": [
+        "appearance-theme",
+        "appearance-background",
+        "appearance-surfaces"
+      ]
+    },
+    {
+      "id": "controllers",
+      "label": "Controllers",
+      "icon": "controller",
+      "route": "/settings/controllers",
+      "keywords": [],
+      "groups": [
+        "controllers-configure-all",
+        "controllers-general"
+      ]
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "icon": "display",
+      "route": "/settings/video",
+      "keywords": [
+        "video",
+        "screen",
+        "vsync",
+        "refresh",
+        "monitor",
+        "resolution",
+        "fullscreen",
+        "window",
+        "output"
+      ],
+      "groups": [
+        "system-video"
+      ]
+    },
+    {
+      "id": "audio",
+      "label": "Audio",
+      "icon": "speaker",
+      "route": "/settings/audio",
+      "keywords": [
+        "volume",
+        "loud",
+        "audio",
+        "sound",
+        "output"
+      ],
+      "groups": [
+        "system-audio"
+      ]
+    },
+    {
+      "id": "emulation-picture",
+      "label": "Picture",
+      "icon": "image",
+      "route": "/settings/emulation-picture",
+      "keywords": [
+        "video",
+        "screen",
+        "refresh",
+        "monitor",
+        "resolution",
+        "output",
+        "aspect ratio",
+        "scaling"
+      ],
+      "groups": [
+        "emulation-video"
+      ]
+    },
+    {
+      "id": "emulation-sound",
+      "label": "Sound",
+      "icon": "speaker",
+      "route": "/settings/emulation-sound",
+      "keywords": [
+        "volume",
+        "loud",
+        "audio",
+        "sound",
+        "output"
+      ],
+      "groups": [
+        "emulation-audio"
+      ]
+    },
+    {
+      "id": "emulation-input",
+      "label": "Input",
+      "icon": "controller",
+      "route": "/settings/emulation-input",
+      "keywords": [
+        "controller",
+        "lightgun",
+        "accessory",
+        "gamepad",
+        "controls",
+        "hotkeys",
+        "keyboard",
+        "mouse",
+        "touchscreen",
+        "pointer",
+        "analog",
+        "joystick",
+        "dpad",
+        "buttons"
+      ],
+      "groups": [
+        "emulation-input"
+      ]
+    },
+    {
+      "id": "notifications",
+      "label": "Notifications",
+      "icon": "bell",
+      "route": "/settings/notifications",
+      "keywords": [
+        "alerts",
+        "toasts",
+        "popups"
+      ],
+      "groups": [
+        "notifications-achievements",
+        "notifications-controllers"
+      ]
+    },
+    {
+      "id": "captures",
+      "label": "Captures",
+      "icon": "photo-library",
+      "route": "/settings/captures",
+      "keywords": [
+        "screenshot",
+        "clip",
+        "recording",
+        "instant replay",
+        "gallery",
+        "video"
+      ],
+      "groups": []
+    },
+    {
+      "id": "retroachievements",
+      "label": "Achievements",
+      "icon": "trophy",
+      "route": "/settings/retroachievements",
+      "keywords": [
+        "retroachievements",
+        "hardcore",
+        "account",
+        "login",
+        "trophies"
+      ],
+      "groups": []
+    },
+    {
+      "id": "about",
+      "label": "About",
+      "icon": "info",
+      "route": "/settings/about",
+      "keywords": [
+        "version",
+        "license",
+        "credits",
+        "update"
+      ],
+      "groups": []
+    }
+  ],
+  "groups": [
+    {
+      "id": "system-video",
+      "label": "Video",
+      "settings": [
+        "fullscreen",
+        "vsync"
+      ]
+    },
+    {
+      "id": "system-audio",
+      "label": "Audio",
+      "settings": [
+        "audio-output-device",
+        "master-volume",
+        "audio-muted",
+        "ui-sfx-master-volume"
+      ]
+    },
+    {
+      "id": "appearance-theme",
+      "label": "Theme",
+      "settings": [
+        "accent-color"
+      ]
+    },
+    {
+      "id": "appearance-background",
+      "label": "Background",
+      "settings": [
+        "background-mode",
+        "background-color",
+        "background-color-2",
+        "background-file",
+        "background-blur",
+        "background-dim"
+      ]
+    },
+    {
+      "id": "appearance-surfaces",
+      "label": "Surfaces",
+      "settings": [
+        "theme-intensity",
+        "glass-opacity"
+      ]
+    },
+    {
+      "id": "controllers-general",
+      "label": "General",
+      "settings": [
+        "prioritize-controller-over-keyboard",
+        "only-allow-player-one-navigate-menus"
+      ]
+    },
+    {
+      "id": "controllers-configure-all",
+      "label": "All controllers",
+      "settings": [
+        "configure-controllers"
+      ]
+    },
+    {
+      "id": "controller-rumble-lights",
+      "label": "Rumble & lights",
+      "settings": [
+        "rumble-strength",
+        "light-bar-color"
+      ]
+    },
+    {
+      "id": "controller-left-stick-calibration",
+      "label": "Left Stick Calibration",
+      "settings": [
+        "left-stick-inner-deadzone",
+        "left-stick-outer-deadzone"
+      ]
+    },
+    {
+      "id": "controller-right-stick-calibration",
+      "label": "Right Stick Calibration",
+      "settings": [
+        "right-stick-inner-deadzone",
+        "right-stick-outer-deadzone"
+      ]
+    },
+    {
+      "id": "system-general",
+      "label": "General",
+      "settings": [
+        "show-advanced-settings",
+        "show-new-user-flow",
+        "auto-disable-keyboard-hotkeys",
+        "only-player-one-hotkeys"
+      ]
+    },
+    {
+      "id": "system-library",
+      "label": "Library",
+      "settings": [
+        "library-region-priority",
+        "library-language-priority"
+      ]
+    },
+    {
+      "id": "notifications-achievements",
+      "label": "Achievements",
+      "settings": [
+        "notify-achievement-earned",
+        "notify-all-achievements-earned",
+        "notify-TODO"
+      ]
+    },
+    {
+      "id": "notifications-controllers",
+      "label": "Controllers",
+      "settings": [
+        "notify-controller-connected",
+        "notify-controller-disconnected",
+        "notify-low-battery"
+      ]
+    },
+    {
+      "id": "emulation-general",
+      "label": "Emulation",
+      "settings": [
+        "rewind-enabled",
+        "auto-save",
+        "instant-replay-enabled"
+      ]
+    },
+    {
+      "id": "emulation-video",
+      "label": "Video",
+      "settings": [
+        "picture-mode",
+        "integer-scale",
+        "aspect-ratio",
+        "sync-method",
+        "target-framerate",
+        "gambatte_mix_frames",
+        "gambatte_gbc_color_correction",
+        "gambatte_gbc_frontlight_position",
+        "gambatte_gb_internal_palette",
+        "melonds_screen_gap",
+        "gba-color-correction"
+      ]
+    },
+    {
+      "id": "emulation-audio",
+      "label": "Audio",
+      "settings": [
+        "audio-latency",
+        "mute-on-fast-forward",
+        "mute-on-slow-motion",
+        "dynamic-rate-control"
+      ]
+    },
+    {
+      "id": "emulation-input",
+      "label": "Input",
+      "settings": [
+        "analog-pointer-speed",
+        "mouse-controls-lightgun",
+        "hotkeys-disabled",
+        "gambatte_up_down_allowed"
+      ]
+    },
+    {
+      "id": "emulation-hardware",
+      "label": "Hardware",
+      "settings": [
+        "gba-solar-sensor",
+        "gba-solar-level",
+        "transfer-pak-game"
+      ]
+    }
+  ]
+}

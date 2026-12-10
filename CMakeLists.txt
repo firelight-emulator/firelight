@@ -360,6 +360,21 @@ endif (UNIX)
 
 file(COPY ${CMAKE_SOURCE_DIR}/content.db DESTINATION ${CMAKE_BINARY_DIR}/system)
 
+file(COPY ${CMAKE_SOURCE_DIR}/data/settings DESTINATION ${CMAKE_BINARY_DIR}/system)
+
+add_custom_target(deploy_runtime_data ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:firelight>/system
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:firelight>/system/settings
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/data/settings
+        $<TARGET_FILE_DIR:firelight>/system/settings
+#        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+#        ${CMAKE_SOURCE_DIR}/data/shortcuts.json
+#        $<TARGET_FILE_DIR:firelight>/system/shortcuts.json
+        COMMENT "Deploying data/settings + shortcuts.json")
+
+add_dependencies(firelight deploy_runtime_data)
+
 #if (DISCORD_SDK_RUNTIME_LIBRARY_FILE AND EXISTS "${DISCORD_SDK_RUNTIME_LIBRARY_FILE}")
 #    add_custom_command(TARGET firelight POST_BUILD
 #            COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -443,6 +458,9 @@ add_test(NAME QMLTests COMMAND fl_qml_test)
 
 add_dependencies(fl_test copy_resources)
 
+target_compile_definitions(fl_test PRIVATE
+        FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings")
+
 target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include)
 target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
@@ -518,6 +536,11 @@ install(
 install(
         FILES
         ${CMAKE_SOURCE_DIR}/content.db
+        DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
+)
+
+install(
+        DIRECTORY ${CMAKE_SOURCE_DIR}/data/settings
         DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
 )
 
