@@ -1,5 +1,5 @@
 #include "../../../src/gui/models/emulation_settings_model.hpp"
-#include <settings/sqlite_settings_repository.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <gtest/gtest.h>
 
@@ -50,6 +50,13 @@ TEST_F(EmulationSettingsModelTest, GameTabShowsTheInheritedPlatformValue) {
   open(model, Game);
 
   EXPECT_EQ("stretch", valueOf(model, "picture-mode").toString());
+}
+
+TEST_F(EmulationSettingsModelTest, ShowsTheIntegerScaleTheGameWillUseWhenNothingIsStored) {
+  EmulationSettingsModel model;
+  open(model, Game);
+
+  EXPECT_EQ("1", valueOf(model, "integer-scale").toString());
 }
 
 TEST_F(EmulationSettingsModelTest, GameTabFollowsAPlatformChange) {

@@ -1,7 +1,7 @@
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/platforms/platform_id.hpp>
 #include <libretro/core_configuration.hpp>
-#include <settings/sqlite_settings_repository.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <gtest/gtest.h>
 

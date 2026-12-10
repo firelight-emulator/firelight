@@ -53,7 +53,7 @@ EmulationSettingsModel::EmulationSettingsModel(QObject *parent)
           "Only applies when Picture Mode is set to Integer Scale.\n\nAuto: "
           "largest integer scale that fits on screen",
       .type = "combobox",
-      .defaultValue = "0",
+      .defaultValue = "1",
       .options = {QVariantHash{{"label", "Auto"}, {"value", "0"}},
                   QVariantHash{{"label", "1x"}, {"value", "1"}},
                   QVariantHash{{"label", "2x"}, {"value", "2"}},
@@ -238,7 +238,7 @@ bool EmulationSettingsModel::setData(const QModelIndex &index,
     if (item.type == "combobox" && value.canConvert<QString>()) {
       item.stringValue = value.toString();
 
-      m_settingsService->setValue(m_level, m_contentHash.toStdString(),
+      m_settingsService->setValueAtLevel(m_level, m_contentHash.toStdString(),
                                   m_platformId, item.key.toStdString(),
                                   item.stringValue.toStdString());
       emit dataChanged(index, index, {ValueRole});
@@ -249,7 +249,7 @@ bool EmulationSettingsModel::setData(const QModelIndex &index,
       item.boolValue = value.toBool();
       auto strValue = item.boolValue ? item.trueValue : item.falseValue;
 
-      m_settingsService->setValue(m_level, m_contentHash.toStdString(),
+      m_settingsService->setValueAtLevel(m_level, m_contentHash.toStdString(),
                                   m_platformId, item.key.toStdString(),
                                   strValue.toStdString());
 

@@ -82,6 +82,8 @@ private:
   ScopedConnection m_gameSettingChangedConnection;
   ScopedConnection m_platformSettingResetConnection;
   ScopedConnection m_gameSettingResetConnection;
+  ScopedConnection m_globalSettingChangedConnection;
+  ScopedConnection m_globalSettingResetConnection;
 };
 
 } // namespace firelight::emulation

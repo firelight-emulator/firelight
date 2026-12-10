@@ -1,5 +1,5 @@
 #include "../libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp"
-#include "settings/sqlite_settings_repository.hpp"
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <QtQuickTest>
 #include <chrono>
@@ -8,7 +8,8 @@
 #include <gtest/gtest.h>
 #include <manager_accessor.hpp>
 #include <service_accessor.hpp>
-#include <settings/settings_service.hpp>
+#include <firelight/settings/settings_catalog.hpp>
+#include <firelight/settings/settings_service.hpp>
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
@@ -26,6 +27,10 @@ int main(int argc, char **argv) {
   const auto settingsService =
       std::make_shared<firelight::settings::SettingsService>(settings);
   firelight::settings::SettingsService::setInstance(settingsService.get());
+
+  if (!firelight::settings::SettingsCatalog::instance().loadFromDirectory(FL_SETTINGS_CATALOG_DIR)) {
+    return 1;
+  }
 
   ::testing::InitGoogleTest(&argc, argv);
   const auto result = RUN_ALL_TESTS();

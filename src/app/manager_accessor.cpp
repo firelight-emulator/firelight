@@ -10,8 +10,6 @@ library::IUserLibrary *ManagerAccessor::m_userLibrary;
 activity::IActivityLog *ManagerAccessor::m_activityLog;
 std::string ManagerAccessor::m_coreSystemDirectory;
 mods::IModRepository *ManagerAccessor::m_modDatabase;
-settings::ISettingsRepository
-    *ManagerAccessor::m_emulationSettingsManager;
 discord::DiscordManager *ManagerAccessor::m_discordManager;
 
 void ManagerAccessor::setUserdataManager(
@@ -37,10 +35,6 @@ void ManagerAccessor::setCoreSystemDirectory(
 }
 void ManagerAccessor::setModRepository(mods::IModRepository *t_modDatabase) {
   m_modDatabase = t_modDatabase;
-}
-void ManagerAccessor::setEmulationSettingsManager(
-    settings::ISettingsRepository *t_emulationSettingsManager) {
-  m_emulationSettingsManager = t_emulationSettingsManager;
 }
 void ManagerAccessor::setDiscordManager(
     discord::DiscordManager *t_discordManager) {
@@ -72,10 +66,6 @@ std::string ManagerAccessor::getCoreSystemDirectory() {
 }
 mods::IModRepository *ManagerAccessor::getModRepository() {
   return m_modDatabase;
-}
-settings::ISettingsRepository *
-ManagerAccessor::getEmulationSettingsManager() {
-  return m_emulationSettingsManager;
 }
 discord::DiscordManager *ManagerAccessor::getDiscordManager() {
   return m_discordManager;

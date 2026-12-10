@@ -39,7 +39,9 @@
 #include "gui/router.hpp"
 #include "input2/sdl/sdl_input_service.hpp"
 #include "network_cache.hpp"
-#include "settings/sqlite_settings_repository.hpp"
+#include <firelight/settings/settings_catalog.hpp>
+#include <firelight/settings/settings_service.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <firelight/activity/sqlite_activity_log.hpp>
 
@@ -252,10 +254,8 @@ int main(int argc, char *argv[]) {
   firelight::mods::SqliteModRepository modRepository;
   firelight::ManagerAccessor::setModRepository(&modRepository);
 
-  firelight::settings::SqliteSettingsRepository emulationSettingsManager(
+  firelight::settings::SqliteSettingsRepository settingsRepository(
       (defaultAppDataPathString + "/settings.db").toStdString());
-  firelight::ManagerAccessor::setEmulationSettingsManager(
-      &emulationSettingsManager);
   //   QObject::connect(
   //     &libraryDatabase,
   //     &firelight::db::SqliteLibraryDatabase::contentDirectoriesUpdated,
@@ -269,10 +269,14 @@ int main(int argc, char *argv[]) {
 
   //   qRegisterMetaType<firelight::gui::GamepadMapping>("GamepadMapping");
 
-  firelight::settings::SettingsService settingsService(
-      emulationSettingsManager);
-
+  firelight::settings::SettingsService settingsService(settingsRepository);
   firelight::settings::SettingsService::setInstance(&settingsService);
+
+  const auto catalogPath = (QCoreApplication::applicationDirPath() + "/system/settings").toStdString();
+  if (!firelight::settings::SettingsCatalog::instance().loadFromDirectory(catalogPath)) {
+    spdlog::critical("Could not load the settings catalog from {}", catalogPath);
+    return 1;
+  }
 
   qmlRegisterType<EmulatorItem>("Firelight", 1, 0, "EmulatorItem");
   qmlRegisterType<firelight::input::GamepadStatusItem>("Firelight", 1, 0,
@@ -350,8 +354,6 @@ int main(int argc, char *argv[]) {
   // engine.addUrlInterceptor(&imageCacheUrlInterceptor);
   engine.addImageProvider("gameImages", gameImageProvider);
 
-  engine.rootContext()->setContextProperty("EmulationSettingsManager",
-                                           &emulationSettingsManager);
   engine.rootContext()->setContextProperty(
       "FilesystemUtils", new firelight::gui::FilesystemUtils());
   engine.rootContext()->setContextProperty("EventEmitter",

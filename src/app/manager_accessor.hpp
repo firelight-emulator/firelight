@@ -4,7 +4,6 @@
 #include "firelight/userdata_database.hpp"
 #include "mods/mod_repository.hpp"
 #include "rcheevos/ra_client.hpp"
-#include "settings/settings_repository.hpp"
 
 #include <firelight/activity/activity_log.hpp>
 
@@ -30,8 +29,6 @@ public:
 
   static void setModRepository(mods::IModRepository *t_modDatabase);
 
-  static void setEmulationSettingsManager(
-      settings::ISettingsRepository *t_emulationSettingsManager);
 
   static void setDiscordManager(discord::DiscordManager *t_discordManager);
 
@@ -49,7 +46,6 @@ public:
 
   static mods::IModRepository *getModRepository();
 
-  static settings::ISettingsRepository *getEmulationSettingsManager();
 
   static discord::DiscordManager *getDiscordManager();
 
@@ -61,7 +57,6 @@ private:
   static activity::IActivityLog *m_activityLog;
   static std::string m_coreSystemDirectory;
   static mods::IModRepository *m_modDatabase;
-  static settings::ISettingsRepository *m_emulationSettingsManager;
   static discord::DiscordManager *m_discordManager;
 };
 } // namespace firelight

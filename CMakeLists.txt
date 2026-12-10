@@ -191,7 +191,6 @@ add_library(firelight_lib
         src/app/saves/gui/suspend_points_item.cpp
         src/app/activity/gui/game_activity_item.cpp
         src/app/activity/gui/play_session_list_model.cpp
-        src/app/settings/sqlite_settings_repository.cpp
         src/app/discord/discord_manager.cpp
         src/app/library/gui/playlist_item_model.cpp
         src/app/library/gui/entry_sort_filter_list_model.cpp
@@ -206,7 +205,6 @@ add_library(firelight_lib
         src/gui/shortcuts_model.cpp
         src/gui/gamepad_profile_item.cpp
         src/gui/qt_input_service_proxy.cpp
-        src/app/settings/settings_service.cpp
         src/gui/EventEmitter.h
         src/gui/qt_input_service_proxy.hpp
         src/gui/qt_emulation_service_proxy.cpp
@@ -279,6 +277,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_platforms
         firelight_saves
         firelight_activity
+        firelight_settings
 )
 
 # qt_import_plugins(firelight_lib
@@ -295,6 +294,9 @@ qt6_add_executable(firelight
         src/gui/models/emulation_settings_model.hpp
 )
 
+
+# The SQLite settings repository header is private to its library; only the app and its tests construct one
+target_include_directories(firelight PRIVATE libs/firelight/settings/src)
 
 if (APPLE)
     set(CMAKE_MACOSX_RPATH 1)
@@ -403,8 +405,6 @@ add_executable(fl_test
         tests/app/library/playlist_test.cpp
         tests/app/library/library_entry_test.cpp
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
-        tests/app/settings/sqlite_settings_repository_test.cpp
-        tests/app/settings/settings_service_test.cpp
         tests/app/libretro/core_configuration_test.cpp
         tests/gui/models/emulation_settings_model_test.cpp
         src/gui/models/emulation_settings_model.cpp
@@ -468,7 +468,7 @@ add_dependencies(fl_test copy_resources)
 target_compile_definitions(fl_test PRIVATE
         FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings")
 
-target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include)
+target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src)
 target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
 #ctest_coverage_collect_gcov()

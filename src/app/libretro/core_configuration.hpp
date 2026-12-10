@@ -4,7 +4,7 @@
 #include <firelight/platforms/platform.hpp>
 
 #include <map>
-#include <settings/settings_service.hpp>
+#include <firelight/settings/settings_service.hpp>
 
 class CoreConfiguration final
     : public firelight::libretro::IConfigurationProvider {

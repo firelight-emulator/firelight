@@ -1,13 +1,13 @@
 #include "../../mocks/mock_library.hpp"
 #include <firelight/event_dispatcher.hpp>
 #include "library/sqlite_user_library.hpp"
-#include "settings/sqlite_settings_repository.hpp"
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <db/sqlite_userdata_database.hpp>
 #include <emulation/emulation_service.hpp>
 #include <gmock/gmock-function-mocker.h>
 #include <gtest/gtest.h>
-#include <settings/settings_service.hpp>
+#include <firelight/settings/settings_service.hpp>
 
 namespace firelight::emulation {
 
@@ -34,7 +34,49 @@ protected:
     m_emulationService.reset();
     m_library.reset();
   }
+
+  EmulatorInstance *loadTestGame() {
+    library::RomFileInfo info{.m_fileSizeBytes = 16777216,
+                              .m_filePath = "test_resources/testrom.gba",
+                              .m_fileMd5 = m_testContentHash,
+                              .m_inArchive = false,
+                              .m_platformId = 3,
+                              .m_contentHash = m_testContentHash};
+    m_library->create(info);
+
+    const auto entry = m_library->getEntryWithContentHash(QString::fromStdString(m_testContentHash));
+    m_emulationService->loadEntry(entry->id).get();
+
+    return m_emulationService->getCurrentEmulatorInstance();
+  }
 };
+
+TEST_F(EmulatorInstanceTest, UsesTheCatalogDefaultWhenNothingIsStored) {
+  const auto instance = loadTestGame();
+  ASSERT_NE(nullptr, instance);
+
+  EXPECT_EQ(1, instance->getIntegerScale());
+}
+
+TEST_F(EmulatorInstanceTest, GlobalSettingChangeUpdatesInstance) {
+  const auto instance = loadTestGame();
+  ASSERT_NE(nullptr, instance);
+
+  m_settingsService->setGlobalValue("picture-mode", "stretch");
+
+  EXPECT_EQ("stretch", instance->getPictureMode());
+}
+
+TEST_F(EmulatorInstanceTest, ResettingAGlobalValueFallsBackToTheCatalogDefault) {
+  m_settingsService->setGlobalValue("picture-mode", "stretch");
+  const auto instance = loadTestGame();
+  ASSERT_NE(nullptr, instance);
+  ASSERT_EQ("stretch", instance->getPictureMode());
+
+  m_settingsService->resetGlobalValue("picture-mode");
+
+  EXPECT_EQ("aspect-ratio-fill", instance->getPictureMode());
+}
 
 TEST_F(EmulatorInstanceTest, GameSettingChangeUpdatesInstance) {
   library::RomFileInfo info{.m_fileSizeBytes = 16777216,

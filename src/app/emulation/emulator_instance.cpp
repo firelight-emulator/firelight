@@ -8,7 +8,8 @@
 #include <firelight/saves/savefile.hpp>
 
 #include <audio/audio_manager.hpp>
-#include <settings/settings_service.hpp>
+#include <firelight/settings/settings_catalog.hpp>
+#include <firelight/settings/settings_service.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -56,6 +57,12 @@ EmulatorInstance::EmulatorInstance(
               refreshAllSettings();
             }
           });
+
+  m_globalSettingChangedConnection = EventDispatcher::instance().subscribe<settings::GlobalSettingChangedEvent>(
+      [this](const settings::GlobalSettingChangedEvent &) { refreshAllSettings(); });
+
+  m_globalSettingResetConnection = EventDispatcher::instance().subscribe<settings::GlobalSettingResetEvent>(
+      [this](const settings::GlobalSettingResetEvent &) { refreshAllSettings(); });
 
   refreshAllSettings();
 }
@@ -183,34 +190,26 @@ void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
 ::libretro::Core *EmulatorInstance::getCore() { return m_core.get(); }
 
 void EmulatorInstance::refreshAllSettings() {
+  const auto value = [this](const std::string &key) {
+    return settings::SettingsService::instance()
+        ->getEffectiveValue(m_contentHash, m_platformId, key)
+        .value_or(settings::SettingsCatalog::instance().defaultForCommonKey(key));
+  };
+  const auto publishChange = [this](const std::string &key) {
+    EventDispatcher::instance().publish(
+        settings::EmulationSettingChangedEvent{.contentHash = m_contentHash, .key = key});
+  };
 
-  setRewindEnabled(settings::SettingsService::instance()
-                       ->getEffectiveValue(m_contentHash, m_platformId, "rewind-enabled")
-                       .value_or("true") == "true");
+  setRewindEnabled(value("rewind-enabled") == "true");
+  publishChange("rewind-enabled");
 
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "rewind-enabled"});
+  setPictureMode(value("picture-mode"));
+  publishChange("picture-mode");
 
-  setPictureMode(settings::SettingsService::instance()
-                     ->getEffectiveValue(m_contentHash, m_platformId, "picture-mode")
-                     .value_or("aspect-ratio-fill"));
+  setAspectRatioMode(value("aspect-ratio"));
+  publishChange("aspect-ratio");
 
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "picture-mode"});
-
-  setAspectRatioMode(settings::SettingsService::instance()
-                         ->getEffectiveValue(m_contentHash, m_platformId, "aspect-ratio")
-                         .value_or("emulator-corrected"));
-
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "aspect-ratio"});
-
-  setIntegerScale(
-      std::stoi(settings::SettingsService::instance()
-                    ->getEffectiveValue(m_contentHash, m_platformId, "integer-scale")
-                    .value_or("0")));
-
-  EventDispatcher::instance().publish(settings::EmulationSettingChangedEvent{
-      .contentHash = m_contentHash, .key = "integer-scale"});
+  setIntegerScale(std::stoi(value("integer-scale")));
+  publishChange("integer-scale");
 }
 } // namespace firelight::emulation
