@@ -1,7 +1,6 @@
 #include "emulation_service.hpp"
 
-#include "input2/input_service.hpp"
-
+#include <firelight/cores/platform_cores.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/saves/isave_manager.hpp>
@@ -11,7 +10,6 @@
 #include <library/rom_file.hpp>
 #include <libretro/core.hpp>
 #include <libretro/core_configuration.hpp>
-#include <libretro/platform_cores.hpp>
 #include <spdlog/spdlog.h>
 
 firelight::emulation::EmulationService

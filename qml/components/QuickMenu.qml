@@ -578,7 +578,6 @@ Pane {
         GameSettingsView {
             contentHash: EmulationService.currentContentHash
             platformId: EmulationService.currentPlatformId
-            level: EmulationService.currentSettingsLevel
             platformName: EmulationService.currentPlatformName
         }
     }

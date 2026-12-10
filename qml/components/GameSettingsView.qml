@@ -7,7 +7,7 @@ import Firelight 1.0
 FocusScope {
     id: root
 
-    required property var level
+    property int level: 1
     required property var contentHash
     required property var platformId
     required property var platformName

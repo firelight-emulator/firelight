@@ -1,4 +1,4 @@
-#include "platform_cores.hpp"
+#include <firelight/cores/platform_cores.hpp>
 
 #include <firelight/platforms/platform_id.hpp>
 

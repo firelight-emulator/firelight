@@ -107,6 +107,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/rcheevos.cmake)
 ##################################################
 add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
+add_subdirectory(libs/firelight/cores)
 add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
@@ -216,7 +217,7 @@ add_library(firelight_lib
         src/app/settings/emulation_setting.hpp
         src/app/settings/platform_emulation_settings.cpp
         src/app/libretro/core_option_defaults.cpp
-        src/app/libretro/platform_cores.cpp
+        libs/firelight/cores/src/platform_cores.cpp
         src/gui/models/game_activity_list_model.cpp
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp
@@ -273,6 +274,7 @@ target_link_libraries(firelight_lib PUBLIC
         discord
         firelight_util
         firelight_audio
+        firelight_cores
         firelight_patching
         firelight_platforms
         firelight_saves
