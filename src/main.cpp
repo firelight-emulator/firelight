@@ -249,10 +249,6 @@ int main(int argc, char *argv[]) {
 
   firelight::ServiceAccessor::setLibraryService(&userLibrary);
 
-  auto emulatorConfigManager =
-      std::make_shared<EmulatorConfigManager>(userdata_database);
-  firelight::ManagerAccessor::setEmulatorConfigManager(emulatorConfigManager);
-
   firelight::mods::SqliteModRepository modRepository;
   firelight::ManagerAccessor::setModRepository(&modRepository);
 
@@ -362,8 +358,6 @@ int main(int argc, char *argv[]) {
                                            new firelight::gui::EventEmitter());
   engine.rootContext()->setContextProperty("Router",
                                            new firelight::gui::Router());
-  engine.rootContext()->setContextProperty("emulator_config_manager",
-                                           emulatorConfigManager.get());
   engine.rootContext()->setContextProperty("achievement_manager", &raClient);
   engine.rootContext()->setContextProperty("platform_model",
                                            &platformListModel);

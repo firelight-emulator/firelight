@@ -6,7 +6,6 @@ namespace firelight {
 db::IUserdataDatabase *ManagerAccessor::m_userdataDatabase;
 db::ILibraryDatabase *ManagerAccessor::m_libraryDatabase;
 achievements::RAClient *ManagerAccessor::m_achievementManager;
-std::shared_ptr<EmulatorConfigManager> ManagerAccessor::m_emulatorConfigManager;
 library::IUserLibrary *ManagerAccessor::m_userLibrary;
 activity::IActivityLog *ManagerAccessor::m_activityLog;
 std::string ManagerAccessor::m_coreSystemDirectory;
@@ -23,11 +22,6 @@ void ManagerAccessor::setUserdataManager(
 void ManagerAccessor::setAchievementManager(
     achievements::RAClient *t_achievementManager) {
   m_achievementManager = t_achievementManager;
-}
-
-void ManagerAccessor::setEmulatorConfigManager(
-    std::shared_ptr<EmulatorConfigManager> t_emulatorConfigManager) {
-  m_emulatorConfigManager = std::move(t_emulatorConfigManager);
 }
 
 void ManagerAccessor::setUserLibrary(library::IUserLibrary *t_userLibrary) {
@@ -63,11 +57,6 @@ db::ILibraryDatabase *ManagerAccessor::getLibraryDatabase() {
 
 achievements::RAClient *ManagerAccessor::getAchievementManager() {
   return m_achievementManager;
-}
-
-std::shared_ptr<EmulatorConfigManager>
-ManagerAccessor::getEmulatorConfigManager() {
-  return m_emulatorConfigManager;
 }
 
 library::IUserLibrary *ManagerAccessor::getUserLibrary() {

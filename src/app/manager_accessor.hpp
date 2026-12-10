@@ -1,7 +1,6 @@
 #pragma once
 
 #include "discord/discord_manager.hpp"
-#include "emulator_config_manager.hpp"
 #include "firelight/userdata_database.hpp"
 #include "mods/mod_repository.hpp"
 #include "rcheevos/ra_client.hpp"
@@ -23,9 +22,6 @@ public:
   static void
   setAchievementManager(achievements::RAClient *t_achievementManager);
 
-  static void setEmulatorConfigManager(
-      std::shared_ptr<EmulatorConfigManager> t_emulatorConfigManager);
-
   static void setUserLibrary(library::IUserLibrary *t_userLibrary);
 
   static void setActivityLog(activity::IActivityLog *t_activityLog);
@@ -45,8 +41,6 @@ public:
 
   static achievements::RAClient *getAchievementManager();
 
-  static std::shared_ptr<EmulatorConfigManager> getEmulatorConfigManager();
-
   static library::IUserLibrary *getUserLibrary();
 
   static activity::IActivityLog *getActivityLog();
@@ -63,7 +57,6 @@ private:
   static db::IUserdataDatabase *m_userdataDatabase;
   static db::ILibraryDatabase *m_libraryDatabase;
   static achievements::RAClient *m_achievementManager;
-  static std::shared_ptr<EmulatorConfigManager> m_emulatorConfigManager;
   static library::IUserLibrary *m_userLibrary;
   static activity::IActivityLog *m_activityLog;
   static std::string m_coreSystemDirectory;

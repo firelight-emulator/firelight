@@ -11,6 +11,7 @@
 #include <audio/audio_manager.hpp>
 #include <library/rom_file.hpp>
 #include <libretro/core.hpp>
+#include <libretro/core_configuration.hpp>
 #include <spdlog/spdlog.h>
 
 firelight::emulation::EmulationService

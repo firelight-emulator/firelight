@@ -27,10 +27,6 @@ int main(int argc, char **argv) {
       std::make_shared<firelight::settings::SettingsService>(settings);
   firelight::settings::SettingsService::setInstance(settingsService.get());
 
-  const auto emulatorConfigManager =
-      std::make_shared<EmulatorConfigManager>(userdata);
-  firelight::ManagerAccessor::setEmulatorConfigManager(emulatorConfigManager);
-
   ::testing::InitGoogleTest(&argc, argv);
   const auto result = RUN_ALL_TESTS();
 

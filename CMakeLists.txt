@@ -170,7 +170,6 @@ add_library(firelight_lib
         src/app/input/profiles/input_mapping.cpp
         src/gui/platform_list_model.cpp
         src/app/libretro/core_configuration.cpp
-        src/app/emulator_config_manager.cpp
         src/gui/models/shop/shop_item_model.cpp
         src/app/saves/gui/suspend_point_list_model.cpp
         src/gui/game_image_provider.cpp
