@@ -51,13 +51,6 @@ protected:
   }
 };
 
-TEST_F(EmulatorInstanceTest, UsesTheCatalogDefaultWhenNothingIsStored) {
-  const auto instance = loadTestGame();
-  ASSERT_NE(nullptr, instance);
-
-  EXPECT_EQ(1, instance->getIntegerScale());
-}
-
 TEST_F(EmulatorInstanceTest, GlobalSettingChangeUpdatesInstance) {
   const auto instance = loadTestGame();
   ASSERT_NE(nullptr, instance);

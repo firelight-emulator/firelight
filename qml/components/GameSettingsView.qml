@@ -20,6 +20,8 @@ FocusScope {
 
     // property var level: GameSettings.Game
 
+    readonly property string resetText: level === 0 ? "Use platform setting" : "Reset to default"
+
     ListView {
         height: parent.height
         width: Math.min(parent.width, 800)
@@ -103,6 +105,8 @@ FocusScope {
             required property var index
             width: ListView.view.width
             description: model.description
+            resetText: model.overridden ? root.resetText : ""
+            onResetRequested: root.model.resetValue(index)
 
             property bool initialized: false
 
@@ -162,6 +166,8 @@ FocusScope {
 
             label: model.label
             description: model.description
+            resetText: model.overridden ? root.resetText : ""
+            onResetRequested: root.model.resetValue(index)
 
             textRole: "label"
             valueRole: "value"

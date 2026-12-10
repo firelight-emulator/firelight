@@ -212,8 +212,6 @@ add_library(firelight_lib
         src/image_cache.cpp
         src/app/emulation/emulation_service.cpp
         src/app/emulation/emulator_instance.cpp
-        src/app/settings/emulation_setting.hpp
-        src/app/settings/platform_emulation_settings.cpp
         src/app/libretro/core_option_defaults.cpp
         libs/firelight/cores/src/platform_cores.cpp
         src/gui/models/game_activity_list_model.cpp

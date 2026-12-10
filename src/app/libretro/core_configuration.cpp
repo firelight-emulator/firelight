@@ -1,18 +1,16 @@
 #include "core_configuration.hpp"
 
-#include <firelight/platforms/platform.hpp>
+#include "core_option_defaults.hpp"
 
-#include <algorithm>
-#include <libretro/core_option_defaults.hpp>
-#include <settings/platform_emulation_settings.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
 
-CoreConfiguration::CoreConfiguration(
-    std::string contentHash, firelight::platforms::Platform platform,
-    firelight::settings::SettingsService &settingsService)
-    : m_contentHash(std::move(contentHash)), m_platform(std::move(platform)),
-      m_settingsService(settingsService) {}
+CoreConfiguration::CoreConfiguration(std::string contentHash, const int platformId,
+                                     std::vector<firelight::settings::SettingDefinition> friendlySettings,
+                                     std::map<std::string, std::string> coreDefaults,
+                                     firelight::settings::SettingsService &settingsService)
+    : m_contentHash(std::move(contentHash)), m_platformId(platformId), m_friendlySettings(std::move(friendlySettings)),
+      m_coreDefaults(std::move(coreDefaults)), m_settingsService(settingsService) {}
 
 void CoreConfiguration::registerOption(Option option) {
   m_options.emplace(option.key, option);
@@ -29,8 +27,7 @@ bool CoreConfiguration::anyOptionValueHasChanged() {
   return val;
 }
 
-void CoreConfiguration::setDefaultValue(const std::string &key,
-                                        const std::string &value) {
+void CoreConfiguration::setDefaultValue(const std::string &key, const std::string &value) {
   const auto opt = m_options.find(key);
   if (opt == m_options.end()) {
     return;
@@ -45,119 +42,57 @@ void CoreConfiguration::setDefaultValue(const std::string &key,
   }
 }
 
-std::optional<std::string>
-CoreConfiguration::getOptionValue(const std::string &key) {
-  // if (firstAccess) {
-  //     // print all keys and possible values
-  //     for (const auto &option: m_options) {
-  //         printf("Option %s (default: %s)\n", option.first.c_str(),
-  //         option.second.defaultValueKey.c_str());
-  //         //for (const auto &possibleValue: option.second.possibleValues) {
-  //         //    printf("  %s\n", possibleValue.key.c_str());
-  //         //}
-  //     }
-  //
-  //
-  //     firstAccess = false;
-  // }
-
-  // genesis_plus_gx_overclock
-  // genesis_plus_gx_overclock
-
-  // 1. See if we have it in the cache. If so, return it.
-  // 2. If not, check the settings service for the game's value, then the
-  // platform's.
-  // 3. If it's there, cache it and return it.
-  // 4. If not, get the default value from the platform service, cache, return.
-
-  spdlog::info("[CoreConfiguration] Getting value for key {}...", key);
+std::optional<std::string> CoreConfiguration::getOptionValue(const std::string &key) {
   if (m_cache.contains(key)) {
     return {m_cache[key]};
   }
 
-  auto value =
-      m_settingsService.getEffectiveValue(m_contentHash, m_platform.id, key);
-  if (value.has_value()) {
-    spdlog::info("[CoreConfiguration] ...using user value {}", value->c_str());
-    return value;
+  if (auto raw = m_settingsService.getEffectiveValue(m_contentHash, m_platformId, key)) {
+    spdlog::debug("[CoreConfiguration] {}: using user value {}", key, *raw);
+    return raw;
   }
 
-  for (const auto &option : firelight::settings::emulationSettingsForPlatform(m_platform.id)) {
-    if (option.key == key) {
-      spdlog::info("[CoreConfiguration] ...using Firelight default value {}",
-                   option.defaultValue);
-      return option.defaultValue;
+  for (const auto &setting : m_friendlySettings) {
+    for (const auto &mapping : setting.mapping) {
+      if (mapping.coreKey != key) {
+        continue;
+      }
+      const auto friendlyValue =
+          m_settingsService.getEffectiveValue(m_contentHash, m_platformId, setting.key).value_or(setting.defaultValue);
+      const auto it = mapping.valueMap.find(friendlyValue);
+      return it != mapping.valueMap.end() ? it->second : friendlyValue;
     }
   }
 
-  auto defaultValue =
-      firelight::settings::coreOptionDefault(m_platform.id, key);
-
-  if (defaultValue.has_value()) {
-    spdlog::info("[CoreConfiguration] ...using Firelight default value {}",
-                 defaultValue->c_str());
-    return defaultValue;
-  }
-
-  for (const auto &option : m_options) {
-    if (option.first == key) {
-      spdlog::info("[CoreConfiguration] ...using core default value {}",
-                   option.second.defaultValueKey);
-      return option.second.defaultValueKey;
-
-      // for (auto possibleValue : option.second.possibleValues) {
-      //   if (possibleValue.key == option.second.defaultValueKey) {
-      //     spdlog::info("[CoreConfiguration] ...using core default value {}",
-      //                  possibleValue.key.c_str());
-      //     return possibleValue.key;
-      //   }
-      // }
+  for (const auto &setting : m_friendlySettings) {
+    if (setting.key == key) {
+      return setting.defaultValue;
     }
   }
 
-  return std::nullopt;
+  if (const auto it = m_coreDefaults.find(key); it != m_coreDefaults.end()) {
+    return it->second;
+  }
 
-  // if (!m_options.contains(key)) {
-  //   return std::nullopt;
-  // }
-  //
-  // // First, check for values set by core
-  // // Second, check for values set specifically for game
-  // // Third, check for values set specifically for platformconst
-  // //
-  // auto value = m_gameValues.find(key);
-  // if (value != m_gameValues.end()) {
-  //   spdlog::info("...found game value {}", value->second.c_str());
-  //   return {value->second};
-  // }
-  //
-  // value = m_platformValues.find(key);
-  // if (value != m_platformValues.end()) {
-  //   spdlog::info("...found platform value {}", value->second.c_str());
-  //   return {value->second};
-  // }
-  //
-  // value = m_defaultValues.find(key);
-  // if (value != m_defaultValues.end()) {
-  //   spdlog::info("...found default value {}", value->second.c_str());
-  //   return {value->second};
-  // }
+  if (auto def = firelight::settings::coreOptionDefault(m_platformId, key)) {
+    return def;
+  }
 
-  spdlog::info("...didn't find a value");
+  if (const auto opt = m_options.find(key); opt != m_options.end()) {
+    return opt->second.defaultValueKey;
+  }
+
   return std::nullopt;
 }
 
-void CoreConfiguration::setOptionVisibility(const std::string &key,
-                                            bool visible) {}
+void CoreConfiguration::setOptionVisibility(const std::string &key, bool visible) {}
 
-void CoreConfiguration::setPlatformValue(const std::string &key,
-                                         const std::string &value) {
+void CoreConfiguration::setPlatformValue(const std::string &key, const std::string &value) {
   m_platformValues[key] = value;
   m_changedSinceLastChecked = true;
 }
 
-void CoreConfiguration::setGameValue(const std::string &key,
-                                     const std::string &value) {
+void CoreConfiguration::setGameValue(const std::string &key, const std::string &value) {
   m_gameValues[key] = value;
   m_changedSinceLastChecked = true;
 }

@@ -1,6 +1,7 @@
 #include "emulation_service.hpp"
 
 #include <firelight/cores/platform_cores.hpp>
+#include <firelight/settings/settings_catalog.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/saves/isave_manager.hpp>
@@ -141,9 +142,11 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
       m_currentPlatform = *platform;
     }
 
+    const auto &catalog = settings::SettingsCatalog::instance();
+    const auto coreName = coreNameForPlatform(m_currentPlatform.id);
     auto coreConfig = std::make_shared<CoreConfiguration>(
-        m_currentEntry.contentHash.toStdString(), m_currentPlatform,
-        m_settingsService);
+        m_currentEntry.contentHash.toStdString(), m_currentPlatform.id, catalog.settingsForCore(coreName),
+        catalog.coreDefaults(coreName), m_settingsService);
 
     auto m_core = std::make_unique<::libretro::Core>(m_currentEntry.platformId,
                                                      corePath, coreConfig,

@@ -1,5 +1,5 @@
-#include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/platforms/platform_id.hpp>
+#include <firelight/settings/settings_catalog.hpp>
 #include <libretro/core_configuration.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
 
@@ -14,9 +14,9 @@ protected:
 
   SqliteSettingsRepository m_repository{":memory:"};
   SettingsService m_settings{m_repository};
-  CoreConfiguration m_config{
-      CONTENT_HASH,
-      *platforms::getPlatform(platforms::PLATFORM_ID_GAMEBOY), m_settings};
+  CoreConfiguration m_config{CONTENT_HASH, platforms::PLATFORM_ID_GAMEBOY,
+                             SettingsCatalog::instance().settingsForCore("gambatte_libretro"),
+                             SettingsCatalog::instance().coreDefaults("gambatte_libretro"), m_settings};
 };
 
 TEST_F(CoreConfigurationTest, UsesTheGameValueOverThePlatformValue) {
@@ -34,6 +34,18 @@ TEST_F(CoreConfigurationTest, UsesThePlatformValueWhenTheGameHasNone) {
 
 TEST_F(CoreConfigurationTest, UsesTheFirelightDefaultWhenNothingIsStored) {
   EXPECT_EQ("auto", m_config.getOptionValue(KEY));
+}
+
+TEST(CoreConfigurationMappingTest, AFriendlySettingDrivesItsCoreOption) {
+  SqliteSettingsRepository repository{":memory:"};
+  SettingsService service{repository};
+  CoreConfiguration config{"abc123", platforms::PLATFORM_ID_GAMEBOY_ADVANCE,
+                           SettingsCatalog::instance().settingsForCore("mgba_libretro"),
+                           SettingsCatalog::instance().coreDefaults("mgba_libretro"), service};
+
+  service.setGameValue("abc123", "gba-color-correction", "GBA");
+
+  EXPECT_EQ("GBA", config.getOptionValue("mgba_color_correction"));
 }
 
 } // namespace firelight::settings
