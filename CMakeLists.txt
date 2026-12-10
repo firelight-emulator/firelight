@@ -229,6 +229,7 @@ add_library(firelight_lib
         src/gui/qt_achievement_service_proxy.cpp
         src/gui/qt_achievement_service_proxy.hpp
         src/gui/qt_save_manager_proxy.cpp
+        src/gui/qt_settings_catalog_proxy.cpp
 )
 
 target_include_directories(firelight_lib PUBLIC ${SDL2_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS} include ${CMAKE_SOURCE_DIR}/src/app)
