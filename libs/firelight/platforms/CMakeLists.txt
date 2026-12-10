@@ -2,10 +2,9 @@ find_package(spdlog REQUIRED)
 cmake_minimum_required(VERSION 3.22.1)
 set(CMAKE_CXX_STANDARD 20)
 
-find_package(nlohmann_json REQUIRED)
-
 add_library(firelight_platforms STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/platform_service.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/controller_pads.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/platform_catalog.cpp
 )
 
@@ -15,7 +14,6 @@ target_include_directories(firelight_platforms
 )
 
 target_link_libraries(firelight_platforms
-        PUBLIC nlohmann_json::nlohmann_json
         PRIVATE spdlog::spdlog
         PRIVATE rcheevos
 )
@@ -27,6 +25,7 @@ enable_testing()
 add_executable(firelight_platforms_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/platform_service_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/controller_type_test.cpp
 )
 target_include_directories(firelight_platforms_test
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/tests

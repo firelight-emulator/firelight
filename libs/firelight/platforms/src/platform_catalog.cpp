@@ -19,6 +19,10 @@ std::span<const Platform> listPlatforms() {
   return service().listPlatforms();
 }
 
+const ControllerType *findControllerType(const ControllerTypeId &id) { return service().findControllerType(id); }
+
+std::span<const ControllerType> controllerTypes() { return service().controllerTypes(); }
+
 int platformIdForExtension(const std::string &extension) {
   return service().platformIdForExtension(extension);
 }
