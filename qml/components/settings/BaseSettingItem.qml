@@ -12,6 +12,9 @@ FocusScope {
 
     property var onClicked: null
 
+    property string resetText: ""
+    signal resetRequested()
+
     implicitHeight: button.implicitHeight
     implicitWidth: button.implicitWidth
 
@@ -31,6 +34,7 @@ FocusScope {
             //     opacity: 0.25
             // }
             Button {
+                id: rowButton
                 Layout.fillWidth: true
                 Layout.preferredHeight: 60
                 padding: 8
@@ -48,6 +52,14 @@ FocusScope {
                 onClicked: {
                     if (root.onClicked) {
                         root.onClicked()
+                    }
+                }
+
+                Keys.onRightPressed: function (event) {
+                    if (resetButton.visible) {
+                        resetButton.forceActiveFocus(Qt.TabFocusReason)
+                    } else {
+                        event.accepted = false
                     }
                 }
 
@@ -110,6 +122,42 @@ FocusScope {
                 color: ColorPalette.neutral100
                 text: root.description
                 wrapMode: Text.WordWrap
+            }
+
+            Button {
+                id: resetButton
+                Layout.alignment: Qt.AlignRight
+                Layout.topMargin: 4
+                padding: 8
+                visible: root.resetText !== ""
+
+                property bool showGlobalCursor: true
+                property var globalCursorSpacing: 1
+
+                HoverHandler {
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                onClicked: {
+                    rowButton.forceActiveFocus(Qt.TabFocusReason)
+                    root.resetRequested()
+                }
+
+                Keys.onLeftPressed: rowButton.forceActiveFocus(Qt.TabFocusReason)
+
+                background: Rectangle {
+                    color: ColorPalette.neutral300
+                    opacity: resetButton.hovered || (!InputMethodManager.usingMouse && resetButton.activeFocus) ? 0.2 : 0.08
+                    radius: 8
+                }
+
+                contentItem: Text {
+                    text: root.resetText
+                    color: ColorPalette.neutral100
+                    font.pixelSize: 14
+                    font.family: Constants.regularFontFamily
+                    font.weight: Font.DemiBold
+                }
             }
 
 

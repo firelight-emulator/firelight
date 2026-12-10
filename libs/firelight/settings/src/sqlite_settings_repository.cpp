@@ -60,6 +60,16 @@ SqliteSettingsRepository::SqliteSettingsRepository(std::string databaseFile) : m
            );
          )");
        }},
+      // Game-specific config has a platform_id of -1, but older versions of the app used the platform_id, so we need
+      // to migrate them to have -1 but only for the games that were set to use a settings level of game
+      {3,
+       [this] {
+         std::string move = "UPDATE OR IGNORE game_settings SET platform_id = -1 WHERE platform_id != -1";
+         if (m_database->tableExists("game_setting_levels")) {
+           move += " AND content_hash IN (SELECT content_hash FROM game_setting_levels WHERE level = 0)";
+         }
+         m_database->exec(move);
+       }},
   };
 
   try {

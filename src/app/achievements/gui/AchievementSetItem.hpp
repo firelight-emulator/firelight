@@ -2,6 +2,8 @@
 #include "achievement_list_model.hpp"
 #include "service_accessor.hpp"
 
+#include <firelight/platforms/platform.hpp>
+
 #include <QObject>
 #include <manager_accessor.hpp>
 

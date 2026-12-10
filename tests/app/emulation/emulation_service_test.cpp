@@ -6,8 +6,8 @@
 #include <emulation/emulation_service.hpp>
 #include <gmock/gmock-function-mocker.h>
 #include <gtest/gtest.h>
-#include <settings/settings_service.hpp>
-#include <settings/sqlite_settings_repository.hpp>
+#include <firelight/settings/settings_service.hpp>
+#include <firelight/settings/sqlite_settings_repository.hpp>
 
 namespace firelight::emulation {
 
