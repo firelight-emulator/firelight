@@ -111,6 +111,7 @@ add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
 add_subdirectory(libs/firelight/saves)
+add_subdirectory(libs/firelight/settings)
 add_subdirectory(libs/firelight/util)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)

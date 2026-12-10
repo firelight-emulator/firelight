@@ -1,0 +1,912 @@
+#include <firelight/settings/settings_catalog.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
+#include <sstream>
+
+namespace firelight::settings {
+
+namespace {
+constexpr auto SAMPLE_JSON = R"JSON(
+{
+  "common": [
+    {"key": "rewind-enabled", "label": "Rewind", "type": "boolean",
+     "default": "true"},
+    {"key": "aspect-ratio", "label": "Aspect ratio", "type": "options",
+     "default": "emulator-corrected",
+     "options": [
+       {"label": "Pixel perfect", "value": "pixel-perfect"},
+       {"label": "Corrected", "value": "emulator-corrected"}
+     ]}
+  ],
+  "cores": {
+    "mgba_libretro": {
+      "settings": [
+        {"key": "solar-sensor", "label": "Solar sensor", "type": "boolean",
+         "default": "false",
+         "mapping": [
+           {"coreKey": "mgba_solar_sensor_level",
+            "values": {"true": "5", "false": "0"}}
+         ]},
+        {"key": "solar-level", "label": "Solar level", "type": "options",
+         "default": "0",
+         "options": [{"label": "0", "value": "0"}, {"label": "5", "value": "5"}],
+         "visibleWhen": [{"key": "solar-sensor", "values": ["true"]}]}
+      ],
+      "defaults": {
+        "mgba_color_correction": "OFF",
+        "mgba_frameskip": "disabled"
+      }
+    }
+  }
+}
+)JSON";
+
+const SettingDefinition *find(const std::vector<SettingDefinition> &v, const std::string &key) {
+  const auto it = std::ranges::find_if(v, [&](const auto &s) { return s.key == key; });
+  return it != v.end() ? &*it : nullptr;
+}
+}
+
+class SettingsCatalogTest : public testing::Test {
+protected:
+  SettingsCatalog m_catalog;
+
+  void SetUp() override { ASSERT_TRUE(m_catalog.loadFromJson(SAMPLE_JSON)); }
+};
+
+TEST_F(SettingsCatalogTest, ParsesCommonAndPerCore) {
+  EXPECT_EQ(m_catalog.commonSettings().size(), 2u);
+  EXPECT_EQ(m_catalog.coreSpecificSettings("mgba_libretro").size(), 2u);
+  EXPECT_TRUE(m_catalog.coreSpecificSettings("unknown_core").empty());
+  EXPECT_EQ(m_catalog.settingsForCore("mgba_libretro").size(), 4u);
+}
+
+TEST_F(SettingsCatalogTest, ParsesCoreDefaults) {
+  const auto &defaults = m_catalog.coreDefaults("mgba_libretro");
+  EXPECT_EQ(defaults.size(), 2u);
+  ASSERT_TRUE(defaults.count("mgba_color_correction"));
+  EXPECT_EQ(defaults.at("mgba_color_correction"), "OFF");
+  EXPECT_TRUE(m_catalog.coreDefaults("unknown_core").empty());
+}
+
+TEST_F(SettingsCatalogTest, ParsesOptionsAndBoolean) {
+  const auto &common = m_catalog.commonSettings();
+  const auto *const rewind = find(common, "rewind-enabled");
+  ASSERT_NE(rewind, nullptr);
+  EXPECT_EQ(rewind->type, SettingType::BOOLEAN);
+
+  const auto *const aspect = find(common, "aspect-ratio");
+  ASSERT_NE(aspect, nullptr);
+  EXPECT_EQ(aspect->type, SettingType::OPTIONS);
+  ASSERT_EQ(aspect->options.size(), 2u);
+  EXPECT_EQ(aspect->options[0].value, "pixel-perfect");
+}
+
+TEST_F(SettingsCatalogTest, ParsesMappingWithValueTranslation) {
+  const auto *const solar = find(m_catalog.coreSpecificSettings("mgba_libretro"), "solar-sensor");
+  ASSERT_NE(solar, nullptr);
+  const auto mapped = resolveCoreOptionValues(*solar, "true");
+  ASSERT_EQ(mapped.size(), 1u);
+  EXPECT_EQ(mapped[0].first, "mgba_solar_sensor_level");
+  EXPECT_EQ(mapped[0].second, "5");
+}
+
+TEST_F(SettingsCatalogTest, ParsesVisibilityDependency) {
+  const auto *const solarLevel = find(m_catalog.coreSpecificSettings("mgba_libretro"), "solar-level");
+  ASSERT_NE(solarLevel, nullptr);
+  ASSERT_EQ(solarLevel->visibleWhen.size(), 1u);
+
+  const SettingValueResolver off = [](const std::string &) { return "false"; };
+  const SettingValueResolver on = [](const std::string &) { return "true"; };
+  EXPECT_FALSE(settingIsVisible(*solarLevel, off));
+  EXPECT_TRUE(settingIsVisible(*solarLevel, on));
+}
+
+TEST(SettingsCatalogSyncTest, ParsesSyncMethodAndTargetFramerate) {
+  SettingsCatalog catalog;
+  ASSERT_TRUE(catalog.loadFromJson(R"JSON(
+{
+  "common": [
+    { "key": "sync-method", "type": "options", "default": "audio",
+      "options": [
+        { "label": "Audio", "value": "audio" },
+        { "label": "Sync to monitor", "value": "monitor" },
+        { "label": "Native timer", "value": "native" },
+        { "label": "Fixed framerate", "value": "fixed" }
+      ] },
+    { "key": "target-framerate", "type": "spinbox", "default": "60",
+      "min": 30, "max": 240, "step": 1, "advanced": true,
+      "enabledWhen": [ { "key": "sync-method", "values": ["fixed"] } ] }
+  ],
+  "cores": {}
+}
+)JSON"));
+
+  const auto &common = catalog.commonSettings();
+
+  const auto *const sync = find(common, "sync-method");
+  ASSERT_NE(sync, nullptr);
+  EXPECT_EQ(sync->type, SettingType::OPTIONS);
+  EXPECT_EQ(sync->defaultValue, "audio");
+  ASSERT_EQ(sync->options.size(), 4u);
+  EXPECT_FALSE(sync->advanced);
+
+  const auto *const fps = find(common, "target-framerate");
+  ASSERT_NE(fps, nullptr);
+  EXPECT_EQ(fps->type, SettingType::INTEGER);
+  EXPECT_EQ(fps->widget, "spinbox");
+  EXPECT_TRUE(fps->advanced);
+  EXPECT_DOUBLE_EQ(fps->minValue, 30.0);
+  EXPECT_DOUBLE_EQ(fps->maxValue, 240.0);
+
+  ASSERT_EQ(fps->enabledWhen.size(), 1u);
+  EXPECT_EQ(fps->enabledWhen[0].key, "sync-method");
+  ASSERT_EQ(fps->enabledWhen[0].values.size(), 1u);
+  EXPECT_EQ(fps->enabledWhen[0].values[0], "fixed");
+
+  const SettingValueResolver fixed = [](const std::string &) { return "fixed"; };
+  const SettingValueResolver audio = [](const std::string &) { return "audio"; };
+  EXPECT_TRUE(settingIsEnabled(*fps, fixed));
+  EXPECT_FALSE(settingIsEnabled(*fps, audio));
+}
+
+TEST_F(SettingsCatalogTest, InvalidJsonLeavesCatalogIntact) {
+  EXPECT_FALSE(m_catalog.loadFromJson("{ this is not valid"));
+  EXPECT_EQ(m_catalog.commonSettings().size(), 2u);
+}
+
+TEST(SettingsCatalogTypesTest, ParsesSliderAndCustomWidgets) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "cores": {
+      "mgba_libretro": { "settings": [
+        {"key": "level", "label": "Level", "type": "slider", "default": "0",
+         "min": 0, "max": 10, "step": 2},
+        {"key": "count", "label": "Count", "type": "number", "default": "1"},
+        {"key": "palette", "label": "Palette", "type": "custom",
+         "widget": "gbc-palette", "default": "a",
+         "options": [{"label": "A", "value": "a"}]},
+        {"key": "volume", "label": "Volume", "type": "slider", "default": "1.0",
+         "min": 0.0, "max": 2.0, "step": 0.25},
+        {"key": "big-step", "label": "Big step", "type": "slider", "default": "0",
+         "min": 0, "max": 100, "step": 5},
+        {"key": "plain", "label": "Plain", "type": "slider", "default": "0",
+         "min": 0, "max": 10}
+      ]}
+    }
+  }
+  )JSON"));
+
+  const auto &settings = c.coreSpecificSettings("mgba_libretro");
+  ASSERT_EQ(settings.size(), 6u);
+
+  EXPECT_EQ(settings[0].type, SettingType::INTEGER);
+  EXPECT_EQ(settings[0].widget, "slider");
+  EXPECT_DOUBLE_EQ(settings[0].minValue, 0.0);
+  EXPECT_DOUBLE_EQ(settings[0].maxValue, 10.0);
+  EXPECT_DOUBLE_EQ(settings[0].stepValue, 2.0);
+
+  EXPECT_EQ(settings[1].type, SettingType::INTEGER);
+  EXPECT_EQ(settings[1].widget, "spinbox");
+
+  EXPECT_EQ(settings[2].type, SettingType::CUSTOM);
+  EXPECT_EQ(settings[2].widget, "gbc-palette");
+
+  EXPECT_DOUBLE_EQ(settings[3].minValue, 0.0);
+  EXPECT_DOUBLE_EQ(settings[3].maxValue, 2.0);
+  EXPECT_DOUBLE_EQ(settings[3].stepValue, 0.25);
+
+  EXPECT_DOUBLE_EQ(settings[4].stepValue, 5.0);
+
+  EXPECT_DOUBLE_EQ(settings[5].stepValue, 1.0);
+}
+
+TEST(SettingsCatalogGamePickerTest, ParsesLibraryGamePicker) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "cores": {
+      "mupen64plus_next_libretro": { "settings": [
+        {"key": "transfer-pak-game", "label": "Transfer Pak cartridge",
+         "type": "game-picker", "eligiblePlatformIds": [1, 2], "default": ""}
+      ]}
+    }
+  }
+  )JSON"));
+
+  const auto *const picker = find(c.coreSpecificSettings("mupen64plus_next_libretro"), "transfer-pak-game");
+  ASSERT_NE(picker, nullptr);
+
+  EXPECT_EQ(picker->type, SettingType::OPTIONS);
+  EXPECT_EQ(picker->widget, "dropdown");
+  EXPECT_TRUE(picker->libraryGameSource);
+
+  EXPECT_TRUE(picker->options.empty());
+  ASSERT_EQ(picker->gamePickerPlatformIds.size(), 2u);
+  EXPECT_EQ(picker->gamePickerPlatformIds[0], 1);
+  EXPECT_EQ(picker->gamePickerPlatformIds[1], 2);
+}
+
+TEST(SettingsCatalogWidgetTypesTest, ParsesTextColorFileFolderMultiSelect) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "cores": {
+      "mgba_libretro": { "settings": [
+        {"key": "title", "label": "Title", "type": "text",
+         "placeholder": "Enter a name", "default": ""},
+        {"key": "tint", "label": "Tint", "type": "color", "default": "#ff8800"},
+        {"key": "bios", "label": "BIOS", "type": "file-picker",
+         "extensions": ["bin", "bios"], "default": ""},
+        {"key": "romdir", "label": "ROM folder", "type": "folder-picker",
+         "default": ""},
+        {"key": "cheats", "label": "Cheats", "type": "multi-select",
+         "default": "[]",
+         "options": [{"label": "A", "value": "a"}, {"label": "B", "value": "b"}]}
+      ]}
+    }
+  }
+  )JSON"));
+
+  const auto &s = c.coreSpecificSettings("mgba_libretro");
+
+  const auto *const text = find(s, "title");
+  ASSERT_NE(text, nullptr);
+  EXPECT_EQ(text->type, SettingType::STRING);
+  EXPECT_EQ(text->widget, "text");
+  EXPECT_EQ(text->placeholder, "Enter a name");
+
+  const auto *const color = find(s, "tint");
+  ASSERT_NE(color, nullptr);
+  EXPECT_EQ(color->type, SettingType::STRING);
+  EXPECT_EQ(color->widget, "color");
+
+  const auto *const file = find(s, "bios");
+  ASSERT_NE(file, nullptr);
+  EXPECT_EQ(file->type, SettingType::STRING);
+  EXPECT_EQ(file->widget, "file-picker");
+  EXPECT_FALSE(file->directoryMode);
+  ASSERT_EQ(file->fileExtensions.size(), 2u);
+  EXPECT_EQ(file->fileExtensions[0], "bin");
+
+  const auto *const folder = find(s, "romdir");
+  ASSERT_NE(folder, nullptr);
+  EXPECT_EQ(folder->widget, "folder-picker");
+  EXPECT_TRUE(folder->directoryMode);
+
+  const auto *const multi = find(s, "cheats");
+  ASSERT_NE(multi, nullptr);
+  EXPECT_EQ(multi->type, SettingType::OPTIONS);
+  EXPECT_EQ(multi->widget, "multi-select");
+  ASSERT_EQ(multi->options.size(), 2u);
+}
+
+namespace {
+constexpr auto LAYOUT_JSON = R"JSON(
+{
+  "pages": [
+    {"id": "emulation", "label": "Emulation", "icon": "chip",
+     "route": "/settings/emulation", "keywords": ["core"], "groups": ["video"]},
+    {"id": "appearance", "label": "Appearance", "icon": "palette",
+     "route": "/settings/appearance", "groups": ["theme"]}
+  ],
+  "groups": [
+    {"id": "video", "label": "Video", "settings": ["gba-blend", "aspect-ratio"]},
+    {"id": "theme", "label": "Theme", "settings": ["background-mode", "accent-color"]}
+  ],
+  "app": [
+    {"key": "accent-color", "label": "Accent color",
+     "type": "color", "default": "#f76b15", "keywords": ["highlight"]},
+    {"key": "background-mode", "label": "Background",
+     "type": "options", "default": "solid",
+     "options": [{"label": "Solid", "value": "solid"}]}
+  ],
+  "common": [
+    {"key": "aspect-ratio", "label": "Aspect ratio",
+     "type": "options", "default": "corrected",
+     "options": [{"label": "Corrected", "value": "corrected"}]}
+  ],
+  "cores": {
+    "mgba_libretro": {
+      "settings": [
+        {"key": "gba-blend", "label": "Interframe blending",
+         "type": "boolean", "default": "false"}
+      ]
+    }
+  }
+}
+)JSON";
+}
+
+TEST(SettingsCatalogLayoutTest, ParsesPagesAndGroupsInOrder) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(LAYOUT_JSON));
+
+  ASSERT_EQ(c.pages().size(), 2u);
+  EXPECT_EQ(c.pages()[0].id, "emulation");
+  EXPECT_EQ(c.pages()[1].id, "appearance");
+
+  const auto *const page = c.findPage("appearance");
+  ASSERT_NE(page, nullptr);
+  EXPECT_EQ(page->label, "Appearance");
+  EXPECT_EQ(page->icon, "palette");
+  EXPECT_EQ(page->route, "/settings/appearance");
+  EXPECT_EQ(page->groupIds, (std::vector<std::string>{"theme"}));
+
+  const auto *const group = c.findGroup("theme");
+  ASSERT_NE(group, nullptr);
+  EXPECT_EQ(group->label, "Theme");
+  EXPECT_EQ(group->settingKeys, (std::vector<std::string>{"background-mode", "accent-color"}));
+  EXPECT_EQ(c.findPageForGroup("theme"), page);
+
+  EXPECT_EQ(c.findPage("nope"), nullptr);
+  EXPECT_EQ(c.findGroup("nope"), nullptr);
+}
+
+TEST(SettingsCatalogLayoutTest, ParsesAppSettingsWithKeywords) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(LAYOUT_JSON));
+
+  ASSERT_EQ(c.appSettings().size(), 2u);
+  const auto *const accent = find(c.appSettings(), "accent-color");
+  ASSERT_NE(accent, nullptr);
+  ASSERT_NE(c.findGroupForSetting("accent-color"), nullptr);
+  EXPECT_EQ(c.findGroupForSetting("accent-color")->id, "theme");
+  EXPECT_EQ(accent->widget, "color");
+  ASSERT_EQ(accent->keywords.size(), 1u);
+  EXPECT_EQ(accent->keywords[0], "highlight");
+
+  EXPECT_TRUE(c.isAppSetting("accent-color"));
+  EXPECT_FALSE(c.isAppSetting("aspect-ratio"));
+  EXPECT_FALSE(c.isAppSetting("nope"));
+}
+
+TEST(SettingsCatalogLayoutTest, GroupCollectsFromEveryArrayInOrder) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(LAYOUT_JSON));
+
+  const auto theme = c.settingsForGroup("theme");
+  ASSERT_EQ(theme.size(), 2u);
+  EXPECT_EQ(theme[0].key, "background-mode");
+  EXPECT_EQ(theme[1].key, "accent-color");
+
+  const auto video = c.settingsForGroup("video", "mgba_libretro");
+  ASSERT_EQ(video.size(), 2u);
+  EXPECT_EQ(video[0].key, "gba-blend");
+  EXPECT_EQ(video[1].key, "aspect-ratio");
+
+  const auto globalVideo = c.settingsForGroup("video");
+  ASSERT_EQ(globalVideo.size(), 1u);
+  EXPECT_EQ(globalVideo[0].key, "aspect-ratio");
+
+  EXPECT_EQ(c.settingsForGroup("video", "gambatte_libretro").size(), 1u);
+
+  EXPECT_TRUE(c.settingsForGroup("nope").empty());
+  EXPECT_TRUE(c.settingsForGroup("").empty());
+}
+
+TEST(SettingsCatalogLayoutTest, UnlistedGroupsAndSettingsHaveNoParent) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "groups": [{"id": "loose", "label": "Loose", "settings": ["listed"]}],
+    "app": [
+      {"key": "listed", "label": "Listed", "type": "boolean"},
+      {"key": "unlisted", "label": "Unlisted", "type": "boolean"}
+    ]
+  }
+  )JSON"));
+
+  EXPECT_EQ(c.findPageForGroup("loose"), nullptr);
+  ASSERT_NE(c.findGroupForSetting("listed"), nullptr);
+  EXPECT_EQ(c.findGroupForSetting("listed")->id, "loose");
+  EXPECT_EQ(c.findGroupForSetting("unlisted"), nullptr);
+  EXPECT_NE(c.findByKey("unlisted"), nullptr);
+  EXPECT_TRUE(c.validate().empty());
+}
+
+TEST(SettingsCatalogLayoutTest, FindsAndEnumeratesEverySetting) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(LAYOUT_JSON));
+
+  EXPECT_EQ(c.allSettings().size(), 4u);
+
+  const auto *const fromCore = c.findByKey("gba-blend");
+  ASSERT_NE(fromCore, nullptr);
+  EXPECT_EQ(fromCore->label, "Interframe blending");
+  ASSERT_NE(c.findByKey("accent-color"), nullptr);
+  EXPECT_EQ(c.findByKey("nope"), nullptr);
+}
+
+TEST(SettingsCatalogLayoutTest, AppSettingsDropCoreOnlyFields) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "groups": [{"id": "theme", "label": "Theme", "settings": ["fullscreen"]}],
+    "app": [
+      {"key": "fullscreen", "label": "Fullscreen",
+       "type": "boolean", "default": "false",
+       "trueValue": "on", "falseValue": "off",
+       "mapping": [{"coreKey": "some_core_key"}]}
+    ]
+  }
+  )JSON"));
+
+  const auto *const s = find(c.appSettings(), "fullscreen");
+  ASSERT_NE(s, nullptr);
+  EXPECT_TRUE(s->mapping.empty());
+  EXPECT_EQ(s->trueStringValue, "true");
+  EXPECT_EQ(s->falseStringValue, "false");
+}
+
+TEST(SettingsCatalogValidationTest, CleanCatalogHasNoProblems) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(LAYOUT_JSON));
+  EXPECT_TRUE(c.validate().empty());
+}
+
+TEST(SettingsCatalogValidationTest, ReportsAuthoringMistakes) {
+  const auto problemsFor = [](const char *json) {
+    SettingsCatalog c;
+    EXPECT_TRUE(c.loadFromJson(json));
+    return c.validate();
+  };
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "app": [{"key": "dupe", "label": "A", "type": "boolean"}],
+    "common": [{"key": "dupe", "label": "B", "type": "boolean"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "groups": [{"id": "g", "label": "G", "settings": ["ghost"]}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "pages": [{"id": "p", "label": "P", "groups": ["ghost"]}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "pages": [{"id": "p", "label": "P", "groups": ["g"]},
+              {"id": "q", "label": "Q", "groups": ["g"]}],
+    "groups": [{"id": "g", "label": "G"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "groups": [{"id": "g", "label": "G", "settings": ["a", "a"]}],
+    "app": [{"key": "a", "label": "A", "type": "boolean"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "common": [{"key": "a", "label": "A", "type": "custom"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "common": [{"key": "a", "label": "A", "type": "sldier"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "pages": [{"id": "p", "label": "P"}, {"id": "p", "label": "P2"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_FALSE(problemsFor(R"JSON(
+  {
+    "common": [{"key": "a", "label": "A", "type": "options"}]
+  })JSON")
+                   .empty());
+
+  EXPECT_TRUE(problemsFor(R"JSON(
+  {
+    "common": [{"key": "a", "label": "A", "type": "game-picker"}]
+  })JSON")
+                  .empty());
+}
+
+TEST(SettingsCatalogValidationTest, ASettingCanBeListedByMoreThanOneGroup) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "groups": [{"id": "g", "label": "G", "settings": ["a"]},
+               {"id": "h", "label": "H", "settings": ["a"]}],
+    "app": [{"key": "a", "label": "A", "type": "boolean"}]
+  }
+  )JSON"));
+
+  EXPECT_TRUE(c.validate().empty());
+  EXPECT_EQ(c.settingsForGroup("g").size(), 1u);
+  EXPECT_EQ(c.settingsForGroup("h").size(), 1u);
+  ASSERT_NE(c.findGroupForSetting("a"), nullptr);
+  EXPECT_EQ(c.findGroupForSetting("a")->id, "g");
+}
+
+TEST(SettingsCatalogValidationTest, ParsesTypeAliasesForEveryDelegate) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "common": [
+      {"key": "seg", "label": "Seg", "type": "segmented",
+       "options": [{"label": "A", "value": "a"}]},
+      {"key": "rad", "label": "Rad", "type": "radio",
+       "options": [{"label": "A", "value": "a"}]},
+      {"key": "step", "label": "Step", "type": "stepper"},
+      {"key": "bind", "label": "Bind", "type": "key-binding"}
+    ]
+  }
+  )JSON"));
+  EXPECT_TRUE(c.validate().empty());
+
+  const auto &s = c.commonSettings();
+  EXPECT_EQ(find(s, "seg")->widget, "segmented");
+  EXPECT_EQ(find(s, "rad")->widget, "radio");
+  EXPECT_EQ(find(s, "step")->widget, "stepper");
+  EXPECT_EQ(find(s, "step")->type, SettingType::INTEGER);
+  EXPECT_EQ(find(s, "bind")->widget, "key-binding");
+}
+
+namespace {
+class TempCatalog {
+public:
+  TempCatalog() : m_root(std::filesystem::temp_directory_path() / uniqueName()) { create_directories(m_root); }
+
+  ~TempCatalog() {
+    std::error_code ec;
+    remove_all(m_root, ec);
+  }
+
+  TempCatalog(const TempCatalog &) = delete;
+  TempCatalog &operator=(const TempCatalog &) = delete;
+
+  void write(const std::string &relative, const std::string &contents) const {
+    const auto path = m_root / relative;
+    create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << contents;
+  }
+
+  [[nodiscard]] std::string path() const { return m_root.string(); }
+
+private:
+  static std::string uniqueName() {
+    static std::atomic counter{0};
+    return "fl-catalog-test-" + std::to_string(counter++);
+  }
+
+  const std::filesystem::path m_root;
+};
+
+class LogCapture {
+public:
+  LogCapture()
+      : m_sink(std::make_shared<spdlog::sinks::ostream_sink_mt>(m_stream)), m_previous(spdlog::default_logger()) {
+    const auto logger = std::make_shared<spdlog::logger>("catalog-test", m_sink);
+    logger->set_level(spdlog::level::trace);
+    set_default_logger(logger);
+  }
+
+  ~LogCapture() { set_default_logger(m_previous); }
+
+  LogCapture(const LogCapture &) = delete;
+  LogCapture &operator=(const LogCapture &) = delete;
+
+  [[nodiscard]] bool contains(const std::string &needle) const {
+    return m_stream.str().find(needle) != std::string::npos;
+  }
+
+  [[nodiscard]] std::string text() const { return m_stream.str(); }
+
+private:
+  std::ostringstream m_stream;
+  const std::shared_ptr<spdlog::sinks::ostream_sink_mt> m_sink;
+  const std::shared_ptr<spdlog::logger> m_previous;
+};
+}
+
+TEST(CatalogDirectoryTest, SettingsFromEveryFileAreLoaded) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                "groups":[{"id":"g","label":"G","settings":["a","b"]}]})");
+  dir.write("10-first.json", R"({"app":[{"key":"a","label":"A","type":"boolean","default":"true"}]})");
+  dir.write("20-second.json", R"({"app":[{"key":"b","label":"B","type":"boolean","default":"false"}]})");
+  dir.write("cores/some_core.json",
+            R"({"cores":{"some_core":{"settings":[{"key":"c","label":"C","type":"boolean","default":"true"}],
+                                      "defaults":{"raw":"1"}}}})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  EXPECT_EQ(c.appSettings().size(), 2u);
+  EXPECT_EQ(c.pages().size(), 1u);
+  EXPECT_EQ(c.groups().size(), 1u);
+  EXPECT_NE(c.findByKey("a"), nullptr);
+  EXPECT_NE(c.findByKey("b"), nullptr);
+  EXPECT_EQ(c.coreSpecificSettings("some_core").size(), 1u);
+  EXPECT_EQ(c.coreDefaults("some_core").at("raw"), "1");
+}
+
+TEST(CatalogDirectoryTest, AGroupListDecidesOrderAcrossFiles) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                "groups":[{"id":"g","label":"G","settings":["second","first"]}]})");
+  dir.write("20-second.json", R"({"app":[{"key":"second","label":"S","type":"boolean"}]})");
+  dir.write("10-first.json", R"({"app":[{"key":"first","label":"F","type":"boolean"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  const auto inGroup = c.settingsForGroup("g", "");
+  ASSERT_EQ(inGroup.size(), 2u);
+  EXPECT_EQ(inGroup[0].key, "second") << "rows followed the files instead of the group's list";
+  EXPECT_EQ(inGroup[1].key, "first");
+}
+
+TEST(CatalogDirectoryTest, AKeyDeclaredTwiceAcrossFilesIsReported) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                "groups":[{"id":"g","label":"G","settings":["same"]}]})");
+  dir.write("10-a.json", R"({"app":[{"key":"same","label":"A","type":"boolean"}]})");
+  dir.write("20-b.json", R"({"app":[{"key":"same","label":"B","type":"boolean"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  const auto problems = c.validate();
+  EXPECT_TRUE(std::ranges::any_of(problems, [](const std::string &p) {
+    return p.find("duplicate setting key 'same'") != std::string::npos;
+  })) << "a key declared in two files loaded silently";
+}
+
+TEST(CatalogDirectoryTest, AMalformedFileFailsTheLoadAndKeepsThePreviousCatalog) {
+  const TempCatalog good;
+  good.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                 "groups":[{"id":"g","label":"G","settings":["kept"]}]})");
+  good.write("10-a.json", R"({"app":[{"key":"kept","label":"A","type":"boolean","default":"true"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(good.path()));
+  ASSERT_NE(c.findByKey("kept"), nullptr);
+
+  const TempCatalog bad;
+  bad.write("10-fine.json", R"({"app":[{"key":"never","label":"N","type":"boolean"}]})");
+  bad.write("20-broken.json", "{ this is not json");
+
+  EXPECT_FALSE(c.loadFromDirectory(bad.path()));
+  EXPECT_NE(c.findByKey("kept"), nullptr) << "a bad file threw away the catalog that was already loaded";
+  EXPECT_EQ(c.findByKey("never"), nullptr) << "half of the bad folder was committed";
+}
+
+TEST(CatalogDirectoryTest, AMissingOrEmptyDirectoryFails) {
+  SettingsCatalog c;
+  EXPECT_FALSE(c.loadFromDirectory((std::filesystem::temp_directory_path() / "fl-catalog-does-not-exist").string()));
+
+  const TempCatalog empty;
+  EXPECT_FALSE(c.loadFromDirectory(empty.path())) << "an empty folder loaded as an empty catalog";
+}
+
+TEST(CatalogLinkTest, ALinkKeepsItsRouteAndReportsTheLinkWidget) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                "groups":[{"id":"g","label":"G","settings":["open-grid"]}]})");
+  dir.write("10-a.json", R"({"app":[{"key":"open-grid","label":"Grid view",
+                                     "type":"link","route":"/settings/grid-view"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  const auto *const link = c.findByKey("open-grid");
+  ASSERT_NE(link, nullptr);
+  EXPECT_EQ(link->widget, "link") << "a link fell through to a dropdown";
+  EXPECT_EQ(link->route, "/settings/grid-view");
+
+  EXPECT_TRUE(c.validate().empty()) << "a well-formed link was reported as a problem";
+}
+
+TEST(CatalogLinkTest, ALinkWithNoRouteIsReported) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"pages":[{"id":"p","label":"P","groups":["g"]}],
+                                "groups":[{"id":"g","label":"G","settings":["goes-nowhere"]}]})");
+  dir.write("10-a.json", R"({"app":[{"key":"goes-nowhere","label":"Nowhere","type":"link"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  const auto problems = c.validate();
+  EXPECT_TRUE(std::ranges::any_of(problems, [](const std::string &p) {
+    return p.find("'goes-nowhere' is a link but names no route") != std::string::npos;
+  })) << "a link with no destination loaded silently";
+}
+
+TEST(CatalogDirectoryTest, ACollidingCoreDefaultWarns) {
+  const TempCatalog dir;
+  dir.write("cores/a.json", R"({"cores":{"core_x":{"defaults":{"opt":"1"}}}})");
+  dir.write("cores/b.json", R"({"cores":{"core_x":{"defaults":{"opt":"2"}}}})");
+
+  const LogCapture log;
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  EXPECT_TRUE(log.contains("is declared twice")) << "a conflicting core default loaded silently: " << log.text();
+}
+
+namespace {
+constexpr auto CONTROLLER_JSON = R"JSON(
+{
+  "groups": [
+    {"id": "rumble-lights", "label": "Rumble & lights", "settings": ["rumble-strength", "light-bar-color"]}
+  ],
+  "app": [
+    {"key": "prioritize-controller", "label": "Prioritize controller", "type": "boolean", "default": "true"}
+  ],
+  "common": [
+    {"key": "rewind-enabled", "label": "Rewind", "type": "boolean", "default": "true"}
+  ],
+  "controller": [
+    {"key": "rumble-strength", "label": "Rumble strength",
+     "type": "slider", "min": 0, "max": 100, "step": 5, "default": "100"},
+    {"key": "light-bar-color", "label": "Light bar colour", "type": "color", "default": ""}
+  ]
+}
+)JSON";
+}
+
+TEST(SettingsCatalogControllerTest, ParsesTheControllerArray) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(CONTROLLER_JSON));
+
+  ASSERT_EQ(c.controllerSettings().size(), 2u);
+
+  const auto *const rumble = find(c.controllerSettings(), "rumble-strength");
+  ASSERT_NE(rumble, nullptr);
+  EXPECT_EQ(rumble->type, SettingType::INTEGER);
+  EXPECT_EQ(rumble->widget, "slider");
+  EXPECT_EQ(rumble->minValue, 0.0);
+  EXPECT_EQ(rumble->maxValue, 100.0);
+  EXPECT_EQ(rumble->stepValue, 5.0);
+  EXPECT_EQ(rumble->defaultValue, "100");
+
+  const auto *const lightBar = find(c.controllerSettings(), "light-bar-color");
+  ASSERT_NE(lightBar, nullptr);
+  EXPECT_EQ(lightBar->type, SettingType::STRING);
+  EXPECT_EQ(lightBar->widget, "color");
+  EXPECT_EQ(lightBar->defaultValue, "");
+
+  EXPECT_EQ(c.findByKey("rumble-strength"), rumble);
+  EXPECT_EQ(c.appSettings().size(), 1u);
+  EXPECT_EQ(c.commonSettings().size(), 1u);
+}
+
+TEST(SettingsCatalogControllerTest, OnlyControllerKeysAreControllerSettings) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(CONTROLLER_JSON));
+
+  EXPECT_TRUE(c.isControllerSetting("rumble-strength"));
+  EXPECT_TRUE(c.isControllerSetting("light-bar-color"));
+  EXPECT_FALSE(c.isAppSetting("rumble-strength")) << "a controller setting was read as a global app setting";
+
+  EXPECT_FALSE(c.isControllerSetting("prioritize-controller"));
+  EXPECT_FALSE(c.isControllerSetting("rewind-enabled"));
+  EXPECT_FALSE(c.isControllerSetting("nope"));
+}
+
+TEST(SettingsCatalogControllerTest, AGroupListingControllerKeysValidatesAndRendersThemInOrder) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(CONTROLLER_JSON));
+
+  EXPECT_TRUE(c.validate().empty()) << "a group listing controller keys was reported as a problem";
+
+  const auto rows = c.settingsForGroup("rumble-lights");
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_EQ(rows[0].key, "rumble-strength");
+  EXPECT_EQ(rows[1].key, "light-bar-color");
+  ASSERT_NE(c.findGroupForSetting("light-bar-color"), nullptr);
+  EXPECT_EQ(c.findGroupForSetting("light-bar-color")->id, "rumble-lights");
+}
+
+TEST(SettingsCatalogControllerTest, AllSettingsCountsControllerSettings) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(CONTROLLER_JSON));
+
+  const auto all = c.allSettings();
+  EXPECT_EQ(all.size(), 4u);
+  EXPECT_TRUE(std::ranges::any_of(all, [](const SettingDefinition *s) { return s->key == "light-bar-color"; }));
+}
+
+TEST(SettingsCatalogControllerTest, ControllerSettingsDropCoreOnlyFieldsAndSayWhy) {
+  const LogCapture log;
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(R"JSON(
+  {
+    "controller": [
+      {"key": "swap-sticks", "label": "Swap sticks",
+       "type": "boolean", "default": "false",
+       "trueValue": "on", "falseValue": "off",
+       "mapping": [{"coreKey": "some_core_key"}]}
+    ]
+  }
+  )JSON"));
+
+  const auto *const s = find(c.controllerSettings(), "swap-sticks");
+  ASSERT_NE(s, nullptr);
+  EXPECT_TRUE(s->mapping.empty());
+  EXPECT_EQ(s->trueStringValue, "true");
+  EXPECT_EQ(s->falseStringValue, "false");
+
+  EXPECT_TRUE(log.contains("controller setting 'swap-sticks': 'mapping'")) << log.text();
+  EXPECT_TRUE(log.contains("controller setting 'swap-sticks': 'trueValue'")) << log.text();
+  EXPECT_TRUE(log.contains("controller setting 'swap-sticks': 'falseValue'")) << log.text();
+}
+
+TEST(SettingsCatalogControllerTest, AKeyDeclaredInAnotherArrayTooIsReported) {
+  const auto isReported = [](const char *json) {
+    SettingsCatalog c;
+    EXPECT_TRUE(c.loadFromJson(json));
+    return std::ranges::any_of(
+        c.validate(), [](const std::string &p) { return p.find("duplicate setting key 'dupe'") != std::string::npos; });
+  };
+
+  EXPECT_TRUE(isReported(R"JSON(
+  {
+    "app": [{"key": "dupe", "label": "A", "type": "boolean"}],
+    "controller": [{"key": "dupe", "label": "B", "type": "boolean"}]
+  })JSON"))
+      << "a key in both app and controller loaded silently";
+
+  EXPECT_TRUE(isReported(R"JSON(
+  {
+    "common": [{"key": "dupe", "label": "A", "type": "boolean"}],
+    "controller": [{"key": "dupe", "label": "B", "type": "boolean"}]
+  })JSON"))
+      << "a key in both common and controller loaded silently";
+
+  EXPECT_TRUE(isReported(R"JSON(
+  {
+    "controller": [{"key": "dupe", "label": "A", "type": "boolean"},
+                   {"key": "dupe", "label": "B", "type": "boolean"}]
+  })JSON"))
+      << "a key declared twice in controller loaded silently";
+}
+
+TEST(SettingsCatalogControllerTest, DefaultForCommonKeyIgnoresControllerSettings) {
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromJson(CONTROLLER_JSON));
+
+  EXPECT_EQ(c.defaultForCommonKey("rumble-strength"), "");
+  EXPECT_EQ(c.defaultForCommonKey("rewind-enabled"), "true");
+}
+
+TEST(CatalogDirectoryTest, ControllerSettingsFromAnyFileAreLoaded) {
+  const TempCatalog dir;
+  dir.write("_layout.json", R"({"groups":[{"id":"g","label":"G","settings":["a","b"]}]})");
+  dir.write("10-app.json", R"({"app":[{"key":"a","label":"A","type":"boolean","default":"true"}]})");
+  dir.write("20-controllers.json", R"({"controller":[{"key":"b","label":"B","type":"slider","default":"50"}]})");
+
+  SettingsCatalog c;
+  ASSERT_TRUE(c.loadFromDirectory(dir.path()));
+
+  EXPECT_EQ(c.controllerSettings().size(), 1u);
+  EXPECT_TRUE(c.isControllerSetting("b"));
+  EXPECT_TRUE(c.validate().empty());
+}
+
+}

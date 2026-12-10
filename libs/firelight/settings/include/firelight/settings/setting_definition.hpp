@@ -149,7 +149,8 @@ inline bool settingIsEnabled(const SettingDefinition &setting, const SettingValu
 /// Actually resolves the mapping from CoreOptionMapping to a list of (core option key, core option value) pairs
 inline std::vector<std::pair<std::string, std::string>> resolveCoreOptionValues(const SettingDefinition &setting,
                                                                                 const std::string &friendlyValue) {
-  std::vector<std::pair<std::string, std::string>> result(setting.mapping.size());
+  std::vector<std::pair<std::string, std::string>> result;
+  result.reserve(setting.mapping.size());
 
   for (const auto &m : setting.mapping) {
     const auto it = m.valueMap.find(friendlyValue);
