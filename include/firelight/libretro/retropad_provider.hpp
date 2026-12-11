@@ -1,14 +1,14 @@
 #pragma once
 
 #include "retropad.hpp"
-#include <optional>
+
+#include <memory>
 
 namespace firelight::libretro {
 class IRetropadProvider {
 public:
   virtual ~IRetropadProvider() = default;
 
-  virtual std::optional<IRetroPad *>
-  getRetropadForPlayerIndex(int t_player) = 0;
+  virtual std::shared_ptr<IRetroPad> getRetropadForPlayerIndex(int t_player) = 0;
 };
 } // namespace firelight::libretro

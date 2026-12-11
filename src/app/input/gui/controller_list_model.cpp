@@ -2,6 +2,8 @@
 
 #include "../controller_icons.hpp"
 
+#include <firelight/input/input_service.hpp>
+
 #include <spdlog/spdlog.h>
 
 namespace firelight::gui {

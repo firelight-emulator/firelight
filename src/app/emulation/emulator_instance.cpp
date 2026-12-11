@@ -1,7 +1,7 @@
 #include "emulator_instance.hpp"
 
 #include "emulation_service.hpp"
-#include "input2/input_service.hpp"
+#include <firelight/input/input_service.hpp>
 
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/saves/isave_manager.hpp>

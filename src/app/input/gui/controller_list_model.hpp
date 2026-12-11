@@ -1,8 +1,9 @@
 #pragma once
 
-#include <firelight/event_dispatcher.hpp>
-#include "input2/input_service.hpp"
 #include "service_accessor.hpp"
+
+#include <firelight/event_dispatcher.hpp>
+#include <firelight/input/input_service.hpp>
 
 #include <QAbstractListModel>
 

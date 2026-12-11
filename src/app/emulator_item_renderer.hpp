@@ -24,6 +24,10 @@
 // #include "../later/video_decoder.h"
 // #include "video_encoder.h"
 
+typedef void (*context_reset_func)();
+
+typedef void (*context_destroy_func)();
+
 class EmulatorItem;
 class EmulatorItemRenderer : public QQuickRhiItemRenderer,
                              public QOpenGLFunctions,
@@ -47,15 +51,15 @@ public:
   retro_hw_context_type getPreferredHwRender() override;
 
   void getHwRenderContext(retro_hw_context_type &contextType,
-                          unsigned int &major, unsigned int &minor) override;
+                          unsigned int &major, unsigned int &minor);
 
-  proc_address_t getProcAddress(const char *sym) override;
+  proc_address_t getProcAddress(const char *sym);
 
-  void setResetContextFunc(context_reset_func contextResetFunc) override;
+  void setResetContextFunc(context_reset_func contextResetFunc);
 
-  void setDestroyContextFunc(context_destroy_func contextDestroyFunc) override;
+  void setDestroyContextFunc(context_destroy_func contextDestroyFunc);
 
-  uintptr_t getCurrentFramebufferId() override;
+  uintptr_t getCurrentFramebufferId();
 
   void setSystemAVInfo(retro_system_av_info *info) override;
 
@@ -66,7 +70,7 @@ public:
   void setHwRenderContextNegotiationInterface(
       retro_hw_render_context_negotiation_interface *iface) override;
 
-  void setHwRenderInterface(retro_hw_render_interface **iface) override;
+  void getHwRenderInterface(retro_hw_render_interface **iface) override;
 
   QByteArray m_gameData;
   QByteArray m_saveData;

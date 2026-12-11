@@ -1,0 +1,34 @@
+#pragma once
+#include <firelight/input/shortcut_action.hpp>
+
+#include <map>
+#include <mutex>
+
+namespace firelight::input {
+class IGamepad;
+
+/// Detects shortcut triggers from raw device input and publishes ShortcutEvents via EventDispatcher
+class ShortcutEngine {
+public:
+  void setContext(int scope);
+  [[nodiscard]] int context() const;
+
+  void onInput(int playerIndex, IGamepad *device, int code, bool pressed);
+
+  void forgetDevice(IGamepad *device);
+
+  [[nodiscard]] bool hotkeysEnabled(IGamepad *device) const;
+  void setHotkeysEnabled(IGamepad *device, bool enabled);
+
+private:
+  [[nodiscard]] bool isSourceSatisfied(IGamepad *device, const InputSource &source) const;
+
+  mutable std::mutex m_mutex;
+  int m_context = ScopeInMenu;
+  std::map<IGamepad *, std::map<int, bool>> m_held;
+  std::map<IGamepad *, std::map<ShortcutId, bool>> m_satisfied;
+  std::map<IGamepad *, std::map<ShortcutId, bool>> m_holdActive;
+  std::map<IGamepad *, bool> m_hotkeysDisabled;
+};
+
+} // namespace firelight::input

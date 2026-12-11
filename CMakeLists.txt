@@ -109,6 +109,7 @@ add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/controls)
 add_subdirectory(libs/firelight/cores)
+add_subdirectory(libs/firelight/input)
 add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
@@ -160,7 +161,6 @@ add_library(firelight_lib
         src/app/libretro/game.cpp
         src/app/libretro/core_input_adapter.cpp
         src/app/libretro/gambatte_input_profile.cpp
-        src/app/input2/sdl/sdl_controller.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
         src/app/db/sqlite_userdata_database.cpp
@@ -171,7 +171,6 @@ add_library(firelight_lib
         src/app/achievements/gui/achievement_list_model.cpp
         src/app/achievements/gui/achievement_list_sort_filter_model.cpp
         src/gui/router.cpp
-        src/app/input/profiles/input_mapping.cpp
         src/gui/platform_list_model.cpp
         src/app/libretro/core_configuration.cpp
         src/gui/models/shop/shop_item_model.cpp
@@ -181,12 +180,10 @@ add_library(firelight_lib
         src/app/rcheevos/regular_http_client.cpp
         src/app/rcheevos/offline/rcheevos_offline_client.cpp
         src/gui/eventhandlers/input_method_detection_handler.cpp
-        src/app/input/keyboard_input_handler.cpp
         src/app/library/gui/entry_list_model.cpp
         src/app/emulator_item_renderer.cpp
         src/app/emulator_item.cpp
         src/app/input/gui/gamepad_status_item.cpp
-        src/app/input/sqlite_controller_repository.cpp
         src/app/library/gui/library_entry_item.cpp
         src/app/achievements/gui/AchievementSetItem.cpp
         src/app/mods/gui/ModInfoItem.cpp
@@ -201,11 +198,6 @@ add_library(firelight_lib
         src/app/saves/gui/save_files_item.cpp
         src/app/library/gui/content_directory_model.cpp
         src/app/input/gui/input_mappings_model.cpp
-        src/app/input/profiles/shortcut_mapping.cpp
-        src/app/input2/input_service.cpp
-        src/app/input2/gamepad_profile.cpp
-        src/app/input2/sdl/sdl_input_service.cpp
-        src/gui/shortcuts_model.cpp
         src/gui/gamepad_profile_item.cpp
         src/gui/qt_input_service_proxy.cpp
         src/gui/EventEmitter.h
@@ -236,6 +228,7 @@ add_library(firelight_lib
 )
 
 target_include_directories(firelight_lib PUBLIC ${SDL2_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS} include ${CMAKE_SOURCE_DIR}/src/app)
+target_include_directories(firelight_lib PRIVATE ${CMAKE_SOURCE_DIR}/libs/firelight/input/src)
 target_link_directories(firelight_lib PUBLIC ${FFMPEG_LIBRARY_DIRS} ${CMAKE_SOURCE_DIR}/lib/discord_social_sdk/lib/debug)
 
 if (WIN32)
@@ -273,13 +266,14 @@ target_link_libraries(firelight_lib PUBLIC
         rcheevos
         discord
         firelight_util
+        firelight_activity
         firelight_audio
         firelight_cores
         firelight_controls
+        firelight_input
         firelight_patching
         firelight_platforms
         firelight_saves
-        firelight_activity
         firelight_settings
 )
 
@@ -299,7 +293,7 @@ qt6_add_executable(firelight
 
 
 # The SQLite settings repository header is private to its library; only the app and its tests construct one
-target_include_directories(firelight PRIVATE libs/firelight/settings/src)
+target_include_directories(firelight PRIVATE libs/firelight/settings/src libs/firelight/input/src)
 
 if (APPLE)
     set(CMAKE_MACOSX_RPATH 1)
@@ -376,9 +370,9 @@ add_custom_target(deploy_runtime_data ALL
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_SOURCE_DIR}/data/settings
         $<TARGET_FILE_DIR:firelight>/system/settings
-#        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-#        ${CMAKE_SOURCE_DIR}/data/shortcuts.json
-#        $<TARGET_FILE_DIR:firelight>/system/shortcuts.json
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_SOURCE_DIR}/data/shortcuts.json
+        $<TARGET_FILE_DIR:firelight>/system/shortcuts.json
         COMMENT "Deploying data/settings + shortcuts.json")
 
 add_dependencies(firelight deploy_runtime_data)
@@ -417,9 +411,6 @@ add_executable(fl_test
 
         tests/main.cpp
         tests/app/library/sqlite_user_library_test.cpp
-        tests/app/input/input_service_impl_test.cpp
-        tests/app/input/test_gamepad.cpp
-        tests/app/input/test_gamepad.hpp
         tests/app/emulation/emulation_service_test.cpp
         tests/app/emulation/emulator_instance_test.cpp
         tests/mocks/mock_library.hpp
@@ -472,7 +463,7 @@ add_dependencies(fl_test copy_resources)
 target_compile_definitions(fl_test PRIVATE
         FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings")
 
-target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src)
+target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src libs/firelight/input/src)
 target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
 #ctest_coverage_collect_gcov()

@@ -19,11 +19,13 @@ namespace settings {
 class SettingsService;
 }
 namespace input {
+class IControllerRepository;
 class InputService;
 }
 
 class ServiceAccessor {
 public:
+  static void setGamepadProfileRepository(input::IControllerRepository *repository);
   static void setGameImageProvider(gui::GameImageProvider *provider);
   static void setSaveManager(saves::ISaveManager *manager);
   static void setInputService(input::InputService *service);
@@ -32,6 +34,7 @@ public:
   static void setLibraryService(library::IUserLibrary *service);
 
 protected:
+  static input::IControllerRepository *getGamepadProfileRepository();
   static gui::GameImageProvider *getGameImageProvider();
   static saves::ISaveManager *getSaveManager();
   static input::InputService *getInputService();
@@ -40,6 +43,7 @@ protected:
   static library::IUserLibrary *getLibraryService();
 
 private:
+  static input::IControllerRepository *s_gamepadProfileRepository;
   static gui::GameImageProvider *s_gameImageProvider;
   static saves::ISaveManager *s_saveManager;
   static input::InputService *s_inputService;

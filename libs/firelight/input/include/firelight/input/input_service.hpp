@@ -1,0 +1,83 @@
+#pragma once
+
+#include <firelight/input/igamepad.hpp>
+#include <firelight/libretro/pointer_input_provider.hpp>
+#include <firelight/libretro/retropad_provider.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace firelight::input {
+
+struct GamepadConnectedEvent {
+  std::shared_ptr<IGamepad> gamepad;
+};
+
+struct GamepadDisconnectedEvent {
+  int playerIndex;
+};
+
+struct GamepadOrderChangedEvent {
+  int from = -1;
+  int to = -1;
+};
+
+struct GamepadInputEvent {
+  IGamepad *gamepad;
+  int playerIndex;
+  GamepadInput input;
+  bool pressed;
+  bool autoRepeat = false;
+};
+
+struct KeyboardKeyEvent {
+  int playerIndex;
+  int key; // Qt::Key
+  bool pressed;
+};
+
+class InputService : public libretro::IRetropadProvider, public libretro::IPointerInputProvider {
+public:
+  ~InputService() override = default;
+  virtual int addGamepad(std::shared_ptr<IGamepad> gamepad) = 0;
+
+  virtual bool removeGamepadByInstanceId(int instanceId) = 0;
+  virtual bool removeGamepadByPlayerIndex(int playerIndex) = 0;
+
+  virtual std::vector<std::shared_ptr<IGamepad>> listGamepads() = 0;
+  virtual std::shared_ptr<IGamepad> getPlayerGamepad(int playerIndex) = 0;
+
+  virtual void changeGamepadOrder(const std::map<int, int> &oldToNewIndex) = 0;
+  virtual void swapGamepads(int firstIndex, int secondIndex) = 0;
+
+  virtual void moveGamepad(int from, int to) = 0;
+
+  virtual bool preferGamepadOverKeyboard() const = 0;
+  virtual void setPreferGamepadOverKeyboard(bool prefer) = 0;
+
+  virtual void updateMouseState(double x, double y, bool mousePressed) = 0;
+  virtual void updateMousePressed(bool mousePressed) = 0;
+
+  virtual void updateMouseButtons(bool left, bool right, bool middle) {}
+
+  virtual void updateMouseMotion(int dx, int dy) {}
+
+  virtual void updateMouseOffscreen(bool offscreen) {}
+
+  virtual void applyGameContext(std::optional<std::string> contentHash, int platformId) = 0;
+  virtual void clearGameContext() = 0;
+
+  virtual void setSessionPreferredControllerType(int platformId, int gamepadType) {}
+
+  virtual void setShortcutContext(int scope) = 0;
+
+  virtual void setHotkeysEnabled(bool enabled, std::optional<DeviceType> only = {}) = 0;
+
+  virtual void setRumbleScale(int profileId, int percent) = 0;
+
+  virtual void setLightColor(int profileId, std::optional<uint32_t> rgb) = 0;
+};
+
+} // namespace firelight::input

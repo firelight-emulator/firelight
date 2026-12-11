@@ -9,7 +9,6 @@
 #include "app/emulator_item.hpp"
 #include "app/input/gui/controller_list_model.hpp"
 #include "app/input/gui/gamepad_status_item.hpp"
-#include "app/input/sqlite_controller_repository.hpp"
 #include "app/library/gui/content_directory_model.hpp"
 #include "app/library/gui/entry_list_model.hpp"
 #include "app/library/gui/entry_sort_filter_list_model.hpp"
@@ -37,13 +36,16 @@
 #include "gui/qt_input_service_proxy.hpp"
 #include "gui/qt_save_manager_proxy.hpp"
 #include "gui/router.hpp"
-#include "input2/sdl/sdl_input_service.hpp"
 #include "network_cache.hpp"
+
+#include <firelight/activity/sqlite_activity_log.hpp>
+#include <firelight/input/keyboard_input_handler.hpp>
+#include <firelight/input/sdl_input_service.hpp>
+#include <firelight/input/shortcut_registry.hpp>
+#include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
-
-#include <firelight/activity/sqlite_activity_log.hpp>
 
 #include <QApplication>
 #include <QNetworkAccessManager>
@@ -59,7 +61,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <input/gui/input_mappings_model.hpp>
-#include <input/keyboard_input_handler.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
 #include <qstandardpaths.h>
 #include <saves/gui/save_files_item.hpp>
@@ -153,7 +154,20 @@ int main(int argc, char *argv[]) {
       (defaultAppDataPathString + "/core-system").toStdString());
 
   firelight::input::SqliteControllerRepository controllerRepository(
-      baseDir.filePath("controllers.db"));
+      baseDir.filePath("controllers.db").toStdString());
+
+  const auto shortcutsPath =
+      (QCoreApplication::applicationDirPath() + "/system/shortcuts.json")
+          .toStdString();
+  auto &shortcutRegistry = firelight::input::ShortcutRegistry::instance();
+  if (!shortcutRegistry.loadFromFile(shortcutsPath)) {
+    spdlog::error("Could not load the shortcut catalog from {}; no hotkeys "
+                  "will work",
+                  shortcutsPath);
+  }
+  for (const auto &problem : shortcutRegistry.validate()) {
+    spdlog::warn("Shortcut catalog: {}", problem);
+  }
 
   firelight::input::SDLInputService inputService(controllerRepository);
   firelight::ServiceAccessor::setInputService(&inputService);
@@ -373,8 +387,9 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty("FilteredLibraryEntryModel",
                                            &entrySearchModel);
 
-  engine.rootContext()->setContextProperty(
-      "InputService", new firelight::gui::QtInputServiceProxy());
+  auto *inputServiceProxy =
+      new firelight::gui::QtInputServiceProxy(inputService, settingsService);
+  engine.rootContext()->setContextProperty("InputService", inputServiceProxy);
   engine.rootContext()->setContextProperty(
       "EmulationService", new firelight::gui::QtEmulationServiceProxy());
   engine.rootContext()->setContextProperty(
@@ -401,6 +416,8 @@ int main(int argc, char *argv[]) {
   auto window = qobject_cast<QQuickWindow *>(rootObject);
   window->installEventFilter(resizeHandler);
   window->installEventFilter(inputMethodDetectionHandler);
+
+  window->installEventFilter(inputServiceProxy);
 
   auto keyboardHandler = new firelight::input::KeyboardInputHandler();
   window->installEventFilter(keyboardHandler);
