@@ -249,7 +249,7 @@ void EmulatorItemRenderer::setHwRenderContextNegotiationInterface(
   }
 }
 
-void EmulatorItemRenderer::setHwRenderInterface(
+void EmulatorItemRenderer::getHwRenderInterface(
     retro_hw_render_interface **iface) {
   if (m_graphicsApi == QSGRendererInterface::Vulkan) {
     spdlog::info("Setting Vulkan hardware render interface");

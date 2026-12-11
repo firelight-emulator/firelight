@@ -1,5 +1,5 @@
 #pragma once
-#include "input2/gamepad_profile.hpp"
+#include <firelight/input/gamepad_profile.hpp>
 
 #include <QAbstractListModel>
 #include <QQuickItem>
@@ -11,8 +11,6 @@ class GamepadProfileItem : public QQuickItem, public ServiceAccessor {
   Q_OBJECT
   Q_PROPERTY(int profileId READ id WRITE setId NOTIFY profileIdChanged)
   Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
-  Q_PROPERTY(QAbstractListModel *shortcutsModel READ getShortcutsModel NOTIFY
-                 profileIdChanged)
   Q_PROPERTY(
       bool isKeyboardProfile READ isKeyboardProfile NOTIFY profileIdChanged)
 
@@ -21,7 +19,6 @@ public:
   void setId(int id);
   QString name() const;
   void setName(const QString &name);
-  QAbstractListModel *getShortcutsModel() const;
   bool isKeyboardProfile() const;
 
   Q_INVOKABLE QAbstractListModel *

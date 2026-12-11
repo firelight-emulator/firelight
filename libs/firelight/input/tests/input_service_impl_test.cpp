@@ -6,7 +6,7 @@
 #include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
-#include <firelight/platforms/platform_service.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <atomic>
 #include <gtest/gtest.h>
@@ -26,8 +26,7 @@ protected:
         [this](const input::GamepadOrderChangedEvent &event) { m_orderChangedEvents.push_back(event); });
   }
 
-  platforms::PlatformService m_platformService;
-  input::SqliteControllerRepository m_repo = input::SqliteControllerRepository(":memory:", m_platformService);
+  input::SqliteControllerRepository m_repo = input::SqliteControllerRepository(":memory:");
 
   ScopedConnection m_connectedHandler;
   ScopedConnection m_disconnectedHandler;

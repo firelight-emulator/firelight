@@ -1,7 +1,8 @@
 #include "core_configuration.hpp"
 
-#include "core_option_defaults.hpp"
+#include "platform_core_defaults.hpp"
 
+#include <algorithm>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -18,6 +19,15 @@ void CoreConfiguration::registerOption(Option option) {
   if (!m_defaultValues.contains(option.key)) {
     setDefaultValue(option.key, option.defaultValueKey);
   }
+}
+
+std::vector<CoreConfiguration::Option> CoreConfiguration::getOptions() const {
+  std::vector<Option> options;
+  options.reserve(m_options.size());
+  for (const auto &[key, option] : m_options) {
+    options.push_back(option);
+  }
+  return options;
 }
 
 bool CoreConfiguration::anyOptionValueHasChanged() {
@@ -48,7 +58,6 @@ std::optional<std::string> CoreConfiguration::getOptionValue(const std::string &
   }
 
   if (auto raw = m_settingsService.getEffectiveValue(m_contentHash, m_platformId, key)) {
-    spdlog::debug("[CoreConfiguration] {}: using user value {}", key, *raw);
     return raw;
   }
 
@@ -74,7 +83,7 @@ std::optional<std::string> CoreConfiguration::getOptionValue(const std::string &
     return it->second;
   }
 
-  if (auto def = firelight::settings::coreOptionDefault(m_platformId, key)) {
+  if (auto def = firelight::defaultCoreOptionForPlatform(m_platformId, key)) {
     return def;
   }
 

@@ -1,7 +1,7 @@
 #include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
-#include <firelight/platforms/platform_service.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <QtCore/qnamespace.h>
 #include <atomic>
@@ -29,8 +29,7 @@ protected:
     })");
   }
 
-  platforms::PlatformService m_platformService;
-  SqliteControllerRepository m_repo{":memory:", m_platformService};
+  SqliteControllerRepository m_repo{":memory:"};
 };
 
 TEST_F(ControllerRepositoryTest, CreateAndListProfiles) {
@@ -100,11 +99,10 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
     ]
   })");
 
-  platforms::PlatformService platformService;
   int keyboardId = -1;
   int padId = -1;
   {
-    SqliteControllerRepository repo(dbPath, platformService);
+    SqliteControllerRepository repo(dbPath);
     const auto keyboard = repo.createProfile("ReloadKeys", DeviceType::Keyboard);
     const auto pad = repo.createProfile("ReloadPad", DeviceType::Gamepad);
     ASSERT_TRUE(keyboard);
@@ -114,7 +112,7 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
   }
 
   {
-    SqliteControllerRepository reopened(dbPath, platformService);
+    SqliteControllerRepository reopened(dbPath);
 
     const auto loadedKeyboard = reopened.getProfile(keyboardId);
     ASSERT_TRUE(loadedKeyboard);
@@ -181,7 +179,7 @@ TEST_F(ControllerRepositoryTest, ExportImportRoundTrip) {
   settings.leftStick.innerDeadzone = 0.17f;
   m_repo.setProfileAnalogSettings(src->getId(), settings);
 
-  const auto platforms = m_platformService.listPlatforms();
+  const auto platforms = platforms::listPlatforms();
   ASSERT_FALSE(platforms.empty());
   ASSERT_FALSE(platforms.front().controllerTypes.empty());
   const auto platformId = platforms.front().id;
@@ -290,7 +288,7 @@ TEST_F(ControllerRepositoryTest, GetProfileReturnsCachedInstance) {
 }
 
 TEST_F(ControllerRepositoryTest, CloneCopiesPerPlatformBindings) {
-  const auto platforms = m_platformService.listPlatforms();
+  const auto platforms = platforms::listPlatforms();
   ASSERT_FALSE(platforms.empty());
   ASSERT_FALSE(platforms.front().controllerTypes.empty());
   const auto platformId = platforms.front().id;

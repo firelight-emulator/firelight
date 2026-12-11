@@ -82,11 +82,11 @@ static int16_t inputStateCallback(unsigned port, unsigned device,
 
   const auto controllerOpt =
       currentCore->getRetropadProvider()->getRetropadForPlayerIndex(port);
-  if (!controllerOpt.has_value()) {
+  if (!controllerOpt) {
     return 0;
   }
 
-  firelight::libretro::IRetroPad *controller = controllerOpt.value();
+  firelight::libretro::IRetroPad *controller = controllerOpt.get();
 
   if (device == RETRO_DEVICE_ANALOG) {
     if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) {
@@ -330,11 +330,11 @@ bool Core::handleEnvironmentCall(unsigned int cmd, void *data) {
                                uint16_t strength) {
       const auto con =
           currentCore->getRetropadProvider()->getRetropadForPlayerIndex(port);
-      if (!con.has_value()) {
+      if (!con) {
         return true;
       }
 
-      auto controller = con.value();
+      const auto controller = con.get();
       if (effect == RETRO_RUMBLE_STRONG) {
         controller->setStrongRumble(currentCore->m_platformId, strength);
       } else if (effect == RETRO_RUMBLE_WEAK) {
@@ -596,7 +596,7 @@ bool Core::handleEnvironmentCall(unsigned int cmd, void *data) {
     (*ptr)->interface_type = RETRO_HW_RENDER_INTERFACE_VULKAN;
     (*ptr)->interface_version = RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION;
 
-    currentCore->videoReceiver->setHwRenderInterface(ptr);
+    currentCore->videoReceiver->getHwRenderInterface(ptr);
 
     auto content = *ptr;
     // ptr->interface_type = RETRO_HW_RENDER_INTERFACE_VULKAN;

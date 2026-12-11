@@ -19,6 +19,8 @@ public:
 
   void registerOption(Option option) override;
 
+  [[nodiscard]] std::vector<Option> getOptions() const override;
+
   bool anyOptionValueHasChanged() override;
 
   void setDefaultValue(const std::string &key, const std::string &value) override;
@@ -39,6 +41,11 @@ private:
   firelight::settings::SettingsService &m_settingsService;
 
   std::map<std::string, std::string> m_cache;
+  bool m_anyValueHasChanged = false;
+
+  ScopedConnection m_platformSettingChangedConnection;
+  ScopedConnection m_gameSettingChangedConnection;
+  ScopedConnection m_levelChangedConnection;
 
   std::map<std::string, Option> m_options;
   bool m_changedSinceLastChecked = false;

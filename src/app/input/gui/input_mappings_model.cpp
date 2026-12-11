@@ -1,10 +1,10 @@
 
 #include "input_mappings_model.hpp"
 
+#include <firelight/input/controller_repository.hpp>
 #include <firelight/input/gamepad_input.hpp>
+#include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
-
-#include <input/keyboard_input_handler.hpp>
 
 namespace firelight::input {
 InputMappingsModel::InputMappingsModel(QObject *parent)
@@ -66,7 +66,7 @@ void InputMappingsModel::setProfileId(const int profileId) {
   }
 
   m_profileId = profileId;
-  m_currentProfile = m_inputService->getProfile(m_profileId);
+  m_currentProfile = getGamepadProfileRepository()->getProfile(m_profileId);
   m_isKeyboard = m_currentProfile->isKeyboardProfile();
   emit profileIdChanged();
   refreshMappings();
