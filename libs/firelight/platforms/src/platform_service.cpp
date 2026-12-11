@@ -89,7 +89,7 @@ PlatformService::PlatformService() {
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
                                },
-                           .typeId = ControllerTypeId{"gb.pad"},
+                           .typeId = ControllerTypeId{"gb.builtin"},
                            .controls = pads::gameBoy()}},
   });
   m_platforms.emplace_back(Platform{
@@ -112,7 +112,7 @@ PlatformService::PlatformService() {
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
                                },
-                           .typeId = ControllerTypeId{"gbc.pad"},
+                           .typeId = ControllerTypeId{"gbc.builtin"},
                            .controls = pads::gameBoy()}},
   });
   m_platforms.emplace_back(Platform{
