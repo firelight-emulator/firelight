@@ -1,5 +1,5 @@
 #pragma once
-#include <firelight/input/gamepad_profile.hpp>
+#include "service_accessor.hpp"
 
 #include <QAbstractListModel>
 #include <QQuickItem>
@@ -24,7 +24,7 @@ public:
   Q_INVOKABLE QAbstractListModel *
   getInputMappings(const int platformId, const int controllerTypeId) const {
     const auto model = new input::InputMappingsModel();
-    model->setProfileId(m_profile->getId());
+    model->setProfileId(m_id);
     model->setPlatformId(platformId);
     model->setControllerTypeId(controllerTypeId);
 
@@ -38,7 +38,6 @@ signals:
 
 private:
   int m_id = -1;
-  std::shared_ptr<input::GamepadProfile> m_profile;
 };
 
 } // namespace firelight::gui

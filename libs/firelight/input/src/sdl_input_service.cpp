@@ -67,6 +67,48 @@ void SDLInputService::setLightColor(const int profileId, const std::optional<uin
   forEachGamepadUsingProfile(profileId, [rgb](IGamepad &gamepad) { gamepad.setLightColor(rgb); });
 }
 
+std::string SDLInputService::getProfileName(const int profileId) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->getName() : std::string{};
+}
+
+bool SDLInputService::renameProfile(const int profileId, std::string name) {
+  return m_gamepadRepository.renameProfile(profileId, std::move(name));
+}
+
+bool SDLInputService::isKeyboardProfile(const int profileId) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile && profile->isKeyboardProfile();
+}
+
+std::shared_ptr<InputMapping> SDLInputService::findMapping(const int profileId, const int platformId,
+                                                           const int controllerType) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->getMappingForPlatformAndController(platformId, controllerType) : nullptr;
+}
+
+std::optional<int> SDLInputService::getMappedInput(const int profileId, const int platformId, const int controllerType,
+                                                   const GamepadInput input) {
+  const auto mapping = findMapping(profileId, platformId, controllerType);
+  return mapping ? mapping->getMappedInput(input) : std::nullopt;
+}
+
+void SDLInputService::setMappedInput(const int profileId, const int platformId, const int controllerType,
+                                     const GamepadInput input, const int mappedInput) {
+  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
+    mapping->addMapping(input, mappedInput);
+    mapping->sync();
+  }
+}
+
+void SDLInputService::removeMappedInput(const int profileId, const int platformId, const int controllerType,
+                                        const GamepadInput input) {
+  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
+    mapping->removeMapping(input);
+    mapping->sync();
+  }
+}
+
 void SDLInputService::forEachGamepadUsingProfile(const int profileId, const std::function<void(IGamepad &)> &apply) {
   std::shared_lock lock(m_devicesMutex);
   for (const auto &gamepad : m_gamepads) {

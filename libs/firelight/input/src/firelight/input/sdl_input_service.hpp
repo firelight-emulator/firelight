@@ -83,6 +83,15 @@ public:
 
   void setLightColor(int profileId, std::optional<uint32_t> rgb) override;
 
+  std::string getProfileName(int profileId) override;
+  bool renameProfile(int profileId, std::string name) override;
+  bool isKeyboardProfile(int profileId) override;
+
+  std::optional<int> getMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
+  void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input,
+                      int mappedInput) override;
+  void removeMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
+
   void setKeyboard(std::shared_ptr<IGamepad> keyboard);
 
 private:
@@ -97,6 +106,8 @@ private:
   bool moveGamepadToPlayerIndex(int oldIndex, int newIndex);
 
   void applyPlayerOrder(const std::map<int, int> &oldToNewIndex);
+
+  std::shared_ptr<InputMapping> findMapping(int profileId, int platformId, int controllerType);
 
   std::shared_ptr<GamepadProfile> resolveProfileForGamepad(const std::shared_ptr<IGamepad> &gamepad);
 

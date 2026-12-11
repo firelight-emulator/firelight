@@ -11,6 +11,7 @@ add_library(firelight_input STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_registry.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_engine.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/gamepad_profile.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/igamepad.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/input_service.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/sqlite_controller_repository.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/keyboard_input_handler.cpp

@@ -1,6 +1,7 @@
 #include "firelight/event_dispatcher.hpp"
 
 #include <firelight/input/gamepad_key_event.hpp>
+#include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/input_service.hpp>
 #include <firelight/input/keyboard_input_handler.hpp>
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <firelight/input/binding.hpp>
+#include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/gamepad_type.hpp>
 #include <firelight/input/igamepad.hpp>
 
