@@ -1,0 +1,154 @@
+#include "fake_controller_input.hpp"
+#include "libretro/libretro.h"
+
+#include <firelight/platforms/platform_catalog.hpp>
+
+#include <gtest/gtest.h>
+#include <libretro/core_input_adapter.hpp>
+#include <libretro/gambatte_input_profile.hpp>
+#include <set>
+
+using namespace firelight;
+using namespace firelight::libretro;
+
+namespace {
+
+class RecordingCore final : public ICoreControl {
+public:
+  void setControllerPortDevice(const unsigned port, const unsigned device) override { portDevices[port] = device; }
+
+  std::map<unsigned, unsigned> portDevices;
+};
+
+controls::PortSetup setupWith(const std::string &type) { return {.ports = {{platforms::ControllerTypeId{type}}}}; }
+
+class GambatteAdapterTest : public testing::Test {
+protected:
+  controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
+  FakeControllerInput m_input{m_layouts};
+  RecordingCore m_core;
+  CoreInputAdapter m_adapter{gambatteInputProfile(), m_layouts, m_input};
+
+  void SetUp() override {
+    m_adapter.applyPorts(setupWith("gb.builtin"), m_core);
+    m_input.plugIn(0, "gb.builtin");
+  }
+
+  void runFrame() {
+    m_adapter.beginFrame();
+    m_adapter.poll();
+  }
+
+  int16_t joypad(const unsigned id, const unsigned port = 0) {
+    return m_adapter.getState(port, RETRO_DEVICE_JOYPAD, 0, id);
+  }
+};
+
+} // namespace
+
+TEST_F(GambatteAdapterTest, EachControlAnswersItsOwnRetroPadButtonAndNoOther) {
+  const std::map<std::string, unsigned> expected = {{"a", RETRO_DEVICE_ID_JOYPAD_A},
+                                                    {"b", RETRO_DEVICE_ID_JOYPAD_B},
+                                                    {"start", RETRO_DEVICE_ID_JOYPAD_START},
+                                                    {"select", RETRO_DEVICE_ID_JOYPAD_SELECT},
+                                                    {"dpad_up", RETRO_DEVICE_ID_JOYPAD_UP},
+                                                    {"dpad_down", RETRO_DEVICE_ID_JOYPAD_DOWN},
+                                                    {"dpad_left", RETRO_DEVICE_ID_JOYPAD_LEFT},
+                                                    {"dpad_right", RETRO_DEVICE_ID_JOYPAD_RIGHT}};
+
+  for (const auto &[control, retroId] : expected) {
+    m_input.plugIn(0, "gb.builtin");
+    m_input.hold(0, control);
+    runFrame();
+
+    for (unsigned id = 0; id <= RETRO_DEVICE_ID_JOYPAD_R3; ++id) {
+      EXPECT_EQ(joypad(id), id == retroId ? 1 : 0) << control << " asked as RetroPad id " << id;
+    }
+  }
+}
+
+TEST_F(GambatteAdapterTest, TheProfileCoversEveryControlOfBothPads) {
+  const auto profile = gambatteInputProfile();
+
+  for (const auto *typeId : {"gb.builtin", "gbc.builtin"}) {
+    const auto *device = profile.findDevice({typeId});
+    ASSERT_NE(device, nullptr) << typeId;
+
+    std::set<std::string> mapped;
+    for (const auto &encoding : device->encodings) {
+      mapped.insert(encoding.control.value);
+    }
+    std::set<std::string> controls;
+    for (const auto &control : platforms::findControllerType({typeId})->controls) {
+      controls.insert(control.id.value);
+    }
+    EXPECT_EQ(mapped, controls) << typeId;
+  }
+}
+
+TEST_F(GambatteAdapterTest, AnswersComeFromTheLastPoll) {
+  runFrame();
+  m_input.hold(0, "a");
+
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 0);
+  runFrame();
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 1);
+}
+
+TEST_F(GambatteAdapterTest, ASecondPollInOneFrameIsNotPassedOn) {
+  runFrame();
+  m_input.hold(0, "a");
+  m_adapter.poll();
+
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 0);
+}
+
+TEST_F(GambatteAdapterTest, ACoreThatReadsBeforePollingStillGetsThisFramesInput) {
+  m_input.hold(0, "a");
+  m_adapter.beginFrame();
+
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 1);
+}
+
+TEST_F(GambatteAdapterTest, QueriesOutsideTheProfileReadAsNothing) {
+  m_input.hold(0, "a");
+  runFrame();
+
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_X), 0);
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A, 1), 0);
+  EXPECT_EQ(m_adapter.getState(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X), 0);
+}
+
+TEST_F(GambatteAdapterTest, ASubclassedDeviceIsReadAsItsBaseDevice) {
+  m_input.hold(0, "a");
+  runFrame();
+
+  const auto subclassed = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1);
+  EXPECT_EQ(m_adapter.getState(0, subclassed, 0, RETRO_DEVICE_ID_JOYPAD_A), 1);
+}
+
+TEST_F(GambatteAdapterTest, ApplyingPortsTellsTheCoreWhatIsPluggedIn) {
+  EXPECT_EQ(m_core.portDevices.at(0), static_cast<unsigned>(RETRO_DEVICE_JOYPAD));
+
+  m_adapter.applyPorts({.ports = {{}}}, m_core);
+  EXPECT_EQ(m_core.portDevices.at(0), static_cast<unsigned>(RETRO_DEVICE_NONE));
+}
+
+TEST_F(GambatteAdapterTest, ASecondPortIsLeftUnplugged) {
+  const platforms::ControllerTypeId pad{"gb.builtin"};
+  m_adapter.applyPorts({.ports = {{pad}, {pad}}}, m_core);
+  m_input.plugIn(1, "gb.builtin");
+  m_input.hold(1, "a");
+  runFrame();
+
+  EXPECT_EQ(m_core.portDevices.at(1), static_cast<unsigned>(RETRO_DEVICE_NONE));
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A, 1), 0);
+}
+
+TEST_F(GambatteAdapterTest, AFrameForADifferentPadReadsAsNothing) {
+  m_input.plugIn(0, "n64.pad");
+  m_input.hold(0, "a");
+  runFrame();
+
+  EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 0);
+}

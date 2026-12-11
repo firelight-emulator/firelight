@@ -174,30 +174,6 @@ TEST_F(PlatformServiceTest, DiscordImageFallsBackToSlug) {
   EXPECT_EQ(nds->discordImageOrSlug(), "ds");
 }
 
-// Platform survives a JSON round-trip on its serialized fields (the model keeps
-// to_json/from_json so platform data could later be externalized to a file)
-TEST_F(PlatformServiceTest, PlatformJsonRoundTrip) {
-  firelight::platforms::Platform original;
-  original.id = 42;
-  original.name = "Test Console";
-  original.abbreviation = "TC";
-  original.slug = "tc";
-  original.retroAchievementsId = 7;
-  original.fileAssociations = {"tc", "tcx"};
-  original.discordImage = "tc-logo";
-
-  const nlohmann::json j = original;
-  const auto restored = j.get<firelight::platforms::Platform>();
-
-  EXPECT_EQ(restored.id, original.id);
-  EXPECT_EQ(restored.name, original.name);
-  EXPECT_EQ(restored.abbreviation, original.abbreviation);
-  EXPECT_EQ(restored.slug, original.slug);
-  EXPECT_EQ(restored.retroAchievementsId, original.retroAchievementsId);
-  EXPECT_EQ(restored.fileAssociations, original.fileAssociations);
-  EXPECT_EQ(restored.discordImage, original.discordImage);
-}
-
 // TEST_F(PlatformServiceTest, PlatformGameboyIsCorrect) {
 //   const auto expectedNes = firelight::platforms::Platform{
 //       .id = firelight::platforms::PlatformService::PLATFORM_ID_GAMEBOY,

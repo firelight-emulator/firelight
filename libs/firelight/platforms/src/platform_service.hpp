@@ -2,6 +2,7 @@
 
 #include <firelight/platforms/platform.hpp>
 
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -15,6 +16,8 @@ public:
 
   [[nodiscard]] const Platform *getPlatform(unsigned id) const;
   [[nodiscard]] std::span<const Platform> listPlatforms() const;
+  [[nodiscard]] const ControllerType *findControllerType(const ControllerTypeId &id) const;
+  [[nodiscard]] std::span<const ControllerType> controllerTypes() const;
   [[nodiscard]] int platformIdForExtension(const std::string &extension) const;
   [[nodiscard]] int platformIdForRcConsole(int rcConsoleId) const;
 
@@ -27,8 +30,10 @@ public:
 
 private:
   void buildExtensionIndex();
+  void buildControllerTypes();
 
   std::vector<Platform> m_platforms;
+  std::vector<ControllerType> m_controllerTypes;
   std::unordered_map<std::string, int> m_platformIdByExtension;
 };
 

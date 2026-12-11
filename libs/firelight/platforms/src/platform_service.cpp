@@ -1,5 +1,7 @@
 #include "platform_service.hpp"
 
+#include "controller_pads.hpp"
+
 #include <firelight/platforms/platform_id.hpp>
 
 #include <algorithm>
@@ -10,6 +12,11 @@
 
 namespace firelight::platforms {
 namespace {
+
+// These are the ones used by multiple platforms
+const ControllerTypeId NES_PAD{"nes.pad"};
+const ControllerTypeId MD_PAD6{"md.pad6"};
+const ControllerTypeId PCE_PAD6{"pce.pad6"};
 
 struct PlatformRcConsole {
   int platformId;
@@ -81,7 +88,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"gb.builtin"},
+                           .controls = pads::gameBoy()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_GAMEBOY_COLOR,
@@ -102,7 +111,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"gbc.builtin"},
+                           .controls = pads::gameBoy()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_GAMEBOY_ADVANCE,
@@ -128,7 +139,9 @@ PlatformService::PlatformService() {
                                       {"D-Pad Left", input::GamepadInput::DpadLeft},
                                       {"D-Pad Right", input::GamepadInput::DpadRight},
                                       {"Darken solar sensor", input::GamepadInput::L3},
-                                      {"Lighten solar sensor", input::GamepadInput::R3}}}},
+                                      {"Lighten solar sensor", input::GamepadInput::R3}},
+                           .typeId = ControllerTypeId{"gba.pad"},
+                           .controls = pads::gameBoyAdvance()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_NES,
@@ -149,7 +162,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }},
+                               },
+                           .typeId = NES_PAD,
+                           .controls = pads::nes()},
                           {.id = 3,
                            .name = "Zapper",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -158,7 +173,9 @@ PlatformService::PlatformService() {
                                {
                                    {"Trigger", input::GamepadInput::LightgunTrigger},
                                    {"Shoot off-screen", input::GamepadInput::LightgunReload},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"nes.zapper"},
+                           .controls = pads::nesZapper()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_FAMICOM_DISK_SYSTEM,
@@ -179,7 +196,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = NES_PAD,
+                           .controls = pads::nes()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_SNES,
@@ -204,7 +223,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }},
+                               },
+                           .typeId = ControllerTypeId{"snes.pad"},
+                           .controls = pads::snes()},
                           {.id = 2,
                            .name = "Mouse",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -213,7 +234,9 @@ PlatformService::PlatformService() {
                                {
                                    {"Left Button", input::GamepadInput::MouseLeft},
                                    {"Right Button", input::GamepadInput::MouseRight},
-                               }},
+                               },
+                           .typeId = ControllerTypeId{"snes.mouse"},
+                           .controls = pads::snesMouse()},
                           {.id = 3,
                            .name = "Super Scope",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -224,7 +247,9 @@ PlatformService::PlatformService() {
                                    {"Cursor", input::GamepadInput::LightgunAuxA},
                                    {"Turbo", input::GamepadInput::LightgunAuxB},
                                    {"Pause", input::GamepadInput::LightgunStart},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"snes.super_scope"},
+                           .controls = pads::superScope()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_N64,
@@ -256,7 +281,9 @@ PlatformService::PlatformService() {
                                    {"Analog Stick Down", input::GamepadInput::LeftStickDown},
                                    {"Analog Stick Left", input::GamepadInput::LeftStickLeft},
                                    {"Analog Stick Right", input::GamepadInput::LeftStickRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"n64.pad"},
+                           .controls = pads::nintendo64()}},
   });
   m_platforms.emplace_back(Platform{.id = PLATFORM_ID_GAMECUBE,
                                     .name = "GameCube",
@@ -296,7 +323,9 @@ PlatformService::PlatformService() {
                                    {"Enable microphone (hold)", input::GamepadInput::LeftTrigger},
                                    {"Change screen layout", input::GamepadInput::RightTrigger},
                                    {"Close lid", input::GamepadInput::L3},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"nds.pad"},
+                           .controls = pads::nintendoDs()}},
   });
 
   m_platforms.emplace_back(Platform{
@@ -317,7 +346,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"sg.pad"},
+                           .controls = pads::sg1000()}},
   });
 
   m_platforms.emplace_back(Platform{
@@ -338,7 +369,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }},
+                               },
+                           .typeId = ControllerTypeId{"sms.pad"},
+                           .controls = pads::masterSystem()},
                           {.id = 3,
                            .name = "Light Phaser",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -346,7 +379,9 @@ PlatformService::PlatformService() {
                            .inputs =
                                {
                                    {"Trigger", input::GamepadInput::LightgunTrigger},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"sms.light_phaser"},
+                           .controls = pads::lightPhaser()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_SEGA_GENESIS,
@@ -373,7 +408,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }},
+                               },
+                           .typeId = MD_PAD6,
+                           .controls = pads::genesis6Button()},
                           {.id = 2,
                            .name = "Mouse",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -383,7 +420,9 @@ PlatformService::PlatformService() {
                                    {"Left Button", input::GamepadInput::MouseLeft},
                                    {"Right Button", input::GamepadInput::MouseRight},
                                    {"Middle Button", input::GamepadInput::MouseMiddle},
-                               }},
+                               },
+                           .typeId = ControllerTypeId{"md.mouse"},
+                           .controls = pads::genesisMouse()},
                           {.id = 3,
                            .name = "Light Gun",
                            .imageUrl = "qrc:/images/controllers/placeholder",
@@ -394,7 +433,9 @@ PlatformService::PlatformService() {
                                    {"B", input::GamepadInput::LightgunAuxA},
                                    {"C", input::GamepadInput::LightgunAuxB},
                                    {"Start", input::GamepadInput::LightgunStart},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"md.menacer"},
+                           .controls = pads::menacer()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_SEGA_GAMEGEAR,
@@ -414,7 +455,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"gg.pad"},
+                           .controls = pads::gameGear()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_PLAYSTATION_PORTABLE,
@@ -439,7 +482,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"psp.pad"},
+                           .controls = pads::playStationPortable()}},
   });
 
   m_platforms.emplace_back(Platform{
@@ -466,7 +511,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = PCE_PAD6,
+                           .controls = pads::pcEngine6Button()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_PC_ENGINE_CD,
@@ -491,7 +538,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = PCE_PAD6,
+                           .controls = pads::pcEngine6Button()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_POKEMON_MINI,
@@ -513,7 +562,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
                                    {"Shake", input::GamepadInput::LeftBumper},
                                    {"Power", input::GamepadInput::Select},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"pkmn.pad"},
+                           .controls = pads::pokemonMini()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_WONDERSWAN,
@@ -536,7 +587,9 @@ PlatformService::PlatformService() {
                                    {"X2 (Horizontal)", input::GamepadInput::NorthFace},
                                    {"Start", input::GamepadInput::Start},
                                    {"Switch orientation", input::GamepadInput::Select},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"ws.pad"},
+                           .controls = pads::wonderSwan()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_NEOGEO_POCKET,
@@ -556,7 +609,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"ngp.pad"},
+                           .controls = pads::neoGeoPocket()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_PS1,
@@ -576,7 +631,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"ps1.dualshock"},
+                           .controls = pads::playStationDualShock()}},
   });
 
   // Modeled with legacy ids but without full controller/extension data yet
@@ -606,7 +663,9 @@ PlatformService::PlatformService() {
                                    {"Right D-Pad Down", input::GamepadInput::RightStickDown},
                                    {"Right D-Pad Left", input::GamepadInput::RightStickLeft},
                                    {"Right D-Pad Right", input::GamepadInput::RightStickRight},
-                               }}},
+                               },
+                           .typeId = ControllerTypeId{"vb.pad"},
+                           .controls = pads::virtualBoy()}},
   });
   m_platforms.emplace_back(Platform{.id = PLATFORM_ID_SEGA_SATURN, .name = "Sega Saturn", .abbreviation = "Saturn"});
   m_platforms.emplace_back(Platform{
@@ -632,7 +691,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = MD_PAD6,
+                           .controls = pads::genesis6Button()}},
   });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_SEGA_CD,
@@ -656,7 +717,9 @@ PlatformService::PlatformService() {
                                    {"D-Pad Down", input::GamepadInput::DpadDown},
                                    {"D-Pad Left", input::GamepadInput::DpadLeft},
                                    {"D-Pad Right", input::GamepadInput::DpadRight},
-                               }}},
+                               },
+                           .typeId = MD_PAD6,
+                           .controls = pads::genesis6Button()}},
   });
   m_platforms.emplace_back(Platform{.id = PLATFORM_ID_PS2, .name = "PlayStation 2", .abbreviation = "PS2"});
   m_platforms.emplace_back(
@@ -668,6 +731,7 @@ PlatformService::PlatformService() {
   }
 
   buildExtensionIndex();
+  buildControllerTypes();
 }
 
 const Platform *PlatformService::getPlatform(const unsigned id) const {
@@ -681,6 +745,23 @@ const Platform *PlatformService::getPlatform(const unsigned id) const {
 
 std::span<const Platform> PlatformService::listPlatforms() const {
   return std::span{m_platforms};
+}
+
+const ControllerType *PlatformService::findControllerType(const ControllerTypeId &id) const {
+  const auto it = std::ranges::find(m_controllerTypes, id, &ControllerType::typeId);
+  return it == m_controllerTypes.end() ? nullptr : &*it;
+}
+
+std::span<const ControllerType> PlatformService::controllerTypes() const { return std::span{m_controllerTypes}; }
+
+void PlatformService::buildControllerTypes() {
+  for (const auto &platform : m_platforms) {
+    for (const auto &type : platform.controllerTypes) {
+      if (!type.typeId.value.empty() && findControllerType(type.typeId) == nullptr) {
+        m_controllerTypes.push_back(type);
+      }
+    }
+  }
 }
 
 void PlatformService::buildExtensionIndex() {

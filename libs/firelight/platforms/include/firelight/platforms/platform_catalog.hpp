@@ -8,16 +8,17 @@ namespace firelight::platforms {
 
 [[nodiscard]] const Platform *getPlatform(unsigned id);
 
-/// @return A list of all the platforms known to the service, in no particular order
 [[nodiscard]] std::span<const Platform> listPlatforms();
+
+[[nodiscard]] const ControllerType *findControllerType(const ControllerTypeId &id);
+
+/// Only returns unique controller types so ignores ones that are used on multiple platforms
+[[nodiscard]] std::span<const ControllerType> controllerTypes();
 
 /// @param extension The file extension (without the dot) to look up the platform for
 /// @return The platform ID corresponding to the given file extension, or PLATFORM_ID_UNKNOWN if no platform is found
 [[nodiscard]] int platformIdForExtension(const std::string &extension);
 
-/// @param rcConsoleId The RetroAchievements console ID to look up the platform for
-/// @return The platform ID corresponding to the given RetroAchievements console ID, or PLATFORM_ID_UNKNOWN if no
-/// platform is found
 [[nodiscard]] int platformIdForRcConsole(int rcConsoleId);
 
 [[nodiscard]] int rcConsoleIdForPlatform(int platformId);
