@@ -1,0 +1,20 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+// Frontend audio output, receives the libretro core's audio and plays it
+class IAudioOutput {
+public:
+  virtual ~IAudioOutput() = default;
+
+  virtual size_t receive(const int16_t *data, size_t numFrames) = 0;
+  virtual void initialize(double newFreq) = 0;
+
+  virtual void setMuted(bool muted) = 0;
+  [[nodiscard]] virtual bool isMuted() const = 0;
+  virtual void setPaused(bool paused) = 0;
+  [[nodiscard]] virtual float getBufferLevel() const = 0;
+  virtual void setPlaybackRateRatio(double ratio) = 0;
+  virtual void setDynamicRateControlEnabled(bool enabled) = 0;
+};
