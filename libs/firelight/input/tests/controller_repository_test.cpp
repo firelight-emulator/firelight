@@ -273,19 +273,23 @@ TEST_F(ControllerRepositoryTest, PlatformPreferredTypeRoundTrip) {
   EXPECT_FALSE(m_repo.getPlatformPreferredType(platformId).has_value());
 }
 
-TEST_F(ControllerRepositoryTest, GameProfileOverrideRoundTrip) {
-  const auto profile = m_repo.createProfile("ForGame");
-  ASSERT_TRUE(profile);
+TEST_F(ControllerRepositoryTest, GameBindingsAreKeptPerGameDeviceKindAndType) {
+  EXPECT_TRUE(m_repo.getGameBindings("abc123", DeviceType::Gamepad).empty());
 
-  EXPECT_FALSE(m_repo.getGameProfileOverride("abc123").has_value());
+  const BindingSet padChanges{{N64_A, {pad(EastFace)}}};
+  const BindingSet keyChanges{{N64_A, {}}};
+  m_repo.setGameBindings("abc123", DeviceType::Gamepad, N64, padChanges);
+  m_repo.setGameBindings("abc123", DeviceType::Keyboard, N64, keyChanges);
 
-  m_repo.setGameProfileOverride("abc123", profile->getId());
-  const auto override = m_repo.getGameProfileOverride("abc123");
-  ASSERT_TRUE(override.has_value());
-  EXPECT_EQ(override.value(), profile->getId());
+  const auto pads = m_repo.getGameBindings("abc123", DeviceType::Gamepad);
+  ASSERT_EQ(pads.size(), 1u);
+  EXPECT_EQ(pads.at(N64), padChanges);
+  EXPECT_EQ(m_repo.getGameBindings("abc123", DeviceType::Keyboard).at(N64), keyChanges);
+  EXPECT_TRUE(m_repo.getGameBindings("other", DeviceType::Gamepad).empty());
 
-  m_repo.clearGameProfileOverride("abc123");
-  EXPECT_FALSE(m_repo.getGameProfileOverride("abc123").has_value());
+  m_repo.setGameBindings("abc123", DeviceType::Gamepad, N64, {});
+  EXPECT_TRUE(m_repo.getGameBindings("abc123", DeviceType::Gamepad).empty());
+  EXPECT_FALSE(m_repo.getGameBindings("abc123", DeviceType::Keyboard).empty());
 }
 
 TEST_F(ControllerRepositoryTest, RenameProfilePersists) {
@@ -353,7 +357,7 @@ TEST(ControllerRepositoryFileTest, BindingsAreReadBack) {
   std::filesystem::remove(dbPath, ec);
 }
 
-TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappings) {
+TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappingsAndGameOverrides) {
   const auto dbPath = tempDbPath();
   {
     // Version 1, as it was before bindings had their own table
@@ -364,6 +368,9 @@ TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappings) {
             "NOT NULL);");
     db.exec("CREATE TABLE mappings(id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL, platform_id "
             "INTEGER NOT NULL, controller_type INTEGER NOT NULL, mapping_data TEXT, created_at INTEGER NOT NULL);");
+    db.exec("CREATE TABLE game_overrides(id INTEGER PRIMARY KEY AUTOINCREMENT, content_hash TEXT NOT NULL UNIQUE, "
+            "profile_id INTEGER NOT NULL, created_at INTEGER NOT NULL);");
+    db.exec("INSERT INTO game_overrides(content_hash, profile_id, created_at) VALUES('abc', 1, 0);");
     db.exec("INSERT INTO profiles(name, created_at, updated_at) VALUES('Old', 0, 0);");
     db.exec("INSERT INTO mappings(profile_id, platform_id, controller_type, mapping_data, created_at) "
             "VALUES(1, 1, 1, '{}', 0);");
@@ -380,9 +387,11 @@ TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappings) {
 
   {
     SQLite::Database db(dbPath, SQLite::OPEN_READONLY);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 2);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 3);
     EXPECT_FALSE(db.tableExists("mappings"));
     EXPECT_TRUE(db.tableExists("bindings"));
+    EXPECT_FALSE(db.tableExists("game_overrides"));
+    EXPECT_TRUE(db.tableExists("game_bindings"));
   }
 
   std::error_code ec;

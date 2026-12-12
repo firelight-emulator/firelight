@@ -28,6 +28,7 @@ public:
   GamepadType getType() const override;
   DeviceType getDeviceType() const override;
   void setType(GamepadType type);
+  void setDeviceType(DeviceType device);
   bool disconnect() override;
   DeviceIdentifier getDeviceIdentifier() const override;
 
@@ -50,6 +51,7 @@ private:
   int m_productVersion = 0;
   int m_playerIndex = -1;
   GamepadType m_type = MICROSOFT_XBOX_ONE;
+  DeviceType m_deviceType = DeviceType::Gamepad;
   std::shared_ptr<GamepadProfile> m_profile;
   std::map<GamepadInput, int16_t> m_physical;
   std::optional<int> m_lastRumbleScale;

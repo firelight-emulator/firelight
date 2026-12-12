@@ -97,6 +97,16 @@ SqliteControllerRepository::SqliteControllerRepository(std::string dbFilePath)
                     "data TEXT NOT NULL,"
                     "UNIQUE(profile_id, controller_type));");
        }},
+      {3,
+       [this] {
+         m_db->exec("DROP TABLE IF EXISTS game_overrides;");
+         m_db->exec("CREATE TABLE IF NOT EXISTS game_bindings("
+                    "content_hash TEXT NOT NULL,"
+                    "device_kind INTEGER NOT NULL,"
+                    "controller_type TEXT NOT NULL,"
+                    "data TEXT NOT NULL,"
+                    "UNIQUE(content_hash, device_kind, controller_type));");
+       }},
   };
 
   try {
@@ -569,46 +579,6 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
   return profile;
 }
 
-std::optional<int> SqliteControllerRepository::getGameProfileOverride(const std::string &contentHash) const {
-  std::lock_guard lock(m_mutex);
-  try {
-    SQLite::Statement query(*m_db, "SELECT profile_id FROM game_overrides WHERE content_hash = :hash;");
-    query.bind(":hash", contentHash);
-    if (query.executeStep()) {
-      return query.getColumn("profile_id").getInt();
-    }
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to read game override for {}: {}", contentHash, e.what());
-  }
-
-  return std::nullopt;
-}
-
-void SqliteControllerRepository::setGameProfileOverride(const std::string &contentHash, const int profileId) {
-  std::lock_guard lock(m_mutex);
-  try {
-    SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO game_overrides(content_hash, profile_id, created_at) "
-                                   "VALUES(:hash, :profileId, :createdAt);");
-    query.bind(":hash", contentHash);
-    query.bind(":profileId", profileId);
-    query.bind(":createdAt", nowMs());
-    query.exec();
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to set game override for {}: {}", contentHash, e.what());
-  }
-}
-
-void SqliteControllerRepository::clearGameProfileOverride(const std::string &contentHash) {
-  std::lock_guard lock(m_mutex);
-  try {
-    SQLite::Statement query(*m_db, "DELETE FROM game_overrides WHERE content_hash = :hash;");
-    query.bind(":hash", contentHash);
-    query.exec();
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to clear game override for {}: {}", contentHash, e.what());
-  }
-}
-
 void SqliteControllerRepository::saveBindings(const int profileId, const platforms::ControllerTypeId &type,
                                               const BindingSet &overrides) {
   std::lock_guard lock(m_mutex);
@@ -629,6 +599,51 @@ void SqliteControllerRepository::saveBindings(const int profileId, const platfor
     query.exec();
   } catch (const std::exception &e) {
     spdlog::error("Failed to save {} bindings for profile {}: {}", type.value, profileId, e.what());
+  }
+}
+std::map<platforms::ControllerTypeId, BindingSet>
+SqliteControllerRepository::getGameBindings(const std::string &contentHash, const DeviceType device) const {
+  std::lock_guard lock(m_mutex);
+  std::map<platforms::ControllerTypeId, BindingSet> result;
+  try {
+    SQLite::Statement query(*m_db, "SELECT controller_type, data FROM game_bindings "
+                                   "WHERE content_hash = :hash AND device_kind = :kind;");
+    query.bind(":hash", contentHash);
+    query.bind(":kind", static_cast<int>(device));
+    while (query.executeStep()) {
+      const auto data = nlohmann::json::parse(query.getColumn("data").getString(), nullptr, false);
+      result[platforms::ControllerTypeId{query.getColumn("controller_type").getString()}] = bindingSetFromJson(data);
+    }
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to read game bindings for {}: {}", contentHash, e.what());
+  }
+  return result;
+}
+
+void SqliteControllerRepository::setGameBindings(const std::string &contentHash, const DeviceType device,
+                                                 const platforms::ControllerTypeId &type,
+                                                 const BindingSet &changes) {
+  std::lock_guard lock(m_mutex);
+  try {
+    if (changes.empty()) {
+      SQLite::Statement query(*m_db, "DELETE FROM game_bindings WHERE content_hash = :hash AND device_kind = :kind "
+                                     "AND controller_type = :type;");
+      query.bind(":hash", contentHash);
+      query.bind(":kind", static_cast<int>(device));
+      query.bind(":type", type.value);
+      query.exec();
+      return;
+    }
+
+    SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO game_bindings(content_hash, device_kind, controller_type, "
+                                   "data) VALUES(:hash, :kind, :type, :data);");
+    query.bind(":hash", contentHash);
+    query.bind(":kind", static_cast<int>(device));
+    query.bind(":type", type.value);
+    query.bind(":data", bindingSetToJson(changes).dump());
+    query.exec();
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to save {} game bindings for {}: {}", type.value, contentHash, e.what());
   }
 }
 } // namespace firelight::input

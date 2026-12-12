@@ -37,9 +37,10 @@ public:
   void clearPlatformPreferredType(int platformId) override;
   [[nodiscard]] std::optional<int> getPlatformPreferredType(int platformId) const override;
 
-  [[nodiscard]] std::optional<int> getGameProfileOverride(const std::string &contentHash) const override;
-  void setGameProfileOverride(const std::string &contentHash, int profileId) override;
-  void clearGameProfileOverride(const std::string &contentHash) override;
+  [[nodiscard]] std::map<platforms::ControllerTypeId, BindingSet> getGameBindings(const std::string &contentHash,
+                                                                                  DeviceType device) const override;
+  void setGameBindings(const std::string &contentHash, DeviceType device, const platforms::ControllerTypeId &type,
+                       const BindingSet &changes) override;
 
 private:
   std::string m_dbFilePath;

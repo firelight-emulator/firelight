@@ -165,6 +165,55 @@ TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {
   EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
 }
 
+TEST_F(ControllerInputTest, AGamesChangesGoOnTopOfTheProfile) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.setGameBinding("zelda", DeviceType::Gamepad, N64_PAD, BindTarget{platforms::ControlId{"a"}},
+                           {Binding{.source = {.type = SourceType::Button, .code = EastFace}}});
+  m_service.applyGameContext("zelda", -1);
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.setInput(7, WestFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0); // the game moved A
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "b"), 1); // B is still the profile's
+
+  m_service.setInput(7, EastFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+
+  m_service.clearGameContext();
+  m_service.setInput(7, EastFace, 0);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1); // back to south
+}
+
+TEST_F(ControllerInputTest, ChangingTheRunningGamesBindingsAppliesOnTheNextPoll) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.applyGameContext("zelda", -1);
+  m_service.setInput(7, SouthFace, 32767);
+
+  m_service.setGameBinding("zelda", DeviceType::Gamepad, N64_PAD, BindTarget{platforms::ControlId{"a"}}, {});
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+}
+
+TEST_F(ControllerInputTest, OnlyTheRunningGamesChangesForTheDevicesKindApply) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+  const BindTarget a{platforms::ControlId{"a"}};
+  m_service.setGameBinding("zelda", DeviceType::Keyboard, N64_PAD, a, {});
+  m_service.setGameBinding("mario", DeviceType::Gamepad, N64_PAD, a, {});
+  m_service.applyGameContext("zelda", -1);
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+}
+
 TEST_F(ControllerInputTest, EachPadDrivesItsOwnPort) {
   m_service.addGamepad(std::make_shared<TestGamepad>(7));
   m_service.addGamepad(std::make_shared<TestGamepad>(8));

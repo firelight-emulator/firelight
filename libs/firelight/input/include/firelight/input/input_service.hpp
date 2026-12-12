@@ -93,6 +93,14 @@ public:
   virtual void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
                            std::vector<Binding> bindings) = 0;
   virtual void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
+
+  [[nodiscard]] virtual BindingSet getGameChanges(const std::string &contentHash, DeviceType device,
+                                                  const platforms::ControllerTypeId &type) = 0;
+  virtual void setGameBinding(const std::string &contentHash, DeviceType device,
+                              const platforms::ControllerTypeId &type, const BindTarget &target,
+                              std::vector<Binding> bindings) = 0;
+  virtual void resetGameBinding(const std::string &contentHash, DeviceType device,
+                                const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
 };
 
 } // namespace firelight::input

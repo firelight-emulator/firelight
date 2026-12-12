@@ -1,10 +1,12 @@
 #pragma once
 
 #include <firelight/input/analog_settings.hpp>
+#include <firelight/input/binding.hpp>
 #include <firelight/input/device_identifier.hpp>
 #include <firelight/input/device_info.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,11 +58,13 @@ public:
   virtual void clearPlatformPreferredType(int platformId) = 0;
   virtual std::optional<int> getPlatformPreferredType(int platformId) const = 0;
 
-  // --- Per-game profile overrides (keyed by library content hash) ---
-  virtual std::optional<int> getGameProfileOverride(const std::string &contentHash) const = 0;
+  // --- Per-game bindings (keyed by library content hash) ---
+  // Changes a game makes on top of each device's profile, for every device of one kind
 
-  virtual void setGameProfileOverride(const std::string &contentHash, int profileId) = 0;
+  [[nodiscard]] virtual std::map<platforms::ControllerTypeId, BindingSet> getGameBindings(const std::string &contentHash,
+                                                                                          DeviceType device) const = 0;
 
-  virtual void clearGameProfileOverride(const std::string &contentHash) = 0;
+  virtual void setGameBindings(const std::string &contentHash, DeviceType device,
+                               const platforms::ControllerTypeId &type, const BindingSet &changes) = 0;
 };
 } // namespace firelight::input
