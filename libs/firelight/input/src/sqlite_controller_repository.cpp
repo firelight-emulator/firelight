@@ -107,6 +107,17 @@ SqliteControllerRepository::SqliteControllerRepository(std::string dbFilePath)
                     "data TEXT NOT NULL,"
                     "UNIQUE(content_hash, device_kind, controller_type));");
        }},
+      {4,
+       [this] {
+         // Nothing wrote the old table, so dropping it loses nothing
+         m_db->exec("DROP TABLE IF EXISTS game_bindings;");
+         m_db->exec("CREATE TABLE game_bindings("
+                    "profile_id INTEGER NOT NULL,"
+                    "content_hash TEXT NOT NULL,"
+                    "controller_type TEXT NOT NULL,"
+                    "data TEXT NOT NULL,"
+                    "UNIQUE(profile_id, content_hash, controller_type));");
+       }},
   };
 
   try {
@@ -246,9 +257,28 @@ void SqliteControllerRepository::loadProfileContents(const std::shared_ptr<Gamep
     spdlog::error("Failed to read bindings for profile {}: {}", profile->getId(), e.what());
   }
 
+  try {
+    SQLite::Statement query(*m_db, "SELECT content_hash, controller_type, data FROM game_bindings "
+                                   "WHERE profile_id = :profileId;");
+    query.bind(":profileId", profile->getId());
+    while (query.executeStep()) {
+      const auto data = nlohmann::json::parse(query.getColumn("data").getString(), nullptr, false);
+      profile->setGameOverrides(query.getColumn("content_hash").getString(),
+                                platforms::ControllerTypeId{query.getColumn("controller_type").getString()},
+                                bindingSetFromJson(data));
+    }
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to read game bindings for profile {}: {}", profile->getId(), e.what());
+  }
+
   profile->setBindingsSync([id = profile->getId(), this](const platforms::ControllerTypeId &type,
                                                           const BindingSet &overrides) {
     saveBindings(id, type, overrides);
+  });
+  profile->setGameBindingsSync([id = profile->getId(), this](const std::string &game,
+                                                              const platforms::ControllerTypeId &type,
+                                                              const BindingSet &overrides) {
+    saveGameBindings(id, game, type, overrides);
   });
 
   const auto syncShortcuts = [id = profile->getId(), this](const ShortcutMapping &mapping) {
@@ -416,6 +446,12 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::cloneProfile(const i
     clone->setOverrides(type, std::move(overrides));
   }
 
+  for (auto &[game, types] : source->getAllGameOverrides()) {
+    for (auto &[type, overrides] : types) {
+      clone->setGameOverrides(game, type, std::move(overrides));
+    }
+  }
+
   if (source->getShortcutMapping() && clone->getShortcutMapping()) {
     clone->getShortcutMapping()->deserialize(source->getShortcutMapping()->serialize());
     clone->getShortcutMapping()->sync();
@@ -435,6 +471,7 @@ bool SqliteControllerRepository::deleteProfile(const int id) {
 
   try {
     for (const char *sql : {"DELETE FROM profiles WHERE id = :id;", "DELETE FROM bindings WHERE profile_id = :id;",
+                            "DELETE FROM game_bindings WHERE profile_id = :id;",
                             "DELETE FROM shortcuts WHERE profile_id = :id;"}) {
       SQLite::Statement query(*m_db, sql);
       query.bind(":id", id);
@@ -522,12 +559,22 @@ std::string SqliteControllerRepository::exportProfile(const int id) {
     bindings.push_back({{"controller_type", type.value}, {"data", bindingSetToJson(overrides)}});
   }
 
+  nlohmann::json games = nlohmann::json::array();
+  for (const auto &[game, types] : profile->getAllGameOverrides()) {
+    nlohmann::json gameBindings = nlohmann::json::array();
+    for (const auto &[type, overrides] : types) {
+      gameBindings.push_back({{"controller_type", type.value}, {"data", bindingSetToJson(overrides)}});
+    }
+    games.push_back({{"game", game}, {"bindings", gameBindings}});
+  }
+
   nlohmann::json j;
   j["version"] = 4;
   j["name"] = profile->getName();
   j["keyboard"] = profile->isKeyboardProfile();
   j["analog"] = profile->getDefaultAnalogSettings();
   j["bindings"] = bindings;
+  j["games"] = games;
   if (profile->getShortcutMapping()) {
     j["shortcuts"] = profile->getShortcutMapping()->serialize();
   }
@@ -571,6 +618,23 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
     }
   }
 
+  if (j.contains("games") && j.at("games").is_array()) {
+    for (const auto &game : j.at("games")) {
+      if (!game.is_object() || !game.contains("game") || !game.at("game").is_string() || !game.contains("bindings") ||
+          !game.at("bindings").is_array()) {
+        continue;
+      }
+      for (const auto &item : game.at("bindings")) {
+        if (!item.is_object() || !item.contains("controller_type") || !item.contains("data")) {
+          continue;
+        }
+        profile->setGameOverrides(game.at("game").get<std::string>(),
+                                  platforms::ControllerTypeId{item.at("controller_type").get<std::string>()},
+                                  bindingSetFromJson(item.at("data")));
+      }
+    }
+  }
+
   if (j.contains("shortcuts") && profile->getShortcutMapping()) {
     profile->getShortcutMapping()->deserialize(j.at("shortcuts").get<std::string>());
     profile->getShortcutMapping()->sync();
@@ -601,49 +665,32 @@ void SqliteControllerRepository::saveBindings(const int profileId, const platfor
     spdlog::error("Failed to save {} bindings for profile {}: {}", type.value, profileId, e.what());
   }
 }
-std::map<platforms::ControllerTypeId, BindingSet>
-SqliteControllerRepository::getGameBindings(const std::string &contentHash, const DeviceType device) const {
-  std::lock_guard lock(m_mutex);
-  std::map<platforms::ControllerTypeId, BindingSet> result;
-  try {
-    SQLite::Statement query(*m_db, "SELECT controller_type, data FROM game_bindings "
-                                   "WHERE content_hash = :hash AND device_kind = :kind;");
-    query.bind(":hash", contentHash);
-    query.bind(":kind", static_cast<int>(device));
-    while (query.executeStep()) {
-      const auto data = nlohmann::json::parse(query.getColumn("data").getString(), nullptr, false);
-      result[platforms::ControllerTypeId{query.getColumn("controller_type").getString()}] = bindingSetFromJson(data);
-    }
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to read game bindings for {}: {}", contentHash, e.what());
-  }
-  return result;
-}
 
-void SqliteControllerRepository::setGameBindings(const std::string &contentHash, const DeviceType device,
-                                                 const platforms::ControllerTypeId &type,
-                                                 const BindingSet &changes) {
+void SqliteControllerRepository::saveGameBindings(const int profileId, const std::string &game,
+                                                  const platforms::ControllerTypeId &type,
+                                                  const BindingSet &overrides) {
   std::lock_guard lock(m_mutex);
   try {
-    if (changes.empty()) {
-      SQLite::Statement query(*m_db, "DELETE FROM game_bindings WHERE content_hash = :hash AND device_kind = :kind "
-                                     "AND controller_type = :type;");
-      query.bind(":hash", contentHash);
-      query.bind(":kind", static_cast<int>(device));
+    if (overrides.empty()) {
+      SQLite::Statement query(*m_db, "DELETE FROM game_bindings WHERE profile_id = :profileId "
+                                     "AND content_hash = :game AND controller_type = :type;");
+      query.bind(":profileId", profileId);
+      query.bind(":game", game);
       query.bind(":type", type.value);
       query.exec();
       return;
     }
 
-    SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO game_bindings(content_hash, device_kind, controller_type, "
-                                   "data) VALUES(:hash, :kind, :type, :data);");
-    query.bind(":hash", contentHash);
-    query.bind(":kind", static_cast<int>(device));
+    SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO game_bindings(profile_id, content_hash, controller_type, "
+                                   "data) VALUES(:profileId, :game, :type, :data);");
+    query.bind(":profileId", profileId);
+    query.bind(":game", game);
     query.bind(":type", type.value);
-    query.bind(":data", bindingSetToJson(changes).dump());
+    query.bind(":data", bindingSetToJson(overrides).dump());
     query.exec();
   } catch (const std::exception &e) {
-    spdlog::error("Failed to save {} game bindings for {}: {}", type.value, contentHash, e.what());
+    spdlog::error("Failed to save {} bindings for game {} on profile {}: {}", type.value, game, profileId, e.what());
   }
 }
+
 } // namespace firelight::input

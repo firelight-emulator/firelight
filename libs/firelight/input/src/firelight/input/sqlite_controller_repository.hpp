@@ -37,10 +37,6 @@ public:
   void clearPlatformPreferredType(int platformId) override;
   [[nodiscard]] std::optional<int> getPlatformPreferredType(int platformId) const override;
 
-  [[nodiscard]] std::map<platforms::ControllerTypeId, BindingSet> getGameBindings(const std::string &contentHash,
-                                                                                  DeviceType device) const override;
-  void setGameBindings(const std::string &contentHash, DeviceType device, const platforms::ControllerTypeId &type,
-                       const BindingSet &changes) override;
 
 private:
   std::string m_dbFilePath;
@@ -48,6 +44,8 @@ private:
   mutable std::recursive_mutex m_mutex;
 
   void saveBindings(int profileId, const platforms::ControllerTypeId &type, const BindingSet &overrides);
+  void saveGameBindings(int profileId, const std::string &game, const platforms::ControllerTypeId &type,
+                        const BindingSet &overrides);
   void loadProfileContents(const std::shared_ptr<GamepadProfile> &profile);
 
   std::vector<std::shared_ptr<GamepadProfile>> m_profiles{};

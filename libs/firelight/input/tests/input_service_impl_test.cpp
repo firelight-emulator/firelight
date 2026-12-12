@@ -260,19 +260,23 @@ TEST_F(InputServiceImplTest, APadSetToAKeyboardProfileGetsItsOwn) {
   EXPECT_TRUE(keyProfile->isKeyboardProfile());
 }
 
-TEST_F(InputServiceImplTest, AGamesChangesAreSavedPerKindOfDevice) {
+TEST_F(InputServiceImplTest, AGamesChangesAreKeptOnTheProfile) {
   input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  const auto profile = m_repo.createProfile("Pad");
+  const auto other = m_repo.createProfile("Other");
+  ASSERT_TRUE(profile && other);
   const platforms::ControllerTypeId n64{"n64.pad"};
   const input::BindTarget a{platforms::ControlId{"a"}};
   const input::Binding east{.source = {.type = input::SourceType::Button, .code = input::EastFace}};
 
-  inputService.setGameBinding("hashX", DeviceType::Gamepad, n64, a, {east});
-  EXPECT_EQ(inputService.getGameChanges("hashX", DeviceType::Gamepad, n64),
-            (input::BindingSet{{a, {east}}}));
-  EXPECT_TRUE(inputService.getGameChanges("hashX", DeviceType::Keyboard, n64).empty());
+  inputService.setGameBinding(profile->getId(), "hashX", n64, a, {east});
 
-  inputService.resetGameBinding("hashX", DeviceType::Gamepad, n64, a);
-  EXPECT_TRUE(inputService.getGameChanges("hashX", DeviceType::Gamepad, n64).empty());
+  EXPECT_EQ(inputService.getGameChanges(profile->getId(), "hashX", n64), (input::BindingSet{{a, {east}}}));
+  EXPECT_EQ(inputService.gamesWithChanges(profile->getId()), std::vector<std::string>{"hashX"});
+  EXPECT_TRUE(inputService.getGameChanges(other->getId(), "hashX", n64).empty());
+
+  inputService.resetGameBinding(profile->getId(), "hashX", n64, a);
+  EXPECT_TRUE(inputService.gamesWithChanges(profile->getId()).empty());
 }
 
 TEST_F(InputServiceImplTest, AddGamepadPublishesConnectedEvent) {

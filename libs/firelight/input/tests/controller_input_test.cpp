@@ -166,9 +166,10 @@ TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {
 }
 
 TEST_F(ControllerInputTest, AGamesChangesGoOnTopOfTheProfile) {
-  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
   m_portSetup.set(portsOf({N64_PAD}));
-  m_service.setGameBinding("zelda", DeviceType::Gamepad, N64_PAD, BindTarget{platforms::ControlId{"a"}},
+  m_service.setGameBinding(pad->getProfile()->getId(), "zelda", N64_PAD, BindTarget{platforms::ControlId{"a"}},
                            {Binding{.source = {.type = SourceType::Button, .code = EastFace}}});
   m_service.applyGameContext("zelda", -1);
 
@@ -189,29 +190,38 @@ TEST_F(ControllerInputTest, AGamesChangesGoOnTopOfTheProfile) {
 }
 
 TEST_F(ControllerInputTest, ChangingTheRunningGamesBindingsAppliesOnTheNextPoll) {
-  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
   m_portSetup.set(portsOf({N64_PAD}));
   m_service.applyGameContext("zelda", -1);
   m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+  ASSERT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
 
-  m_service.setGameBinding("zelda", DeviceType::Gamepad, N64_PAD, BindTarget{platforms::ControlId{"a"}}, {});
+  m_service.setGameBinding(pad->getProfile()->getId(), "zelda", N64_PAD, BindTarget{platforms::ControlId{"a"}}, {});
   m_service.poll();
 
   EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
 }
 
-TEST_F(ControllerInputTest, OnlyTheRunningGamesChangesForTheDevicesKindApply) {
-  m_service.addGamepad(std::make_shared<TestGamepad>(7));
-  m_portSetup.set(portsOf({N64_PAD}));
+TEST_F(ControllerInputTest, AGamesChangesOnlyReachPadsUsingThatProfile) {
+  const auto first = std::make_shared<TestGamepad>(7, 1);
+  const auto second = std::make_shared<TestGamepad>(8, 2);
+  m_service.addGamepad(first);
+  m_service.addGamepad(second);
+  ASSERT_NE(first->getProfile()->getId(), second->getProfile()->getId());
+  m_portSetup.set(portsOf({N64_PAD, N64_PAD}));
   const BindTarget a{platforms::ControlId{"a"}};
-  m_service.setGameBinding("zelda", DeviceType::Keyboard, N64_PAD, a, {});
-  m_service.setGameBinding("mario", DeviceType::Gamepad, N64_PAD, a, {});
+  m_service.setGameBinding(first->getProfile()->getId(), "zelda", N64_PAD, a, {});
+  m_service.setGameBinding(second->getProfile()->getId(), "mario", N64_PAD, a, {});
   m_service.applyGameContext("zelda", -1);
 
   m_service.setInput(7, SouthFace, 32767);
+  m_service.setInput(8, SouthFace, 32767);
   m_service.poll();
 
-  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "a"), 1);
 }
 
 TEST_F(ControllerInputTest, EachPadDrivesItsOwnPort) {

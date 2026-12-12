@@ -207,6 +207,18 @@ TEST_F(ControllerRepositoryTest, ExportImportRoundTrip) {
   EXPECT_EQ(imported->getAllOverrides(), src->getAllOverrides());
 }
 
+TEST_F(ControllerRepositoryTest, ExportImportKeepsGameBindings) {
+  const auto src = m_repo.createProfile("WithGames");
+  ASSERT_TRUE(src);
+  src->setGameBindings("zelda", N64, N64_A, {pad(EastFace)});
+  src->setGameBindings("mario", N64, N64_A, {});
+
+  const auto imported = m_repo.importProfile(m_repo.exportProfile(src->getId()));
+
+  ASSERT_TRUE(imported);
+  EXPECT_EQ(imported->getAllGameOverrides(), src->getAllGameOverrides());
+}
+
 TEST_F(ControllerRepositoryTest, ExportImportKeepsAKeyboardProfileAKeyboardProfile) {
   const auto src = m_repo.createProfile("Keys", DeviceType::Keyboard);
   ASSERT_TRUE(src);
@@ -273,25 +285,6 @@ TEST_F(ControllerRepositoryTest, PlatformPreferredTypeRoundTrip) {
   EXPECT_FALSE(m_repo.getPlatformPreferredType(platformId).has_value());
 }
 
-TEST_F(ControllerRepositoryTest, GameBindingsAreKeptPerGameDeviceKindAndType) {
-  EXPECT_TRUE(m_repo.getGameBindings("abc123", DeviceType::Gamepad).empty());
-
-  const BindingSet padChanges{{N64_A, {pad(EastFace)}}};
-  const BindingSet keyChanges{{N64_A, {}}};
-  m_repo.setGameBindings("abc123", DeviceType::Gamepad, N64, padChanges);
-  m_repo.setGameBindings("abc123", DeviceType::Keyboard, N64, keyChanges);
-
-  const auto pads = m_repo.getGameBindings("abc123", DeviceType::Gamepad);
-  ASSERT_EQ(pads.size(), 1u);
-  EXPECT_EQ(pads.at(N64), padChanges);
-  EXPECT_EQ(m_repo.getGameBindings("abc123", DeviceType::Keyboard).at(N64), keyChanges);
-  EXPECT_TRUE(m_repo.getGameBindings("other", DeviceType::Gamepad).empty());
-
-  m_repo.setGameBindings("abc123", DeviceType::Gamepad, N64, {});
-  EXPECT_TRUE(m_repo.getGameBindings("abc123", DeviceType::Gamepad).empty());
-  EXPECT_FALSE(m_repo.getGameBindings("abc123", DeviceType::Keyboard).empty());
-}
-
 TEST_F(ControllerRepositoryTest, RenameProfilePersists) {
   const auto profile = m_repo.createProfile("Old Name");
   ASSERT_TRUE(profile);
@@ -329,6 +322,17 @@ TEST_F(ControllerRepositoryTest, CloneCopiesBindings) {
   EXPECT_FALSE(src->getOverrides(N64).empty());
 }
 
+TEST_F(ControllerRepositoryTest, CloneCopiesGameBindings) {
+  const auto src = m_repo.createProfile("GameSrc");
+  ASSERT_TRUE(src);
+  src->setGameBindings("zelda", N64, N64_A, {pad(EastFace)});
+
+  const auto clone = m_repo.cloneProfile(src->getId(), "GameClone");
+
+  ASSERT_TRUE(clone);
+  EXPECT_EQ(clone->getAllGameOverrides(), src->getAllGameOverrides());
+}
+
 TEST(ControllerRepositoryFileTest, BindingsAreReadBack) {
   const auto dbPath = tempDbPath();
 
@@ -351,6 +355,90 @@ TEST(ControllerRepositoryFileTest, BindingsAreReadBack) {
     const auto overrides = profile->getAllOverrides();
     ASSERT_EQ(overrides.size(), 1u); // the reset SNES type left nothing behind
     EXPECT_EQ(overrides.at(N64).at(N64_A), std::vector{pad(EastFace)});
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, GameBindingsAreReadBackForTheirProfile) {
+  const auto dbPath = tempDbPath();
+
+  int id = -1;
+  int otherId = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("Bound");
+    const auto other = repo.createProfile("Other");
+    ASSERT_TRUE(profile && other);
+    id = profile->getId();
+    otherId = other->getId();
+    profile->setGameBindings("zelda", N64, N64_A, {pad(EastFace)});
+    profile->setGameBindings("mario", N64, N64_A, {pad(EastFace)});
+    profile->resetGameBinding("mario", N64, N64_A);
+  }
+
+  {
+    SqliteControllerRepository reopened(dbPath);
+    const auto profile = reopened.getProfile(id);
+    ASSERT_TRUE(profile);
+    EXPECT_EQ(profile->gamesWithOverrides(), std::vector<std::string>{"zelda"});
+    EXPECT_EQ(profile->getGameOverrides("zelda", N64).at(N64_A), std::vector{pad(EastFace)});
+    EXPECT_TRUE(reopened.getProfile(otherId)->gamesWithOverrides().empty());
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, DeletingAProfileDeletesItsGameBindings) {
+  const auto dbPath = tempDbPath();
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("Doomed");
+    ASSERT_TRUE(profile);
+    profile->setGameBindings("zelda", N64, N64_A, {pad(EastFace)});
+    repo.deleteProfile(profile->getId());
+  }
+  {
+    SQLite::Database db(dbPath);
+    EXPECT_EQ(db.execAndGet("SELECT COUNT(*) FROM game_bindings").getInt(), 0);
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, GameBindingsFromBeforeProfilesOwnedThemAreDropped) {
+  const auto dbPath = tempDbPath();
+  { SqliteControllerRepository fresh(dbPath); }
+  {
+    // Back to version 3
+    SQLite::Database db(dbPath, SQLite::OPEN_READWRITE);
+    db.exec("DROP TABLE game_bindings;");
+    db.exec("CREATE TABLE game_bindings(content_hash TEXT NOT NULL, device_kind INTEGER NOT NULL, "
+            "controller_type TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(content_hash, device_kind, controller_type));");
+    db.exec("INSERT INTO game_bindings VALUES('zelda', 0, 'n64.pad', '[]');");
+    db.exec("PRAGMA user_version = 3;");
+  }
+
+  int id = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("After");
+    ASSERT_TRUE(profile);
+    id = profile->getId();
+    profile->setGameBindings("mario", N64, N64_A, {pad(EastFace)});
+  }
+
+  {
+    SQLite::Database db(dbPath);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 4);
+    SQLite::Statement rows(db, "SELECT profile_id, content_hash FROM game_bindings;");
+    ASSERT_TRUE(rows.executeStep());
+    EXPECT_EQ(rows.getColumn(0).getInt(), id);
+    EXPECT_EQ(rows.getColumn(1).getString(), "mario");
+    EXPECT_FALSE(rows.executeStep()); // zelda's row went with the old table
   }
 
   std::error_code ec;
@@ -387,7 +475,7 @@ TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappingsAndGameOv
 
   {
     SQLite::Database db(dbPath, SQLite::OPEN_READONLY);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 3);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 4);
     EXPECT_FALSE(db.tableExists("mappings"));
     EXPECT_TRUE(db.tableExists("bindings"));
     EXPECT_FALSE(db.tableExists("game_overrides"));

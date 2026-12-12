@@ -78,11 +78,12 @@ public:
   void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
                    std::vector<Binding> bindings) override;
   void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) override;
-  BindingSet getGameChanges(const std::string &contentHash, DeviceType device,
+  BindingSet getGameChanges(int profileId, const std::string &contentHash,
                             const platforms::ControllerTypeId &type) override;
-  void setGameBinding(const std::string &contentHash, DeviceType device, const platforms::ControllerTypeId &type,
+  std::vector<std::string> gamesWithChanges(int profileId) override;
+  void setGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
                       const BindTarget &target, std::vector<Binding> bindings) override;
-  void resetGameBinding(const std::string &contentHash, DeviceType device, const platforms::ControllerTypeId &type,
+  void resetGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
                         const BindTarget &target) override;
 
   void setKeyboard(std::shared_ptr<IGamepad> keyboard);
@@ -120,20 +121,13 @@ private:
   void publishConnected(const std::shared_ptr<IGamepad> &gamepad);
   void publishDisconnected(int playerIndex);
 
-  using GameChanges = std::map<std::pair<DeviceType, platforms::ControllerTypeId>, BindingSet>;
-
-  [[nodiscard]] std::shared_ptr<const GameChanges> loadGameChanges(const std::string &contentHash) const;
-  void changeGameBinding(const std::string &contentHash, DeviceType device, const platforms::ControllerTypeId &type,
-                         const std::function<void(BindingSet &)> &change);
-
   void forEachGamepadUsingProfile(int profileId, const std::function<void(IGamepad &)> &apply);
 
   IControllerRepository &m_gamepadRepository;
 
   mutable std::shared_mutex m_devicesMutex;
 
-  std::optional<std::string> m_gameHash;
-  std::shared_ptr<const GameChanges> m_gameChanges;
+  std::string m_gameHash;
   std::map<int, int> m_sessionPreferredTypes;
   PlayerSlots m_slots;
 

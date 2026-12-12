@@ -94,12 +94,12 @@ public:
                            std::vector<Binding> bindings) = 0;
   virtual void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
 
-  [[nodiscard]] virtual BindingSet getGameChanges(const std::string &contentHash, DeviceType device,
+  [[nodiscard]] virtual BindingSet getGameChanges(int profileId, const std::string &contentHash,
                                                   const platforms::ControllerTypeId &type) = 0;
-  virtual void setGameBinding(const std::string &contentHash, DeviceType device,
-                              const platforms::ControllerTypeId &type, const BindTarget &target,
-                              std::vector<Binding> bindings) = 0;
-  virtual void resetGameBinding(const std::string &contentHash, DeviceType device,
+  [[nodiscard]] virtual std::vector<std::string> gamesWithChanges(int profileId) = 0;
+  virtual void setGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
+                              const BindTarget &target, std::vector<Binding> bindings) = 0;
+  virtual void resetGameBinding(int profileId, const std::string &contentHash,
                                 const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
 };
 

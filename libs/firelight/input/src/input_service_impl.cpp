@@ -102,47 +102,30 @@ void InputServiceImpl::resetBinding(const int profileId, const platforms::Contro
   }
 }
 
-BindingSet InputServiceImpl::getGameChanges(const std::string &contentHash, const DeviceType device,
+BindingSet InputServiceImpl::getGameChanges(const int profileId, const std::string &contentHash,
                                             const platforms::ControllerTypeId &type) {
-  auto all = m_gamepadRepository.getGameBindings(contentHash, device);
-  const auto it = all.find(type);
-  return it == all.end() ? BindingSet{} : std::move(it->second);
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->getGameOverrides(contentHash, type) : BindingSet{};
 }
 
-void InputServiceImpl::setGameBinding(const std::string &contentHash, const DeviceType device,
+std::vector<std::string> InputServiceImpl::gamesWithChanges(const int profileId) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->gamesWithOverrides() : std::vector<std::string>{};
+}
+
+void InputServiceImpl::setGameBinding(const int profileId, const std::string &contentHash,
                                       const platforms::ControllerTypeId &type, const BindTarget &target,
                                       std::vector<Binding> bindings) {
-  changeGameBinding(contentHash, device, type, [&](BindingSet &changes) { changes[target] = std::move(bindings); });
+  if (const auto profile = m_gamepadRepository.getProfile(profileId)) {
+    profile->setGameBindings(contentHash, type, target, std::move(bindings));
+  }
 }
 
-void InputServiceImpl::resetGameBinding(const std::string &contentHash, const DeviceType device,
+void InputServiceImpl::resetGameBinding(const int profileId, const std::string &contentHash,
                                         const platforms::ControllerTypeId &type, const BindTarget &target) {
-  changeGameBinding(contentHash, device, type, [&](BindingSet &changes) { changes.erase(target); });
-}
-
-void InputServiceImpl::changeGameBinding(const std::string &contentHash, const DeviceType device,
-                                         const platforms::ControllerTypeId &type,
-                                         const std::function<void(BindingSet &)> &change) {
-  auto changes = getGameChanges(contentHash, device, type);
-  change(changes);
-  m_gamepadRepository.setGameBindings(contentHash, device, type, changes);
-
-  std::unique_lock lock(m_devicesMutex);
-  if (m_gameHash == contentHash) {
-    m_gameChanges = loadGameChanges(contentHash);
+  if (const auto profile = m_gamepadRepository.getProfile(profileId)) {
+    profile->resetGameBinding(contentHash, type, target);
   }
-}
-
-std::shared_ptr<const InputServiceImpl::GameChanges>
-InputServiceImpl::loadGameChanges(const std::string &contentHash) const {
-  GameChanges changes;
-  for (const auto device : {DeviceType::Gamepad, DeviceType::Keyboard}) {
-    for (auto &[type, set] : m_gamepadRepository.getGameBindings(contentHash, device)) {
-      changes[{device, type}] = std::move(set);
-    }
-  }
-
-  return std::make_shared<const GameChanges>(std::move(changes));
 }
 
 void InputServiceImpl::forEachGamepadUsingProfile(const int profileId, const std::function<void(IGamepad &)> &apply) {
@@ -212,8 +195,7 @@ void InputServiceImpl::applyGameContext(std::optional<std::string> contentHash, 
   bool orderChanged = false;
   {
     std::unique_lock lock(m_devicesMutex);
-    m_gameHash = std::move(contentHash);
-    m_gameChanges = m_gameHash ? loadGameChanges(*m_gameHash) : nullptr;
+    m_gameHash = contentHash.value_or("");
 
     if (platformId >= 0) {
       const auto sessionIt = m_sessionPreferredTypes.find(platformId);
@@ -238,8 +220,7 @@ void InputServiceImpl::applyGameContext(std::optional<std::string> contentHash, 
 
 void InputServiceImpl::clearGameContext() {
   std::unique_lock lock(m_devicesMutex);
-  m_gameHash = std::nullopt;
-  m_gameChanges = nullptr;
+  m_gameHash.clear();
 }
 
 void InputServiceImpl::setSessionPreferredControllerType(const int platformId, const int gamepadType) {
@@ -491,7 +472,6 @@ void InputServiceImpl::poll() {
 
   {
     std::shared_lock lock(m_devicesMutex);
-    const auto game = m_gameChanges;
     for (const auto &[index, gamepad] : m_slots.occupiedSlots()) {
       if (!gamepad || index < 0 || static_cast<std::size_t>(index) >= portCount) {
         continue;
@@ -502,20 +482,9 @@ void InputServiceImpl::poll() {
         continue;
       }
 
-      const auto device = gamepad->getDeviceType();
       const auto profile = gamepad->getProfile();
-      auto bindings = profile ? profile->effectiveBindings(*type)
-                              : std::make_shared<const BindingSet>(defaultBindings(*type, device));
-
-      // The game's changes go on top. Only a game that changes this type pays for the copy
-      const auto changes = game ? game->find({device, *type}) : GameChanges::const_iterator{};
-      if (game && changes != game->end()) {
-        auto merged = *bindings;
-        for (const auto &[target, list] : changes->second) {
-          merged[target] = list;
-        }
-        bindings = std::make_shared<const BindingSet>(std::move(merged));
-      }
+      auto bindings = profile ? profile->effectiveBindings(*type, m_gameHash)
+                              : std::make_shared<const BindingSet>(defaultBindings(*type, gamepad->getDeviceType()));
       devices[index] = {gamepad->getInstanceId(), getDeviceState(gamepad->getInstanceId()), std::move(bindings)};
     }
   }
