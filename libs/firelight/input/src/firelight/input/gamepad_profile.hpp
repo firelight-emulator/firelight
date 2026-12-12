@@ -1,9 +1,13 @@
 #pragma once
 #include <firelight/input/analog_settings.hpp>
-#include <firelight/input/input_mapping.hpp>
+#include <firelight/input/binding.hpp>
 #include <firelight/input/shortcut_mapping.hpp>
+#include <firelight/platforms/controller_type.hpp>
 
+#include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -33,10 +37,18 @@ public:
 
   void setName(const std::string &name);
 
-  [[nodiscard]] std::shared_ptr<InputMapping> getMappingForPlatformAndController(int platformId,
-                                                                                 int controllerType) const;
+  [[nodiscard]] BindingSet getOverrides(const platforms::ControllerTypeId &type) const;
+  [[nodiscard]] std::map<platforms::ControllerTypeId, BindingSet> getAllOverrides() const;
 
-  void addMapping(const std::shared_ptr<InputMapping> &mapping);
+  void setBindings(const platforms::ControllerTypeId &type, const BindTarget &target, std::vector<Binding> bindings);
+
+  void resetBinding(const platforms::ControllerTypeId &type, const BindTarget &target);
+
+  void setOverrides(const platforms::ControllerTypeId &type, BindingSet overrides);
+
+  [[nodiscard]] std::shared_ptr<const BindingSet> effectiveBindings(const platforms::ControllerTypeId &type) const;
+
+  void setBindingsSync(std::function<void(const platforms::ControllerTypeId &, const BindingSet &)> sync);
 
   void setShortcutMapping(std::shared_ptr<ShortcutMapping> mapping);
 
@@ -45,13 +57,17 @@ public:
   [[nodiscard]] const AnalogSettings &getDefaultAnalogSettings() const;
   void setDefaultAnalogSettings(const AnalogSettings &settings);
 
-  [[nodiscard]] AnalogSettings getAnalogSettings(int platformId, int controllerType) const;
 
 private:
   int m_id = -1;
   std::string m_name;
 
-  std::vector<std::shared_ptr<InputMapping>> m_mappings;
+  void changed(const platforms::ControllerTypeId &type);
+
+  mutable std::mutex m_bindingsMutex;
+  std::map<platforms::ControllerTypeId, BindingSet> m_overrides;
+  mutable std::map<platforms::ControllerTypeId, std::shared_ptr<const BindingSet>> m_effective;
+  std::function<void(const platforms::ControllerTypeId &, const BindingSet &)> m_bindingsSync;
   std::shared_ptr<ShortcutMapping> m_shortcutMapping;
   AnalogSettings m_defaultAnalogSettings;
 

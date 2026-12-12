@@ -46,10 +46,9 @@ private:
   std::unique_ptr<SQLite::Database> m_db;
   mutable std::recursive_mutex m_mutex;
 
-  std::shared_ptr<InputMapping> getOrCreateMapping(int profileId, int platformId, int controllerTypeId);
+  void saveBindings(int profileId, const platforms::ControllerTypeId &type, const BindingSet &overrides);
   void loadProfileContents(const std::shared_ptr<GamepadProfile> &profile);
 
   std::vector<std::shared_ptr<GamepadProfile>> m_profiles{};
-  std::vector<std::shared_ptr<InputMapping>> m_inputMappings{};
 };
 } // namespace firelight::input

@@ -23,7 +23,7 @@ std::vector<Part> partsOf(const platforms::ControlKind kind) {
 ControllerLayout::ControllerLayout(const platforms::ControllerType &type) : m_type(type.typeId) {
   for (const auto &control : type.controls) {
     for (const auto part : partsOf(control.kind)) {
-      m_values.push_back({control.id, part});
+      m_values.push_back({control.id, part, control.kind});
     }
   }
 }

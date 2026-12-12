@@ -70,8 +70,8 @@ public:
   [[nodiscard]] virtual std::vector<std::vector<ControllerDeviceOption>> getControllerDevices() const = 0;
   virtual void setControllerPortDevice(unsigned port, unsigned device) = 0;
 
-  // Informs the core of the resolved input device *class* on a port (the
-  // firelight::input::GamepadInputClass value: 1=Joypad, 2=Mouse, 3=Light Gun)
+  // Informs the core of the resolved input device *class* on a port
+  // (1=Joypad, 2=Mouse, 3=Light Gun)
   // so it can drive the pointer cursor from a gamepad analog stick for Mouse /
   // Light-Gun ports
   virtual void setPortInputDeviceClass(unsigned port, int deviceClass) {}

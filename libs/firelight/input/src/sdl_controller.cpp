@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 
 namespace firelight::input {
@@ -84,13 +83,7 @@ int16_t SdlController::readPhysical(const GamepadInput input) const {
 
 std::shared_ptr<GamepadProfile> SdlController::getProfile() const { return m_profile; }
 
-void SdlController::setProfile(const std::shared_ptr<GamepadProfile> &profile) {
-  m_profile = profile;
-
-  // Drop any latched toggle/turbo state from the previous profile
-  m_togglePrevRaw.clear();
-  m_toggleLatch.clear();
-}
+void SdlController::setProfile(const std::shared_ptr<GamepadProfile> &profile) { m_profile = profile; }
 
 SdlController::SdlController(SDL_GameController *t_controller) : m_SDLController(t_controller) {
   m_SDLJoystick = SDL_GameControllerGetJoystick(t_controller);
@@ -102,189 +95,39 @@ SdlController::SdlController(SDL_GameController *t_controller) : m_SDLController
   m_productVersion = SDL_JoystickGetProductVersion(m_SDLJoystick);
 }
 
-bool SdlController::evaluateBindingDigital(const Binding &binding) const {
-  for (const auto mod : binding.source.modifiers) {
-    if (std::abs(evaluateMapping(static_cast<GamepadInput>(mod))) <= 16383) {
-      return false;
-    }
-  }
-
-  const auto code = static_cast<GamepadInput>(binding.source.code);
-  if (code == None) {
-    return false;
-  }
-  const auto threshold = static_cast<int>(binding.threshold * 32767.0f);
-  return std::abs(evaluateMapping(code)) > threshold;
-}
-
-bool SdlController::evaluateBindingWithModes(const GamepadInput target, const std::size_t index,
-                                             const Binding &binding) {
-  bool active = evaluateBindingDigital(binding);
-
-  if (binding.toggle) {
-    const uint64_t key = (static_cast<uint64_t>(target) << 8) | index;
-    const bool previous = m_togglePrevRaw[key];
-    if (active && !previous) {
-      // Flip the latch on the rising edge of the source
-      m_toggleLatch[key] = !m_toggleLatch[key];
-    }
-    m_togglePrevRaw[key] = active;
-    active = m_toggleLatch[key];
-  }
-
-  if (binding.turbo.enabled && active) {
-    const double rate = binding.turbo.rateHz > 0.0f ? binding.turbo.rateHz : 10.0;
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-
-    // Square wave: "pressed" for the first half of each autofire cycle
-    return std::fmod(t * rate, 1.0) < 0.5;
-  }
-
-  return active;
-}
-
 bool SdlController::isButtonPressed(const int platformId, int controllerTypeId, const Input t_button) {
-  auto input = static_cast<GamepadInput>(t_button);
-
-  if (m_profile != nullptr) {
-    auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping != nullptr) {
-      const auto &bindings = mapping->getBindings(input);
-      if (!bindings.empty()) {
-
-        bool active = false;
-        for (std::size_t i = 0; i < bindings.size(); ++i) {
-          if (evaluateBindingWithModes(input, i, bindings[i])) {
-            active = true;
-          }
-        }
-        return active;
-      }
-    }
-  }
-
-  const auto physical = defaultPhysicalBinding(input);
-  if (classOf(physical) != GamepadInputClass::Joypad) {
-    return false;
-  }
-  return std::abs(evaluateMapping(physical)) > digitalThreshold(physical, platformId, controllerTypeId);
+  const auto input = static_cast<GamepadInput>(t_button);
+  return std::abs(evaluateMapping(input)) > digitalThreshold(input);
 }
 
-int SdlController::digitalThreshold(const GamepadInput input, const int platformId, const int controllerTypeId) const {
+int SdlController::digitalThreshold(const GamepadInput input) const {
   if (input != GamepadInput::LeftTrigger && input != GamepadInput::RightTrigger) {
     return 16383;
   }
 
-  const auto settings = m_profile ? m_profile->getAnalogSettings(platformId, controllerTypeId) : AnalogSettings{};
+  const auto settings = analogSettings();
   const auto &trigger = input == GamepadInput::LeftTrigger ? settings.leftTrigger : settings.rightTrigger;
   return static_cast<int>(trigger.threshold * 32767.0f);
 }
 
-bool SdlController::isVirtualInputActive(const int platformId, int controllerTypeId, const int virtualInput) {
-  if (m_profile == nullptr) {
-    return false;
-  }
-  const auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-  if (mapping == nullptr) {
-    return false;
-  }
-  const auto input = static_cast<GamepadInput>(virtualInput);
-  const auto &bindings = mapping->getBindings(input);
-  if (!bindings.empty()) {
-    bool active = false;
-    for (std::size_t i = 0; i < bindings.size(); ++i) {
-      if (evaluateBindingWithModes(input, i, bindings[i])) {
-        active = true;
-      }
-    }
-    return active;
-  }
-
-  const auto phys = defaultPhysicalBinding(input);
-  if (phys == input) {
-    return false;
-  }
-  return std::abs(evaluateMapping(phys)) > 16383;
+AnalogSettings SdlController::analogSettings() const {
+  return m_profile ? m_profile->getDefaultAnalogSettings() : AnalogSettings{};
 }
 
 int16_t SdlController::getLeftStickXPosition(const int platformId, int controllerTypeId) {
-  const auto settings = m_profile ? m_profile->getAnalogSettings(platformId, controllerTypeId) : AnalogSettings{};
-  const auto rawX = SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTX);
-
-  if (m_profile) {
-    const auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping) {
-      const auto &left = mapping->getBindings(GamepadInput::LeftStickLeft);
-      const auto &right = mapping->getBindings(GamepadInput::LeftStickRight);
-      if (!left.empty() || !right.empty()) {
-        const auto valLeft = left.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(left.front().source.code));
-        const auto valRight = right.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(right.front().source.code));
-        return static_cast<int16_t>(valRight - valLeft);
-      }
-    }
-  }
-
-  return settings.leftStick.apply(rawX);
+  return analogSettings().leftStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTX));
 }
 
 int16_t SdlController::getLeftStickYPosition(const int platformId, int controllerTypeId) {
-  const auto settings = m_profile ? m_profile->getAnalogSettings(platformId, controllerTypeId) : AnalogSettings{};
-  const auto rawY = SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTY);
-
-  if (m_profile) {
-    const auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping) {
-      const auto &up = mapping->getBindings(GamepadInput::LeftStickUp);
-      const auto &down = mapping->getBindings(GamepadInput::LeftStickDown);
-      if (!up.empty() || !down.empty()) {
-        const auto valUp = up.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(up.front().source.code));
-        const auto valDown = down.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(down.front().source.code));
-        return static_cast<int16_t>(valDown - valUp);
-      }
-    }
-  }
-
-  return settings.leftStick.apply(rawY);
+  return analogSettings().leftStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTY));
 }
 
 int16_t SdlController::getRightStickXPosition(const int platformId, int controllerTypeId) {
-  const auto settings = m_profile ? m_profile->getAnalogSettings(platformId, controllerTypeId) : AnalogSettings{};
-  const auto rawX = SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTX);
-
-  if (m_profile) {
-    const auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping) {
-      const auto &left = mapping->getBindings(GamepadInput::RightStickLeft);
-      const auto &right = mapping->getBindings(GamepadInput::RightStickRight);
-      if (!left.empty() || !right.empty()) {
-        const auto valLeft = left.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(left.front().source.code));
-        const auto valRight = right.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(right.front().source.code));
-        return static_cast<int16_t>(valRight - valLeft);
-      }
-    }
-  }
-
-  return settings.rightStick.apply(rawX);
+  return analogSettings().rightStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTX));
 }
 
 int16_t SdlController::getRightStickYPosition(const int platformId, int controllerTypeId) {
-  const auto settings = m_profile ? m_profile->getAnalogSettings(platformId, controllerTypeId) : AnalogSettings{};
-  const auto rawY = SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTY);
-
-  if (m_profile) {
-    const auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping) {
-      const auto &up = mapping->getBindings(GamepadInput::RightStickUp);
-      const auto &down = mapping->getBindings(GamepadInput::RightStickDown);
-      if (!up.empty() || !down.empty()) {
-        const auto valUp = up.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(up.front().source.code));
-        const auto valDown = down.empty() ? 0 : evaluateMapping(static_cast<GamepadInput>(down.front().source.code));
-        return static_cast<int16_t>(valDown - valUp);
-      }
-    }
-  }
-
-  return settings.rightStick.apply(rawY);
+  return analogSettings().rightStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTY));
 }
 
 int32_t SdlController::getInstanceId() const { return m_SDLJoystickInstanceId; }

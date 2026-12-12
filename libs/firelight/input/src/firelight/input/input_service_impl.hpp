@@ -5,6 +5,7 @@
 #include <firelight/controls/port_setup.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/controller_repository.hpp>
+#include <firelight/input/evaluate.hpp>
 #include <firelight/input/input_service.hpp>
 #include <firelight/input/player_slots.hpp>
 #include <firelight/input/shortcut_engine.hpp>
@@ -71,9 +72,12 @@ public:
   bool renameProfile(int profileId, std::string name) override;
   bool isKeyboardProfile(int profileId) override;
 
-  std::optional<int> getMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
-  void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input, int mappedInput) override;
-  void removeMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
+  std::vector<Binding> getBindings(int profileId, const platforms::ControllerTypeId &type,
+                                   const BindTarget &target) override;
+  bool isDefaultBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) override;
+  void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
+                   std::vector<Binding> bindings) override;
+  void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) override;
 
   void setKeyboard(std::shared_ptr<IGamepad> keyboard);
 
@@ -96,22 +100,14 @@ private:
 
   std::vector<PortBuffer> m_portBuffers;
 
-  struct DeviceState {
-    std::map<GamepadInput, int16_t> inputValues;
-    std::map<GamepadInput, bool> pressed; // last pressed state seen by hotkeys and menu navigation
-    std::vector<int> pressedKeys;
-  };
-
   mutable std::mutex m_deviceStateMutex{};
   std::map<int, DeviceState> m_deviceStates{};
   DeviceState getDeviceState(int instanceId);
 
-  int16_t evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
-                   const platforms::ControlId &control, controls::Part part);
+  BindingMemories m_bindingMemories; // only poll() uses these
 
   std::shared_ptr<IGamepad> findGamepadByInstanceId(int instanceId) const;
 
-  std::shared_ptr<InputMapping> findMapping(int profileId, int platformId, int controllerType) const;
 
   std::shared_ptr<GamepadProfile> resolveProfileForGamepad(const std::shared_ptr<IGamepad> &gamepad);
 

@@ -47,7 +47,7 @@ FirelightDialog {
         function onInputChanged(input, activated) {
             if (activated && root.canAcceptAxisInput) {
                 axisDebounceTimer.restart()
-                root.mappingAdded(root.buttons[root.currentIndex].retropad_button, input)
+                root.mappingAdded(root.buttons[root.currentIndex].row, input)
                 if (root.buttons.length > root.currentIndex + 1) {
                     root.currentIndex++
                     timer.stop()
@@ -77,7 +77,7 @@ FirelightDialog {
                 return
             }
 
-            root.mappingAdded(root.buttons[root.currentIndex].retropad_button, event.key)
+            root.mappingAdded(root.buttons[root.currentIndex].row, event.key)
             if (root.buttons.length > root.currentIndex + 1) {
                 root.currentIndex++
                 timer.stop()

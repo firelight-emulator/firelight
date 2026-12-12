@@ -1,6 +1,5 @@
 #include <firelight/input/analog_settings.hpp>
 #include <firelight/input/binding.hpp>
-#include <firelight/input/input_mapping.hpp>
 #include <firelight/input/input_source.hpp>
 
 #include <gtest/gtest.h>
@@ -22,7 +21,7 @@ TEST(InputModelTest, InputSourceJsonRoundTrip) {
 
 TEST(InputModelTest, InputSourceOmitsEmptyModifiers) {
   InputSource source;
-  source.type = SourceType::AxisNegative;
+  source.type = SourceType::Button;
   source.code = GamepadInput::LeftStickUp;
 
   const nlohmann::json j = source;
@@ -57,6 +56,44 @@ TEST(InputModelTest, BindingWithOptionsRoundTrip) {
   EXPECT_TRUE(j.contains("turbo"));
 
   EXPECT_EQ(j.get<Binding>(), binding);
+}
+
+TEST(InputModelTest, BindTargetIsSavedReadably) {
+  const BindTarget target{platforms::ControlId{"stick"}, controls::Part::Y, Sign::Negative};
+
+  const nlohmann::json j = target;
+  EXPECT_EQ(j, nlohmann::json::parse(R"({"control": "stick", "part": "y", "sign": "neg"})"));
+  EXPECT_EQ(j.get<BindTarget>(), target);
+}
+
+TEST(InputModelTest, BindingSetRoundTrip) {
+  Binding key;
+  key.source = {.type = SourceType::Key, .code = 0x41, .modifiers = {0x01000021}};
+  key.turbo.enabled = true;
+
+  BindingSet set;
+  set[BindTarget{platforms::ControlId{"a"}}] = {key};
+  set[BindTarget{platforms::ControlId{"stick"}, controls::Part::X, Sign::Positive}] = {key, key};
+
+  EXPECT_EQ(bindingSetFromJson(bindingSetToJson(set)), set);
+}
+
+TEST(InputModelTest, UnboundTargetStaysDifferentFromAMissingOne) {
+  BindingSet set;
+  set[BindTarget{platforms::ControlId{"a"}}] = {};
+
+  const auto restored = bindingSetFromJson(bindingSetToJson(set));
+  ASSERT_TRUE(restored.contains(BindTarget{platforms::ControlId{"a"}}));
+  EXPECT_TRUE(restored.at(BindTarget{platforms::ControlId{"a"}}).empty());
+  EXPECT_FALSE(restored.contains(BindTarget{platforms::ControlId{"b"}}));
+}
+
+TEST(InputModelTest, BindingSetSkipsEntriesItCannotRead) {
+  const auto j = nlohmann::json::parse(R"([{"bindings": []}, 5, {"target": {"control": "a"}}])");
+
+  const auto set = bindingSetFromJson(j);
+  ASSERT_EQ(set.size(), 1u);
+  EXPECT_TRUE(set.contains(BindTarget{platforms::ControlId{"a"}}));
 }
 
 TEST(InputModelTest, AnalogSettingsRoundTrip) {
@@ -96,92 +133,6 @@ TEST(InputModelTest, ApplyAxisSettingsNoDeadzoneIsLinear) {
   settings.innerDeadzone = 0.0f;
   const auto half = settings.apply(16383);
   EXPECT_NEAR(half, 16383, 2);
-}
-
-TEST(InputModelTest, InputMappingCompatShim) {
-  InputMapping mapping(1, 1, 1, 1);
-  mapping.addMapping(GamepadInput::SouthFace, GamepadInput::EastFace);
-
-  const auto mapped = mapping.getMappedInput(GamepadInput::SouthFace);
-  ASSERT_TRUE(mapped.has_value());
-  EXPECT_EQ(mapped.value(), GamepadInput::EastFace);
-
-  const auto &bindings = mapping.getBindings(GamepadInput::SouthFace);
-  ASSERT_EQ(bindings.size(), 1u);
-  EXPECT_EQ(bindings.front().source.type, SourceType::Button);
-  EXPECT_EQ(bindings.front().source.code, GamepadInput::EastFace);
-
-  EXPECT_FALSE(mapping.getMappedInput(GamepadInput::NorthFace).has_value());
-}
-
-TEST(InputModelTest, InputMappingMultipleBindings) {
-  InputMapping mapping(1, 1, 1, 1);
-
-  Binding dpad;
-  dpad.source.type = SourceType::Button;
-  dpad.source.code = GamepadInput::DpadUp;
-  Binding stick;
-  stick.source.type = SourceType::AxisNegative;
-  stick.source.code = GamepadInput::LeftStickUp;
-
-  mapping.addBinding(GamepadInput::DpadUp, dpad);
-  mapping.addBinding(GamepadInput::DpadUp, stick);
-  EXPECT_EQ(mapping.getBindings(GamepadInput::DpadUp).size(), 2u);
-
-  mapping.removeBinding(GamepadInput::DpadUp, 0);
-  ASSERT_EQ(mapping.getBindings(GamepadInput::DpadUp).size(), 1u);
-  EXPECT_EQ(mapping.getBindings(GamepadInput::DpadUp).front().source.type, SourceType::AxisNegative);
-}
-
-TEST(InputModelTest, InputMappingJsonRoundTrip) {
-  InputMapping mapping(1, 1, 1, 1);
-
-  Binding turbo;
-  turbo.source.type = SourceType::Button;
-  turbo.source.code = GamepadInput::EastFace;
-  turbo.turbo.enabled = true;
-  turbo.turbo.rateHz = 12.0f;
-  mapping.setBindings(GamepadInput::SouthFace, {turbo});
-
-  AnalogSettings override;
-  override.leftStick.innerDeadzone = 0.05f;
-  mapping.setAnalogOverride(override);
-
-  const auto serialized = mapping.serialize();
-
-  InputMapping restored(1, 1, 1, 1);
-  restored.deserialize(serialized);
-
-  EXPECT_EQ(restored.getBindings(GamepadInput::SouthFace), mapping.getBindings(GamepadInput::SouthFace));
-  ASSERT_TRUE(restored.getAnalogOverride().has_value());
-  EXPECT_EQ(restored.getAnalogOverride().value(), override);
-}
-
-TEST(InputModelTest, InputMappingToleratesLegacyData) {
-  InputMapping mapping(1, 1, 1, 1);
-  EXPECT_NO_THROW(mapping.deserialize("0:8,1:9,4:4,"));
-  EXPECT_TRUE(mapping.getAllBindings().empty());
-}
-
-TEST(InputModelTest, InputMappingRemoveAndClear) {
-  InputMapping mapping(1, 1, 1, 1);
-  Binding a;
-  a.source.code = GamepadInput::SouthFace;
-  Binding b;
-  b.source.code = GamepadInput::EastFace;
-  mapping.setBindings(GamepadInput::DpadUp, {a, b});
-  ASSERT_EQ(mapping.getBindings(GamepadInput::DpadUp).size(), 2u);
-
-  mapping.removeBinding(GamepadInput::DpadUp, 0);
-  ASSERT_EQ(mapping.getBindings(GamepadInput::DpadUp).size(), 1u);
-  EXPECT_EQ(mapping.getBindings(GamepadInput::DpadUp).front().source.code, GamepadInput::EastFace);
-
-  mapping.removeBinding(GamepadInput::DpadUp, 0);
-  EXPECT_TRUE(mapping.getAllBindings().empty());
-
-  mapping.setBindings(GamepadInput::DpadDown, {a});
-  mapping.setBindings(GamepadInput::DpadDown, {});
-  EXPECT_TRUE(mapping.getBindings(GamepadInput::DpadDown).empty());
 }
 
 TEST(InputModelTest, ApplyAxisSettingsSensitivityClampsToFull) {

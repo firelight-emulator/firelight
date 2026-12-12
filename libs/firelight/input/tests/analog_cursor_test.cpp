@@ -28,19 +28,6 @@ TEST(AnalogCursorTest, GlideDeltaFasterSpeedMovesFarther) {
   EXPECT_GT(libretro::cursorGlideDelta(32767, 0.040), libretro::cursorGlideDelta(32767, 0.015));
 }
 
-TEST(AnalogCursorTest, AbstractGunAndMouseButtonsDefaultToFaceButtons) {
-  EXPECT_EQ(defaultPhysicalBinding(LightgunTrigger), SouthFace);
-  EXPECT_EQ(defaultPhysicalBinding(MouseLeft), SouthFace);
-  EXPECT_EQ(defaultPhysicalBinding(LightgunReload), EastFace);
-  EXPECT_EQ(defaultPhysicalBinding(MouseRight), EastFace);
-}
-
-TEST(AnalogCursorTest, JoypadInputsDefaultToThemselves) {
-  EXPECT_EQ(defaultPhysicalBinding(EastFace), EastFace);
-  EXPECT_EQ(defaultPhysicalBinding(DpadUp), DpadUp);
-  EXPECT_EQ(defaultPhysicalBinding(Start), Start);
-}
-
 class NudgeCursorTest : public testing::Test {
 protected:
   SqliteControllerRepository m_repo{":memory:"};

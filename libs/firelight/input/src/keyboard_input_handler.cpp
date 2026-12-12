@@ -51,160 +51,30 @@ QString KeyboardInputHandler::getKeyLabel(const Qt::Key key) {
 
 bool KeyboardInputHandler::isButtonPressed(int platformId, int controllerTypeId, Input t_button) {
   std::lock_guard lock(m_keyStatesMutex);
-  const auto input = static_cast<GamepadInput>(t_button);
-  if (m_profile) {
-    auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-    if (mapping) {
-      const auto &bindings = mapping->getBindings(input);
-      if (!bindings.empty()) {
-        for (const auto &binding : bindings) {
-          bool modifiersHeld = true;
-          for (const auto mod : binding.source.modifiers) {
-            if (!m_keyStates[static_cast<Qt::Key>(mod)]) {
-              modifiersHeld = false;
-              break;
-            }
-          }
-          if (modifiersHeld && m_keyStates[static_cast<Qt::Key>(binding.source.code)]) {
-            return true;
-          }
-        }
-        return false;
-      }
-    }
-  }
+  return isDefaultKeyHeld(static_cast<GamepadInput>(t_button));
+}
 
-  const auto defaultKey = getDefaultKey(static_cast<GamepadInput>(t_button));
-  if (defaultKey == Qt::Key_unknown) {
+bool KeyboardInputHandler::isDefaultKeyHeld(const GamepadInput input) const {
+  const auto key = getDefaultKey(input);
+  if (key == Qt::Key_unknown || isSuppressed(key)) {
     return false;
   }
+  return m_keyStates.value(key, false);
+}
 
-  if (isSuppressed(defaultKey)) {
-    return false;
-  }
-  return m_keyStates[defaultKey];
+int16_t KeyboardInputHandler::defaultKeyAxis(const GamepadInput negative, const GamepadInput positive) const {
+  const int value = (isDefaultKeyHeld(positive) ? 32767 : 0) - (isDefaultKeyHeld(negative) ? 32767 : 0);
+  return static_cast<int16_t>(value);
 }
 
 int16_t KeyboardInputHandler::getLeftStickXPosition(int platformId, int controllerTypeId) {
   std::lock_guard lock(m_keyStatesMutex);
-  if (!m_profile) {
-    if (m_keyStates[Qt::Key_Left]) {
-      return -32767;
-    }
-    if (m_keyStates[Qt::Key_Right]) {
-      return 32767;
-    }
-  }
-
-  auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-  if (!mapping) {
-    if (m_keyStates[Qt::Key_Left]) {
-      return -32767;
-    }
-    if (m_keyStates[Qt::Key_Right]) {
-      return 32767;
-    }
-  }
-
-  const auto mappedLeft = mapping->getMappedInput(GamepadInput::LeftStickLeft);
-  const auto mappedRight = mapping->getMappedInput(GamepadInput::LeftStickRight);
-
-  if (mappedLeft.has_value() && mappedRight.has_value()) {
-    const auto valLeft = m_keyStates[static_cast<Qt::Key>(mappedLeft.value())];
-    const auto valRight = m_keyStates[static_cast<Qt::Key>(mappedRight.value())];
-
-    if (valLeft && valRight) {
-      return 0;
-    }
-
-    if (valLeft) {
-      return -32767;
-    }
-
-    if (valRight) {
-      return 32767;
-    }
-
-    return 0;
-  }
-
-  if (mappedLeft.has_value() && m_keyStates[static_cast<Qt::Key>(mappedLeft.value())]) {
-    return -32767;
-  }
-
-  if (mappedRight.has_value() && m_keyStates[static_cast<Qt::Key>(mappedRight.value())]) {
-    return 32767;
-  }
-
-  if (m_keyStates[Qt::Key_Left]) {
-    return -32767;
-  }
-  if (m_keyStates[Qt::Key_Right]) {
-    return 32767;
-  }
-
-  return 0;
+  return defaultKeyAxis(GamepadInput::LeftStickLeft, GamepadInput::LeftStickRight);
 }
 
 int16_t KeyboardInputHandler::getLeftStickYPosition(int platformId, int controllerTypeId) {
   std::lock_guard lock(m_keyStatesMutex);
-  if (!m_profile) {
-    if (m_keyStates[Qt::Key_Left]) {
-      return -32767;
-    }
-    if (m_keyStates[Qt::Key_Right]) {
-      return 32767;
-    }
-  }
-
-  auto mapping = m_profile->getMappingForPlatformAndController(platformId, controllerTypeId);
-  if (!mapping) {
-    if (m_keyStates[Qt::Key_Left]) {
-      return -32767;
-    }
-    if (m_keyStates[Qt::Key_Right]) {
-      return 32767;
-    }
-  }
-
-  const auto mappedUp = mapping->getMappedInput(GamepadInput::LeftStickUp);
-  const auto mappedDown = mapping->getMappedInput(GamepadInput::LeftStickDown);
-
-  if (mappedUp.has_value() && mappedDown.has_value()) {
-    const auto valLeft = m_keyStates[static_cast<Qt::Key>(mappedUp.value())];
-    const auto valRight = m_keyStates[static_cast<Qt::Key>(mappedDown.value())];
-
-    if (valLeft && valRight) {
-      return 0;
-    }
-
-    if (valLeft) {
-      return -32767;
-    }
-
-    if (valRight) {
-      return 32767;
-    }
-
-    return 0;
-  }
-
-  if (mappedUp.has_value() && m_keyStates[static_cast<Qt::Key>(mappedUp.value())]) {
-    return -32767;
-  }
-
-  if (mappedDown.has_value() && m_keyStates[static_cast<Qt::Key>(mappedDown.value())]) {
-    return 32767;
-  }
-
-  if (m_keyStates[Qt::Key_Up]) {
-    return -32767;
-  }
-  if (m_keyStates[Qt::Key_Down]) {
-    return 32767;
-  }
-
-  return 0;
+  return defaultKeyAxis(GamepadInput::LeftStickUp, GamepadInput::LeftStickDown);
 }
 
 int16_t KeyboardInputHandler::getRightStickXPosition(int platformId, int controllerTypeId) { return 0; }

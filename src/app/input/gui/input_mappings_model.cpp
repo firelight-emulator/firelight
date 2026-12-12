@@ -24,14 +24,12 @@ QVariant InputMappingsModel::data(const QModelIndex &index, int role) const {
   const auto &item = m_items.at(index.row());
 
   switch (role) {
+  case Row:
+    return index.row();
   case IsDefault:
     return item.isDefault;
-  case OriginalInput:
-    return item.originalInput;
   case OriginalInputName:
     return item.originalInputName;
-  case MappedInput:
-    return item.mappedInput;
   case MappedInputName:
     return item.mappedInputName;
   case HasConflict:
@@ -39,7 +37,7 @@ QVariant InputMappingsModel::data(const QModelIndex &index, int role) const {
   case ConflictingInputNames:
     return item.conflictingInputNames;
   case HasMapping:
-    return item.mappedInput != libretro::IRetroPad::Input::Unknown;
+    return item.source.has_value();
   default:
     return QVariant{};
   }
@@ -47,10 +45,9 @@ QVariant InputMappingsModel::data(const QModelIndex &index, int role) const {
 
 QHash<int, QByteArray> InputMappingsModel::roleNames() const {
   QHash<int, QByteArray> roles;
+  roles[Row] = "row";
   roles[IsDefault] = "isDefault";
-  roles[OriginalInput] = "originalInput";
   roles[OriginalInputName] = "originalInputName";
-  roles[MappedInput] = "mappedInput";
   roles[MappedInputName] = "mappedInputName";
   roles[HasConflict] = "hasConflict";
   roles[ConflictingInputNames] = "conflictingInputNames";
@@ -95,226 +92,151 @@ void InputMappingsModel::setControllerTypeId(const int controllerTypeId) {
   refreshMappings();
 }
 
-void InputMappingsModel::setMapping(const int originalInput, int mappedInput) {
-  for (auto i = 0; i < m_items.size(); ++i) {
-    auto &item = m_items[i];
-    if (item.originalInput != originalInput) {
-      continue;
-    }
-
-    item.mappedInput = mappedInput;
-
-    if (m_isKeyboard) {
-      item.mappedInputName = KeyboardInputHandler::getKeyLabel(
-          static_cast<Qt::Key>(item.mappedInput));
-      item.isDefault = false;
-    } else {
-      item.mappedInputName =
-          QString::fromStdString(input::displayName(
-              static_cast<GamepadInput>(item.mappedInput)));
-      item.isDefault = item.originalInput == item.mappedInput;
-    }
-
-    m_inputService->setMappedInput(m_profileId, m_platformId,
-                                   m_controllerTypeId, item.originalInput,
-                                   item.mappedInput);
-
-    checkForConflicts();
-    dataChanged(index(i), index(i));
+void InputMappingsModel::setMapping(const int row, const int mappedInput) {
+  const auto type = controllerType();
+  if (!type || row < 0 || row >= m_items.size()) {
     return;
   }
+
+  Binding binding;
+  binding.source = {.type = m_isKeyboard ? SourceType::Key : SourceType::Button, .code = mappedInput};
+  m_inputService->setBindings(m_profileId, type->typeId, m_items[row].target, {binding});
+  itemChanged(row);
 }
 
-void InputMappingsModel::resetToDefault(int originalInput) {
-  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
+void InputMappingsModel::resetToDefault(const int row) {
+  const auto type = controllerType();
+  if (!type || row < 0 || row >= m_items.size()) {
     return;
   }
 
-  auto platform =
-      platforms::getPlatform(m_platformId);
-  if (!platform) {
-    spdlog::warn("Platform with ID {} not found", m_platformId);
-    return;
-  }
-
-  std::vector<platforms::PlatformInputDescriptor> inputs;
-  for (const auto &type : platform->controllerTypes) {
-    if (type.id == m_controllerTypeId) {
-      inputs = type.inputs;
-      break;
-    }
-  }
-
-  if (inputs.empty()) {
-    spdlog::warn("No inputs found for controller type ID {}",
-                 m_controllerTypeId);
-    return;
-  }
-
-  for (auto i = 0; i < m_items.size(); ++i) {
-    auto &item = m_items[i];
-    if (item.originalInput == originalInput) {
-      for (const auto &input : inputs) {
-        if (input.virtualInput == originalInput) {
-          item.mappedInput =
-              m_isKeyboard
-                  ? KeyboardInputHandler::getDefaultKey(input.virtualInput)
-                  : static_cast<int>(input.virtualInput);
-
-          if (m_isKeyboard) {
-            item.mappedInputName = KeyboardInputHandler::getKeyLabel(
-                static_cast<Qt::Key>(item.mappedInput));
-          } else {
-            item.mappedInputName =
-                QString::fromStdString(input::displayName(
-                    static_cast<GamepadInput>(item.mappedInput)));
-          }
-          item.isDefault = true;
-
-          m_inputService->removeMappedInput(
-              m_profileId, m_platformId, m_controllerTypeId,
-              static_cast<GamepadInput>(originalInput));
-
-          checkForConflicts();
-          emit dataChanged(index(i), index(i));
-          return;
-        }
-      }
-    }
-  }
+  m_inputService->resetBinding(m_profileId, type->typeId, m_items[row].target);
+  itemChanged(row);
 }
+
 void InputMappingsModel::resetAllToDefault() {
-  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
-    return;
-  }
-
-  auto platform = platforms::getPlatform(m_platformId);
-  if (!platform) {
-    spdlog::warn("Platform with ID {} not found", m_platformId);
-    return;
-  }
-
-  std::vector<platforms::PlatformInputDescriptor> inputs;
-  for (const auto &type : platform->controllerTypes) {
-    if (type.id == m_controllerTypeId) {
-      inputs = type.inputs;
-      break;
-    }
-  }
-
-  if (inputs.empty()) {
-    spdlog::warn("No inputs found for controller type ID {}",
-                 m_controllerTypeId);
-    return;
-  }
-
-  for (const auto &input : inputs) {
-    resetToDefault(input.virtualInput);
+  for (auto row = 0; row < m_items.size(); ++row) {
+    resetToDefault(row);
   }
 }
 
-void InputMappingsModel::clearMapping(int originalInput) {
-  for (auto i = 0; i < m_items.size(); ++i) {
-    auto &item = m_items[i];
-    if (item.originalInput != originalInput) {
-      continue;
-    }
-
-    item.mappedInput = None;
-    item.mappedInputName = "Not mapped";
-    item.isDefault = false;
-
-    m_inputService->setMappedInput(m_profileId, m_platformId,
-                                   m_controllerTypeId, item.originalInput,
-                                   item.mappedInput);
-
-    checkForConflicts();
-    dataChanged(index(i), index(i));
+void InputMappingsModel::clearMapping(const int row) {
+  const auto type = controllerType();
+  if (!type || row < 0 || row >= m_items.size()) {
     return;
   }
+
+  m_inputService->setBindings(m_profileId, type->typeId, m_items[row].target, {});
+  itemChanged(row);
+}
+
+const platforms::ControllerType *InputMappingsModel::controllerType() const {
+  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
+    return nullptr;
+  }
+
+  const auto platform = platforms::getPlatform(m_platformId);
+  if (!platform) {
+    return nullptr;
+  }
+
+  for (const auto &type : platform->controllerTypes) {
+    if (static_cast<int>(type.id) == m_controllerTypeId) {
+      return &type;
+    }
+  }
+  return nullptr;
+}
+
+QString InputMappingsModel::sourceName(const InputSource &source) const {
+  if (source.type == SourceType::Key) {
+    return KeyboardInputHandler::getKeyLabel(static_cast<Qt::Key>(source.code));
+  }
+  return QString::fromStdString(input::displayName(static_cast<GamepadInput>(source.code)));
+}
+
+void InputMappingsModel::loadItem(Item &item) const {
+  const auto type = controllerType();
+  if (!type) {
+    return;
+  }
+
+  const auto bindings = m_inputService->getBindings(m_profileId, type->typeId, item.target);
+  item.source = bindings.empty() ? std::nullopt : std::optional(bindings.front().source);
+  item.mappedInputName = item.source ? sourceName(*item.source) : QString("Not mapped");
+  item.isDefault = m_inputService->isDefaultBinding(m_profileId, type->typeId, item.target);
+}
+
+void InputMappingsModel::itemChanged(const int row) {
+  loadItem(m_items[row]);
+  checkForConflicts();
+  emit dataChanged(index(row), index(row));
 }
 
 void InputMappingsModel::checkForConflicts() {
   for (auto i = 0; i < m_items.size(); ++i) {
     auto &item = m_items[i];
+    const auto hadConflict = item.hasConflict;
+    const auto previousNames = item.conflictingInputNames;
 
     item.hasConflict = false;
     item.conflictingInputNames.clear();
-    dataChanged(index(i), index(i), {HasConflict, ConflictingInputNames});
-    for (const auto &otherItem : m_items) {
-      if (&item == &otherItem) {
+    for (const auto &other : m_items) {
+      if (&item == &other || !item.source || !other.source) {
         continue;
       }
-      if (item.mappedInput == otherItem.mappedInput) {
-        if (!m_isKeyboard && item.mappedInput == None) {
-          continue;
-        }
-        spdlog::info("Conflict found: {} <-> {}",
-                     item.originalInputName.toStdString(),
-                     otherItem.originalInputName.toStdString());
+      if (item.source->type == other.source->type && item.source->code == other.source->code) {
         item.hasConflict = true;
-        item.conflictingInputNames.append(otherItem.originalInputName);
-        dataChanged(index(i), index(i), {HasConflict, ConflictingInputNames});
+        item.conflictingInputNames.append(other.originalInputName);
       }
+    }
+
+    if (item.hasConflict != hadConflict || item.conflictingInputNames != previousNames) {
+      emit dataChanged(index(i), index(i), {HasConflict, ConflictingInputNames});
     }
   }
 }
 
 void InputMappingsModel::refreshMappings() {
-  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
-    return;
-  }
-
-  auto platform = platforms::getPlatform(m_platformId);
-  if (!platform) {
-    spdlog::warn("Platform with ID {} not found", m_platformId);
-    return;
-  }
-
-  std::vector<platforms::PlatformInputDescriptor> inputs;
-  for (const auto &type : platform->controllerTypes) {
-    if (type.id == m_controllerTypeId) {
-      inputs = type.inputs;
-      break;
-    }
-  }
-
-  if (inputs.empty()) {
-    spdlog::warn("No inputs found for controller type ID {}",
-                 m_controllerTypeId);
+  const auto type = controllerType();
+  if (!type) {
     return;
   }
 
   beginResetModel();
   m_items.clear();
-  for (const auto &input : inputs) {
+
+  const auto add = [this](const platforms::Control &control, const controls::Part part, const Sign sign,
+                          const QString &label) {
     Item item;
-    item.originalInput = input.virtualInput;
-    item.originalInputName = QString::fromStdString(input.name);
-
-    auto mapped = m_inputService->getMappedInput(
-        m_profileId, m_platformId, m_controllerTypeId, input.virtualInput);
-    auto value = mapped.has_value() ? mapped.value()
-                 : m_isKeyboard
-                     ? KeyboardInputHandler::getDefaultKey(input.virtualInput)
-                     : static_cast<int>(input.virtualInput);
-
-    if (!mapped.has_value()) {
-      item.isDefault = true;
-    }
-
-    item.mappedInput = value;
-
-    if (m_isKeyboard) {
-      item.mappedInputName = KeyboardInputHandler::getKeyLabel(
-          static_cast<Qt::Key>(item.mappedInput));
-    } else {
-      item.mappedInputName = QString::fromStdString(
-          input::displayName(static_cast<GamepadInput>(value)));
-    }
-
+    item.target = {control.id, part, sign};
+    item.originalInputName = label;
+    loadItem(item);
     m_items.append(item);
+  };
+
+  for (const auto &control : type->controls) {
+    const auto label = QString::fromStdString(control.label);
+    switch (control.kind) {
+    case platforms::ControlKind::Button:
+      add(control, controls::Part::Value, Sign::Positive, label);
+      break;
+    case platforms::ControlKind::Axis:
+      add(control, controls::Part::Value, Sign::Negative, label + " -");
+      add(control, controls::Part::Value, Sign::Positive, label + " +");
+      break;
+    case platforms::ControlKind::Stick:
+      add(control, controls::Part::X, Sign::Negative, label + " Left");
+      add(control, controls::Part::X, Sign::Positive, label + " Right");
+      add(control, controls::Part::Y, Sign::Negative, label + " Up");
+      add(control, controls::Part::Y, Sign::Positive, label + " Down");
+      break;
+    case platforms::ControlKind::Pointer:
+    case platforms::ControlKind::Relative:
+      break; // bound to a mouse, which comes later
+    }
   }
+
   checkForConflicts();
   endResetModel();
 }

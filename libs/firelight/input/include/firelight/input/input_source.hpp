@@ -8,17 +8,13 @@ namespace firelight::input {
 
 enum class SourceType {
   None,
-  Button,
-  AxisPositive,
-  AxisNegative,
-  Key,
+  Button, // a GamepadInput
+  Key,    // a Qt::Key
 };
 
 NLOHMANN_JSON_SERIALIZE_ENUM(SourceType, {
                                              {SourceType::None, "none"},
                                              {SourceType::Button, "button"},
-                                             {SourceType::AxisPositive, "axisPos"},
-                                             {SourceType::AxisNegative, "axisNeg"},
                                              {SourceType::Key, "key"},
                                          })
 

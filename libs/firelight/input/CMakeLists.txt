@@ -6,7 +6,8 @@ find_package(spdlog REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
 add_library(firelight_input STATIC
-        ${CMAKE_CURRENT_LIST_DIR}/src/input_mapping.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/default_bindings.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/evaluate.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_mapping.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_registry.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_engine.cpp
@@ -60,10 +61,13 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/controller_input_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/sdl_devices_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/player_slots_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/default_bindings_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/evaluate_test.cpp
 )
 target_include_directories(firelight_input_test
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/tests
+        PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/SQLiteCpp/include
 )
 
 # The authored file, not the deployed copy: the shipped-catalog test should guard
@@ -75,6 +79,7 @@ target_link_libraries(firelight_input_test
         PRIVATE Qt6::Core
         PRIVATE Qt6::Gui
         PRIVATE SDL2::SDL2
+        PRIVATE SQLiteCpp
         PRIVATE GTest::gtest
 )
 gtest_discover_tests(firelight_input_test)

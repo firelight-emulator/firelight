@@ -38,7 +38,7 @@ FocusScope {
             for (var i = 0; i < buttonList.count; ++i) {
                 dialog.buttons.push({
                     display_name: buttonList.model.index(i, 0).data(258),
-                    retropad_button: buttonList.model.index(i, 0).data(257)
+                    row: i
                 })
             }
             // dialog.buttons = platformMetadataModel.buttons
@@ -248,7 +248,7 @@ FocusScope {
                       dialog.buttons = []
                       dialog.buttons = [{
                           display_name: model.originalInputName,
-                          retropad_button: model.originalInput
+                          row: model.row
                       }]
                       dialog.open()
                     }
@@ -258,14 +258,14 @@ FocusScope {
                     text: "Reset to default"
 
                     onTriggered: {
-                      inputMappingsModel.resetToDefault(model.originalInput)
+                      inputMappingsModel.resetToDefault(model.row)
                     }
                 }
 
                 RightClickMenuItem {
                     text: "Clear mapping"
                     onTriggered: {
-                          inputMappingsModel.clearMapping(model.originalInput)
+                          inputMappingsModel.clearMapping(model.row)
                     }
                 }
             }
@@ -276,7 +276,7 @@ FocusScope {
                 dialog.buttons = []
                 dialog.buttons = [{
                     display_name: model.originalInputName,
-                    retropad_button: model.originalInput
+                    row: model.row
                 }]
                 dialog.open()
             }

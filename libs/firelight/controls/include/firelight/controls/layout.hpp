@@ -18,6 +18,7 @@ enum class Part : uint8_t { Value, X, Y, OnScreen };
 struct ControlValue {
   platforms::ControlId control;
   Part part;
+  platforms::ControlKind kind;
 };
 
 /// Defines the layout for one controller type. The layout determines the order of the values in an input frame

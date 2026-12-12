@@ -1,7 +1,6 @@
 #pragma once
 
 #include <firelight/platforms/control.hpp>
-#include <firelight/platforms/controller_input_descriptor.hpp>
 
 #include <compare>
 #include <string>
@@ -19,10 +18,6 @@ struct ControllerType {
   unsigned id = 0;
   std::string name;
   std::string imageUrl;
-  input::GamepadInputClass deviceClass = input::GamepadInputClass::Joypad;
-  std::vector<PlatformInputDescriptor> inputs;
-
-  // These will replace the stuff above
   ControllerTypeId typeId;
   std::vector<Control> controls;
 };

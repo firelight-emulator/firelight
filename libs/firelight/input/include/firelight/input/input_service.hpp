@@ -1,5 +1,6 @@
 #pragma once
 
+#include <firelight/input/binding.hpp>
 #include <firelight/input/igamepad.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
 #include <firelight/libretro/retropad_provider.hpp>
@@ -85,11 +86,13 @@ public:
   virtual bool renameProfile(int profileId, std::string name) = 0;
   [[nodiscard]] virtual bool isKeyboardProfile(int profileId) = 0;
 
-  [[nodiscard]] virtual std::optional<int> getMappedInput(int profileId, int platformId, int controllerType,
-                                                          GamepadInput input) = 0;
-  virtual void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input,
-                              int mappedInput) = 0;
-  virtual void removeMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) = 0;
+  [[nodiscard]] virtual std::vector<Binding> getBindings(int profileId, const platforms::ControllerTypeId &type,
+                                                         const BindTarget &target) = 0;
+  [[nodiscard]] virtual bool isDefaultBinding(int profileId, const platforms::ControllerTypeId &type,
+                                              const BindTarget &target) = 0;
+  virtual void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
+                           std::vector<Binding> bindings) = 0;
+  virtual void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
 };
 
 } // namespace firelight::input

@@ -39,6 +39,16 @@ TEST(ControllerLayoutTest, EachKindTakesASlotPerPartInDeclarationOrder) {
   EXPECT_EQ(layout.type(), ControllerTypeId{"test.pad"});
 }
 
+TEST(ControllerLayoutTest, EachValueCarriesItsControlsKind) {
+  const ControllerLayout layout(testType());
+
+  EXPECT_EQ(layout.valueAt(0).kind, ControlKind::Button);
+  EXPECT_EQ(layout.valueAt(*layout.indexOf(ControlId{"stick"}, Part::Y)).kind, ControlKind::Stick);
+  EXPECT_EQ(layout.valueAt(*layout.indexOf(ControlId{"aim"}, Part::OnScreen)).kind, ControlKind::Pointer);
+  EXPECT_EQ(layout.valueAt(*layout.indexOf(ControlId{"motion"}, Part::X)).kind, ControlKind::Relative);
+  EXPECT_EQ(layout.valueAt(*layout.indexOf(ControlId{"knob"})).kind, ControlKind::Axis);
+}
+
 TEST(ControllerLayoutTest, IndexOfFindsAControlsPart) {
   const ControllerLayout layout(testType());
 

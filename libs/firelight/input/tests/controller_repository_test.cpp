@@ -1,15 +1,30 @@
 #include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
-#include <firelight/platforms/platform_catalog.hpp>
 
 #include <QtCore/qnamespace.h>
+#include <SQLiteCpp/Database.h>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <gtest/gtest.h>
 
 namespace firelight::input {
+
+namespace {
+const platforms::ControllerTypeId N64{"n64.pad"};
+const BindTarget N64_A{platforms::ControlId{"a"}};
+
+Binding pad(const GamepadInput input) { return Binding{.source = {.type = SourceType::Button, .code = input}}; }
+
+std::string tempDbPath() {
+  namespace fs = std::filesystem;
+  static std::atomic_int counter{0};
+  const auto unique =
+      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(counter++);
+  return (fs::temp_directory_path() / ("fl_controllers_test_" + unique + ".db")).string();
+}
+} // namespace
 
 class ControllerRepositoryTest : public testing::Test {
 protected:
@@ -178,17 +193,8 @@ TEST_F(ControllerRepositoryTest, ExportImportRoundTrip) {
   AnalogSettings settings;
   settings.leftStick.innerDeadzone = 0.17f;
   m_repo.setProfileAnalogSettings(src->getId(), settings);
-
-  const auto platforms = platforms::listPlatforms();
-  ASSERT_FALSE(platforms.empty());
-  ASSERT_FALSE(platforms.front().controllerTypes.empty());
-  const auto platformId = platforms.front().id;
-  const auto controllerType = platforms.front().controllerTypes.front().id;
-
-  auto mapping = src->getMappingForPlatformAndController(platformId, controllerType);
-  ASSERT_TRUE(mapping);
-  mapping->addMapping(GamepadInput::SouthFace, GamepadInput::EastFace);
-  mapping->sync();
+  src->setBindings(N64, N64_A, {pad(EastFace)});
+  src->setBindings(N64, BindTarget{platforms::ControlId{"b"}}, {});
 
   const auto json = m_repo.exportProfile(src->getId());
   ASSERT_FALSE(json.empty());
@@ -196,13 +202,31 @@ TEST_F(ControllerRepositoryTest, ExportImportRoundTrip) {
   const auto imported = m_repo.importProfile(json);
   ASSERT_TRUE(imported);
   EXPECT_NE(imported->getId(), src->getId());
+  EXPECT_FALSE(imported->isKeyboardProfile());
   EXPECT_EQ(imported->getDefaultAnalogSettings(), settings);
+  EXPECT_EQ(imported->getAllOverrides(), src->getAllOverrides());
+}
 
-  auto importedMapping = imported->getMappingForPlatformAndController(platformId, controllerType);
-  ASSERT_TRUE(importedMapping);
-  const auto mapped = importedMapping->getMappedInput(GamepadInput::SouthFace);
-  ASSERT_TRUE(mapped.has_value());
-  EXPECT_EQ(mapped.value(), GamepadInput::EastFace);
+TEST_F(ControllerRepositoryTest, ExportImportKeepsAKeyboardProfileAKeyboardProfile) {
+  const auto src = m_repo.createProfile("Keys", DeviceType::Keyboard);
+  ASSERT_TRUE(src);
+
+  const auto imported = m_repo.importProfile(m_repo.exportProfile(src->getId()));
+  ASSERT_TRUE(imported);
+  EXPECT_TRUE(imported->isKeyboardProfile());
+}
+
+TEST_F(ControllerRepositoryTest, ImportSkipsMappingsFromBeforeBindings) {
+  const auto imported = m_repo.importProfile(R"({
+    "version": 3, "name": "Old",
+    "analog": {"leftStick": {"innerDeadzone": 0.2}},
+    "mappings": [{"platform_id": 1, "controller_type": 1, "data": {"bindings": {"0": [{"source": {"type": "button", "code": 8}}]}}}]
+  })");
+
+  ASSERT_TRUE(imported);
+  EXPECT_EQ(imported->getName(), "Old");
+  EXPECT_FLOAT_EQ(imported->getDefaultAnalogSettings().leftStick.innerDeadzone, 0.2f);
+  EXPECT_TRUE(imported->getAllOverrides().empty());
 }
 
 TEST_F(ControllerRepositoryTest, DeviceInfoLookupByVendorProductVersion) {
@@ -287,27 +311,82 @@ TEST_F(ControllerRepositoryTest, GetProfileReturnsCachedInstance) {
   EXPECT_EQ(m_repo.getProfile(created->getId()), created);
 }
 
-TEST_F(ControllerRepositoryTest, CloneCopiesPerPlatformBindings) {
-  const auto platforms = platforms::listPlatforms();
-  ASSERT_FALSE(platforms.empty());
-  ASSERT_FALSE(platforms.front().controllerTypes.empty());
-  const auto platformId = platforms.front().id;
-  const auto controllerType = platforms.front().controllerTypes.front().id;
-
-  const auto src = m_repo.createProfile("BindingSrc");
+TEST_F(ControllerRepositoryTest, CloneCopiesBindings) {
+  const auto src = m_repo.createProfile("BindingSrc", DeviceType::Keyboard);
   ASSERT_TRUE(src);
-  auto mapping = src->getMappingForPlatformAndController(platformId, controllerType);
-  ASSERT_TRUE(mapping);
-  mapping->addMapping(GamepadInput::SouthFace, GamepadInput::EastFace);
-  mapping->sync();
+  src->setBindings(N64, N64_A, {pad(EastFace)});
 
   const auto clone = m_repo.cloneProfile(src->getId(), "BindingClone");
   ASSERT_TRUE(clone);
-  auto clonedMapping = clone->getMappingForPlatformAndController(platformId, controllerType);
-  ASSERT_TRUE(clonedMapping);
-  const auto mapped = clonedMapping->getMappedInput(GamepadInput::SouthFace);
-  ASSERT_TRUE(mapped.has_value());
-  EXPECT_EQ(mapped.value(), GamepadInput::EastFace);
+  EXPECT_TRUE(clone->isKeyboardProfile());
+  EXPECT_EQ(clone->getAllOverrides(), src->getAllOverrides());
+
+  clone->resetBinding(N64, N64_A);
+  EXPECT_FALSE(src->getOverrides(N64).empty());
+}
+
+TEST(ControllerRepositoryFileTest, BindingsAreReadBack) {
+  const auto dbPath = tempDbPath();
+
+  int id = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("Bound");
+    ASSERT_TRUE(profile);
+    id = profile->getId();
+    profile->setBindings(N64, N64_A, {pad(EastFace)});
+    profile->setBindings(platforms::ControllerTypeId{"snes.pad"}, BindTarget{platforms::ControlId{"x"}}, {});
+    profile->resetBinding(platforms::ControllerTypeId{"snes.pad"}, BindTarget{platforms::ControlId{"x"}});
+  }
+
+  {
+    SqliteControllerRepository reopened(dbPath);
+    const auto profile = reopened.getProfile(id);
+    ASSERT_TRUE(profile);
+
+    const auto overrides = profile->getAllOverrides();
+    ASSERT_EQ(overrides.size(), 1u); // the reset SNES type left nothing behind
+    EXPECT_EQ(overrides.at(N64).at(N64_A), std::vector{pad(EastFace)});
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappings) {
+  const auto dbPath = tempDbPath();
+  {
+    // Version 1, as it was before bindings had their own table
+    SQLite::Database db(dbPath, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+    db.exec("CREATE TABLE profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, kind INTEGER NOT "
+            "NULL DEFAULT 0, builtin INTEGER NOT NULL DEFAULT 0, based_on_type INTEGER NOT NULL DEFAULT -1, icon TEXT, "
+            "analog_json TEXT, preset_id TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER "
+            "NOT NULL);");
+    db.exec("CREATE TABLE mappings(id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL, platform_id "
+            "INTEGER NOT NULL, controller_type INTEGER NOT NULL, mapping_data TEXT, created_at INTEGER NOT NULL);");
+    db.exec("INSERT INTO profiles(name, created_at, updated_at) VALUES('Old', 0, 0);");
+    db.exec("INSERT INTO mappings(profile_id, platform_id, controller_type, mapping_data, created_at) "
+            "VALUES(1, 1, 1, '{}', 0);");
+    db.exec("PRAGMA user_version = 1;");
+  }
+
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.getProfile(1);
+    ASSERT_TRUE(profile);
+    EXPECT_EQ(profile->getName(), "Old");
+    EXPECT_TRUE(profile->getAllOverrides().empty());
+  }
+
+  {
+    SQLite::Database db(dbPath, SQLite::OPEN_READONLY);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 2);
+    EXPECT_FALSE(db.tableExists("mappings"));
+    EXPECT_TRUE(db.tableExists("bindings"));
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
 }
 
 }

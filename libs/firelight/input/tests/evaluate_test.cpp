@@ -1,0 +1,190 @@
+#include <firelight/input/evaluate.hpp>
+
+#include <QtCore/qnamespace.h>
+#include <gtest/gtest.h>
+
+namespace firelight::input {
+
+namespace {
+using controls::ControlValue;
+using controls::Part;
+using platforms::ControlId;
+using platforms::ControlKind;
+
+const ControlValue A{ControlId{"a"}, Part::Value, ControlKind::Button};
+const ControlValue STICK_X{ControlId{"stick"}, Part::X, ControlKind::Stick};
+const ControlValue STICK_Y{ControlId{"stick"}, Part::Y, ControlKind::Stick};
+
+const BindTarget A_TARGET{ControlId{"a"}};
+const BindTarget LEFT{ControlId{"stick"}, Part::X, Sign::Negative};
+const BindTarget RIGHT{ControlId{"stick"}, Part::X, Sign::Positive};
+const BindTarget UP{ControlId{"stick"}, Part::Y, Sign::Negative};
+
+Binding pad(const GamepadInput input) { return Binding{.source = {.type = SourceType::Button, .code = input}}; }
+
+Binding key(const int code, std::vector<int> modifiers = {}) {
+  return Binding{.source = {.type = SourceType::Key, .code = code, .modifiers = std::move(modifiers)}};
+}
+
+class EvaluateTest : public testing::Test {
+protected:
+  int16_t read(const ControlValue &value, const int instanceId = 7) {
+    return evaluate(instanceId, m_state, m_bindings, value, m_memories, m_poll);
+  }
+
+  /// Reads a value once per poll, for things that change over time
+  std::vector<int16_t> readPolls(const ControlValue &value, const int polls) {
+    std::vector<int16_t> values;
+    for (int i = 0; i < polls; ++i) {
+      ++m_poll;
+      values.push_back(read(value));
+    }
+    return values;
+  }
+
+  DeviceState m_state;
+  BindingSet m_bindings;
+  BindingMemories m_memories;
+  uint64_t m_poll = 1;
+};
+} // namespace
+
+TEST_F(EvaluateTest, AHeldPadButtonPressesTheButtonItIsBoundTo) {
+  m_bindings[A_TARGET] = {pad(SouthFace)};
+  EXPECT_EQ(read(A), 0);
+
+  m_state.inputValues[SouthFace] = 32767;
+  EXPECT_EQ(read(A), 1);
+}
+
+TEST_F(EvaluateTest, AKeyPressesTheButtonOnlyWithItsModifierHeld) {
+  m_bindings[A_TARGET] = {key(Qt::Key_X, {Qt::Key_Shift})};
+
+  m_state.pressedKeys = {Qt::Key_X};
+  EXPECT_EQ(read(A), 0);
+
+  m_state.pressedKeys = {Qt::Key_X, Qt::Key_Shift};
+  EXPECT_EQ(read(A), 1);
+}
+
+TEST_F(EvaluateTest, AnAnalogSourceHasToPassItsThreshold) {
+  m_bindings[A_TARGET] = {pad(RightTrigger)};
+
+  m_state.inputValues[RightTrigger] = 10000;
+  EXPECT_EQ(read(A), 0);
+  m_state.inputValues[RightTrigger] = 20000;
+  EXPECT_EQ(read(A), 1);
+
+  m_bindings[A_TARGET].front().threshold = 0.9f;
+  EXPECT_EQ(read(A), 0);
+}
+
+TEST_F(EvaluateTest, AStickReadsBothDirectionsOfItsBindings) {
+  m_bindings[LEFT] = {pad(LeftStickLeft)};
+  m_bindings[RIGHT] = {pad(LeftStickRight)};
+  m_bindings[UP] = {pad(LeftStickUp)};
+
+  m_state.inputValues[LeftStickLeft] = 20000;
+  EXPECT_EQ(read(STICK_X), -20000);
+
+  m_state.inputValues[LeftStickLeft] = 0;
+  m_state.inputValues[LeftStickRight] = 30000;
+  EXPECT_EQ(read(STICK_X), 30000);
+
+  m_state.inputValues[LeftStickUp] = 32767;
+  EXPECT_EQ(read(STICK_Y), -32767); // up is negative
+}
+
+TEST_F(EvaluateTest, OppositeKeysCancelOut) {
+  m_bindings[LEFT] = {key(Qt::Key_J)};
+  m_bindings[RIGHT] = {key(Qt::Key_L)};
+
+  m_state.pressedKeys = {Qt::Key_J};
+  EXPECT_EQ(read(STICK_X), -32767);
+
+  m_state.pressedKeys = {Qt::Key_J, Qt::Key_L};
+  EXPECT_EQ(read(STICK_X), 0);
+}
+
+TEST_F(EvaluateTest, TheStrongestBindingOnATargetWins) {
+  m_bindings[RIGHT] = {pad(LeftStickRight), pad(DpadRight)};
+
+  m_state.inputValues[LeftStickRight] = 10000;
+  EXPECT_EQ(read(STICK_X), 10000);
+
+  m_state.inputValues[DpadRight] = 32767;
+  EXPECT_EQ(read(STICK_X), 32767); // not added up past full
+}
+
+TEST_F(EvaluateTest, AnyBindingOnAButtonPressesIt) {
+  m_bindings[A_TARGET] = {pad(SouthFace), key(Qt::Key_Z)};
+
+  m_state.pressedKeys = {Qt::Key_Z};
+  EXPECT_EQ(read(A), 1);
+}
+
+TEST_F(EvaluateTest, AToggleFlipsOnEachPress) {
+  auto binding = pad(SouthFace);
+  binding.toggle = true;
+  m_bindings[A_TARGET] = {binding};
+
+  const auto press = [this](const bool held) {
+    m_state.inputValues[SouthFace] = held ? 32767 : 0;
+    return readPolls(A, 1).front();
+  };
+
+  EXPECT_EQ(press(true), 1);
+  EXPECT_EQ(press(true), 1);  // still held: no change
+  EXPECT_EQ(press(false), 1); // released: stays on
+  EXPECT_EQ(press(true), 0);  // pressed again: off
+  EXPECT_EQ(press(false), 0);
+}
+
+TEST_F(EvaluateTest, TurboStartsOnAndAlternatesEveryFewPolls) {
+  auto binding = pad(SouthFace);
+  binding.turbo = {.enabled = true, .rateHz = 10.0f}; // 6 polls a cycle at 60 a second: 3 on, 3 off
+  m_bindings[A_TARGET] = {binding};
+
+  m_state.inputValues[SouthFace] = 32767;
+  EXPECT_EQ(readPolls(A, 8), (std::vector<int16_t>{1, 1, 1, 0, 0, 0, 1, 1}));
+
+  m_state.inputValues[SouthFace] = 0;
+  EXPECT_EQ(readPolls(A, 2), (std::vector<int16_t>{0, 0}));
+}
+
+TEST_F(EvaluateTest, AToggleIsKeptPerDevice) {
+  auto binding = pad(SouthFace);
+  binding.toggle = true;
+  m_bindings[A_TARGET] = {binding};
+
+  m_state.inputValues[SouthFace] = 32767;
+  EXPECT_EQ(read(A, 1), 1);
+  m_state.inputValues[SouthFace] = 0;
+  EXPECT_EQ(read(A, 1), 1);
+
+  // Another device pressing the same binding turns on its own toggle, not device 1's off
+  m_state.inputValues[SouthFace] = 32767;
+  EXPECT_EQ(read(A, 2), 1);
+  m_state.inputValues[SouthFace] = 0;
+  EXPECT_EQ(read(A, 1), 1);
+}
+
+TEST_F(EvaluateTest, AnUnboundTargetIsNeutral) {
+  m_state.inputValues[SouthFace] = 32767;
+  EXPECT_EQ(read(A), 0);
+
+  m_bindings[A_TARGET] = {};
+  EXPECT_EQ(read(A), 0);
+  EXPECT_EQ(read(STICK_X), 0);
+}
+
+TEST_F(EvaluateTest, PointerAndRelativePartsAreNeutral) {
+  m_bindings[BindTarget{ControlId{"aim"}, Part::X}] = {pad(SouthFace)};
+  m_state.inputValues[SouthFace] = 32767;
+
+  EXPECT_EQ(read(ControlValue{ControlId{"aim"}, Part::X, ControlKind::Pointer}), 0);
+  EXPECT_EQ(read(ControlValue{ControlId{"aim"}, Part::OnScreen, ControlKind::Pointer}), 0);
+  EXPECT_EQ(read(ControlValue{ControlId{"motion"}, Part::X, ControlKind::Relative}), 0);
+}
+
+} // namespace firelight::input

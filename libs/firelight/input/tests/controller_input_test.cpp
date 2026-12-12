@@ -27,6 +27,12 @@ PortSetup portsOf(std::initializer_list<std::optional<ControllerTypeId>> types) 
   return setup;
 }
 
+int16_t valueOf(const controls::ControllerFrame &frame, const std::string &control,
+                const controls::Part part = controls::Part::Value) {
+  const auto index = frame.layout->indexOf(platforms::ControlId{control}, part);
+  return index ? frame.values[*index] : int16_t{-1};
+}
+
 bool allNeutral(const controls::ControllerFrame &frame) {
   return std::ranges::all_of(frame.values, [](const int16_t v) { return v == 0; });
 }
@@ -119,7 +125,7 @@ TEST_F(ControllerInputTest, AConnectedPadWithNothingHeldIsNeutral) {
   EXPECT_TRUE(allNeutral(frame));
 }
 
-TEST_F(ControllerInputTest, HeldInputIsNeutralUntilBindingsExist) {
+TEST_F(ControllerInputTest, AHeldButtonReachesTheFrameThroughTheDefaults) {
   m_service.addGamepad(std::make_shared<TestGamepad>(7));
   m_portSetup.set(portsOf({N64_PAD}));
 
@@ -128,7 +134,70 @@ TEST_F(ControllerInputTest, HeldInputIsNeutralUntilBindingsExist) {
 
   const auto frame = m_service.getFrame(0);
   ASSERT_NE(frame.layout, nullptr);
-  EXPECT_TRUE(allNeutral(frame));
+  EXPECT_EQ(valueOf(frame, "a"), 1);
+  EXPECT_EQ(valueOf(frame, "b"), 0);
+}
+
+TEST_F(ControllerInputTest, AHeldStickReachesTheFrame) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setInput(7, LeftStickLeft, 20000);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -20000);
+}
+
+TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  ASSERT_TRUE(pad->getProfile());
+  pad->getProfile()->setBindings(N64_PAD, BindTarget{platforms::ControlId{"a"}},
+                                 {Binding{.source = {.type = SourceType::Button, .code = EastFace}}});
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+
+  m_service.setInput(7, EastFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+}
+
+TEST_F(ControllerInputTest, EachPadDrivesItsOwnPort) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_service.addGamepad(std::make_shared<TestGamepad>(8));
+  m_portSetup.set(portsOf({N64_PAD, N64_PAD}));
+
+  m_service.setInput(8, SouthFace, 32767);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "a"), 1);
+}
+
+TEST_F(ControllerInputTest, ADeviceThatComesBackHasNothingLatched) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  ASSERT_TRUE(pad->getProfile());
+  pad->getProfile()->setBindings(
+      N64_PAD, BindTarget{platforms::ControlId{"a"}},
+      {Binding{.source = {.type = SourceType::Button, .code = SouthFace}, .toggle = true}});
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+  m_service.setInput(7, SouthFace, 0);
+  m_service.poll();
+  ASSERT_EQ(valueOf(m_service.getFrame(0), "a"), 1); // latched on
+
+  m_service.removeGamepadByInstanceId(7);
+  m_service.poll();
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
 }
 
 TEST_F(ControllerInputTest, APortSetupChangeAppliesOnTheNextPoll) {

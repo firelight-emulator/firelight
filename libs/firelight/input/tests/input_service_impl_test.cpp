@@ -675,7 +675,7 @@ TEST_F(InputServiceImplTest, TriggerAxisFiresShortcutBoundToIt) {
   auto profile = std::make_shared<input::GamepadProfile>(1);
   auto mapping = std::make_shared<input::ShortcutMapping>();
   input::InputSource trigger;
-  trigger.type = input::SourceType::AxisPositive;
+  trigger.type = input::SourceType::Button;
   trigger.code = input::RightTrigger;
   mapping->setBindings("fast_forward", {trigger});
   profile->setShortcutMapping(mapping);

@@ -2,7 +2,6 @@
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/migrations/migration_runner.hpp>
-#include <firelight/platforms/platform_catalog.hpp>
 
 #include <SQLiteCpp/Database.h>
 #include <SQLiteCpp/Statement.h>
@@ -88,6 +87,15 @@ SqliteControllerRepository::SqliteControllerRepository(std::string dbFilePath)
          m_db->exec("CREATE TABLE IF NOT EXISTS platform_preferences("
                     "platform_id INTEGER PRIMARY KEY,"
                     "gamepad_type INTEGER NOT NULL);");
+       }},
+      {2,
+       [this] {
+         m_db->exec("DROP TABLE IF EXISTS mappings;");
+         m_db->exec("CREATE TABLE IF NOT EXISTS bindings("
+                    "profile_id INTEGER NOT NULL,"
+                    "controller_type TEXT NOT NULL,"
+                    "data TEXT NOT NULL,"
+                    "UNIQUE(profile_id, controller_type));");
        }},
   };
 
@@ -216,18 +224,22 @@ void seedShortcuts(ShortcutMapping &mapping, const std::string &presetId, const 
 void SqliteControllerRepository::loadProfileContents(const std::shared_ptr<GamepadProfile> &profile) {
   std::lock_guard lock(m_mutex);
 
-  for (const auto &platform : platforms::listPlatforms()) {
-    for (const auto &controller : platform.controllerTypes) {
-      auto mapping = getOrCreateMapping(profile->getId(), platform.id, controller.id);
-      if (!mapping) {
-        spdlog::error("Failed to create or retrieve mapping for profile ID {} "
-                      "on platform {} with controller type {}",
-                      profile->getId(), platform.id, controller.id);
-        continue;
-      }
-      profile->addMapping(mapping);
+  try {
+    SQLite::Statement query(*m_db, "SELECT controller_type, data FROM bindings WHERE profile_id = :profileId;");
+    query.bind(":profileId", profile->getId());
+    while (query.executeStep()) {
+      const auto data = nlohmann::json::parse(query.getColumn("data").getString(), nullptr, false);
+      profile->setOverrides(platforms::ControllerTypeId{query.getColumn("controller_type").getString()},
+                            bindingSetFromJson(data));
     }
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to read bindings for profile {}: {}", profile->getId(), e.what());
   }
+
+  profile->setBindingsSync([id = profile->getId(), this](const platforms::ControllerTypeId &type,
+                                                          const BindingSet &overrides) {
+    saveBindings(id, type, overrides);
+  });
 
   const auto syncShortcuts = [id = profile->getId(), this](const ShortcutMapping &mapping) {
     std::lock_guard syncLock(m_mutex);
@@ -382,22 +394,16 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::cloneProfile(const i
     return nullptr;
   }
 
-  auto clone = createProfile(std::move(newName));
+  auto clone =
+      createProfile(std::move(newName), source->isKeyboardProfile() ? DeviceType::Keyboard : DeviceType::Gamepad);
   if (!clone) {
     return nullptr;
   }
 
   setProfileAnalogSettings(clone->getId(), source->getDefaultAnalogSettings());
 
-  for (const auto &platform : platforms::listPlatforms()) {
-    for (const auto &controller : platform.controllerTypes) {
-      const auto src = source->getMappingForPlatformAndController(platform.id, controller.id);
-      auto dst = clone->getMappingForPlatformAndController(platform.id, controller.id);
-      if (src && dst) {
-        dst->deserialize(src->serialize());
-        dst->sync();
-      }
-    }
+  for (auto &[type, overrides] : source->getAllOverrides()) {
+    clone->setOverrides(type, std::move(overrides));
   }
 
   if (source->getShortcutMapping() && clone->getShortcutMapping()) {
@@ -418,7 +424,7 @@ bool SqliteControllerRepository::deleteProfile(const int id) {
   }
 
   try {
-    for (const char *sql : {"DELETE FROM profiles WHERE id = :id;", "DELETE FROM mappings WHERE profile_id = :id;",
+    for (const char *sql : {"DELETE FROM profiles WHERE id = :id;", "DELETE FROM bindings WHERE profile_id = :id;",
                             "DELETE FROM shortcuts WHERE profile_id = :id;"}) {
       SQLite::Statement query(*m_db, sql);
       query.bind(":id", id);
@@ -430,9 +436,6 @@ bool SqliteControllerRepository::deleteProfile(const int id) {
   }
 
   std::erase_if(m_profiles, [id](const std::shared_ptr<GamepadProfile> &p) { return p->getId() == id; });
-  std::erase_if(m_inputMappings, [id](const std::shared_ptr<InputMapping> &m) {
-    return static_cast<int>(m->getControllerProfileId()) == id;
-  });
   return true;
 }
 
@@ -504,24 +507,17 @@ std::string SqliteControllerRepository::exportProfile(const int id) {
     return {};
   }
 
-  nlohmann::json mappings = nlohmann::json::array();
-  for (const auto &platform : platforms::listPlatforms()) {
-    for (const auto &controller : platform.controllerTypes) {
-      const auto mapping = profile->getMappingForPlatformAndController(platform.id, controller.id);
-      if (!mapping) {
-        continue;
-      }
-      mappings.push_back({{"platform_id", platform.id},
-                          {"controller_type", controller.id},
-                          {"data", nlohmann::json::parse(mapping->serialize(), nullptr, false)}});
-    }
+  nlohmann::json bindings = nlohmann::json::array();
+  for (const auto &[type, overrides] : profile->getAllOverrides()) {
+    bindings.push_back({{"controller_type", type.value}, {"data", bindingSetToJson(overrides)}});
   }
 
   nlohmann::json j;
-  j["version"] = 3;
+  j["version"] = 4;
   j["name"] = profile->getName();
+  j["keyboard"] = profile->isKeyboardProfile();
   j["analog"] = profile->getDefaultAnalogSettings();
-  j["mappings"] = mappings;
+  j["bindings"] = bindings;
   if (profile->getShortcutMapping()) {
     j["shortcuts"] = profile->getShortcutMapping()->serialize();
   }
@@ -541,7 +537,7 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
   std::string name = baseName;
   std::shared_ptr<GamepadProfile> profile;
   for (int attempt = 1; attempt <= 100; ++attempt) {
-    profile = createProfile(name);
+    profile = createProfile(name, j.value("keyboard", false) ? DeviceType::Keyboard : DeviceType::Gamepad);
     if (profile) {
       break;
     }
@@ -555,15 +551,13 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
     setProfileAnalogSettings(profile->getId(), j.at("analog").get<AnalogSettings>());
   }
 
-  if (j.contains("mappings")) {
-    for (const auto &item : j.at("mappings")) {
-      const auto platformId = item.value("platform_id", -1);
-      const auto controllerType = item.value("controller_type", -1);
-      auto dst = profile->getMappingForPlatformAndController(platformId, controllerType);
-      if (dst && item.contains("data")) {
-        dst->deserialize(item.at("data").dump());
-        dst->sync();
+  if (j.contains("bindings") && j.at("bindings").is_array()) {
+    for (const auto &item : j.at("bindings")) {
+      if (!item.is_object() || !item.contains("controller_type") || !item.contains("data")) {
+        continue;
       }
+      profile->setOverrides(platforms::ControllerTypeId{item.at("controller_type").get<std::string>()},
+                            bindingSetFromJson(item.at("data")));
     }
   }
 
@@ -615,73 +609,26 @@ void SqliteControllerRepository::clearGameProfileOverride(const std::string &con
   }
 }
 
-std::shared_ptr<InputMapping> SqliteControllerRepository::getOrCreateMapping(int profileId, const int platformId,
-                                                                             const int controllerTypeId) {
+void SqliteControllerRepository::saveBindings(const int profileId, const platforms::ControllerTypeId &type,
+                                              const BindingSet &overrides) {
   std::lock_guard lock(m_mutex);
-
-  for (const auto &mapping : m_inputMappings) {
-    if (mapping->getControllerProfileId() == static_cast<unsigned>(profileId) &&
-        mapping->getPlatformId() == static_cast<unsigned>(platformId) &&
-        mapping->getControllerType() == static_cast<unsigned>(controllerTypeId)) {
-      return mapping;
-    }
-  }
-
-  const auto syncMapping = [this](InputMapping &m) {
-    std::lock_guard syncLock(m_mutex);
-    try {
-      SQLite::Statement update(*m_db, "UPDATE mappings SET mapping_data = :mappingData WHERE id = :id;");
-      update.bind(":mappingData", m.serialize());
-      update.bind(":id", m.getId());
-      update.exec();
-    } catch (const std::exception &e) {
-      spdlog::error("Update failed: {}", e.what());
-    }
-  };
-
-  bool hasRow = false;
-  int mappingId = -1;
-  std::string mappingData;
   try {
-    SQLite::Statement query(*m_db, "SELECT id, mapping_data FROM mappings WHERE profile_id = :profileId AND "
-                                   "platform_id = :platformId AND controller_type = :controllerType;");
+    if (overrides.empty()) {
+      SQLite::Statement query(*m_db, "DELETE FROM bindings WHERE profile_id = :profileId AND controller_type = :type;");
+      query.bind(":profileId", profileId);
+      query.bind(":type", type.value);
+      query.exec();
+      return;
+    }
+
+    SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO bindings(profile_id, controller_type, data) "
+                                   "VALUES(:profileId, :type, :data);");
     query.bind(":profileId", profileId);
-    query.bind(":platformId", platformId);
-    query.bind(":controllerType", controllerTypeId);
-    if (query.executeStep()) {
-      hasRow = true;
-      mappingId = query.getColumn("id").getInt();
-      mappingData = query.getColumn("mapping_data").getString();
-    }
+    query.bind(":type", type.value);
+    query.bind(":data", bindingSetToJson(overrides).dump());
+    query.exec();
   } catch (const std::exception &e) {
-    spdlog::error("Failed to fetch mappings for profile ID {}: {}", profileId, e.what());
-    return nullptr;
+    spdlog::error("Failed to save {} bindings for profile {}: {}", type.value, profileId, e.what());
   }
-
-  if (hasRow) {
-    auto mapping = std::make_shared<InputMapping>(mappingId, profileId, platformId, controllerTypeId, syncMapping);
-    mapping->deserialize(mappingData);
-    m_inputMappings.emplace_back(mapping);
-    return mapping;
-  }
-
-  int newId = -1;
-  try {
-    SQLite::Statement insert(*m_db, "INSERT INTO mappings(profile_id, platform_id, controller_type, created_at) "
-                                    "VALUES(:profileId, :platformId, :controllerType, :createdAt);");
-    insert.bind(":profileId", profileId);
-    insert.bind(":platformId", platformId);
-    insert.bind(":controllerType", controllerTypeId);
-    insert.bind(":createdAt", nowMs());
-    insert.exec();
-    newId = static_cast<int>(m_db->getLastInsertRowid());
-  } catch (const std::exception &e) {
-    spdlog::error("Insert failed: {}", e.what());
-    return nullptr;
-  }
-
-  auto mapping = std::make_shared<InputMapping>(newId, profileId, platformId, controllerTypeId, syncMapping);
-  m_inputMappings.emplace_back(mapping);
-  return mapping;
 }
 } // namespace firelight::input

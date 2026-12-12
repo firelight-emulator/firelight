@@ -1,8 +1,8 @@
-#include <firelight/input/gamepad_input.hpp>
 #include <firelight/platforms/platform.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/platforms/platform_id.hpp>
 
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <rc_consoles.h>
 
@@ -26,15 +26,7 @@ protected:
       EXPECT_EQ(actualController.id, expectedController.id);
       EXPECT_EQ(actualController.name, expectedController.name);
       EXPECT_EQ(actualController.imageUrl, expectedController.imageUrl);
-      EXPECT_EQ(actualController.inputs.size(), expectedController.inputs.size());
-
-      for (size_t j = 0; j < actualController.inputs.size(); ++j) {
-        const auto &expectedInput = expectedController.inputs[j];
-        const auto &actualInput = actualController.inputs[j];
-
-        EXPECT_EQ(actualInput.name, expectedInput.name);
-        EXPECT_EQ(actualInput.virtualInput, expectedInput.virtualInput);
-      }
+      EXPECT_EQ(actualController.typeId, expectedController.typeId);
     }
   }
 };
@@ -48,30 +40,19 @@ TEST_F(PlatformServiceTest, AllPlatformsPresent) {
   }
 }
 
-TEST_F(PlatformServiceTest, MouseAndLightGunDisplayEntriesArePresent) {
-  using firelight::input::GamepadInputClass;
+TEST_F(PlatformServiceTest, MouseAndLightGunTypesArePresent) {
+  const auto hasKind = [](const ControllerType &type, const ControlKind kind) {
+    return std::ranges::any_of(type.controls, [kind](const Control &control) { return control.kind == kind; });
+  };
 
-  int mouse = 0, lightgun = 0, joypad = 0;
-  for (const auto &platform : listPlatforms()) {
-    for (const auto &type : platform.controllerTypes) {
-      switch (type.deviceClass) {
-      case GamepadInputClass::Mouse:
-        ++mouse;
-        break;
-      case GamepadInputClass::Lightgun:
-        ++lightgun;
-        break;
-      case GamepadInputClass::Joypad:
-        ++joypad;
-        break;
-      }
-    }
+  int mouse = 0, aimed = 0;
+  for (const auto &type : controllerTypes()) {
+    mouse += hasKind(type, ControlKind::Relative) ? 1 : 0;
+    aimed += hasKind(type, ControlKind::Pointer) ? 1 : 0;
   }
-  // Every platform still has its standard controller, plus the WS2 mouse/light
-  // gun display entries on the platforms that support them
-  EXPECT_GE(joypad, 17);
-  EXPECT_GT(mouse, 0);
-  EXPECT_GT(lightgun, 0);
+
+  EXPECT_EQ(mouse, 2);
+  EXPECT_GE(aimed, 4);
 }
 
 TEST_F(PlatformServiceTest, PlatformIdForExtensionMapsKnownExtensions) {

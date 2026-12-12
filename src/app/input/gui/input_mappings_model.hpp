@@ -34,10 +34,11 @@ public:
   int getControllerTypeId() const;
   void setControllerTypeId(int controllerTypeId);
 
-  Q_INVOKABLE void setMapping(int originalInput, int mappedInput);
-  Q_INVOKABLE void resetToDefault(int originalInput);
+  /// @param mappedInput A GamepadInput for a pad profile, a Qt::Key for a keyboard profile
+  Q_INVOKABLE void setMapping(int row, int mappedInput);
+  Q_INVOKABLE void resetToDefault(int row);
   Q_INVOKABLE void resetAllToDefault();
-  Q_INVOKABLE void clearMapping(int originalInput);
+  Q_INVOKABLE void clearMapping(int row);
 
 signals:
   void profileIdChanged();
@@ -46,9 +47,8 @@ signals:
 
 private:
   enum Roles {
-    OriginalInput = Qt::UserRole + 1,
+    Row = Qt::UserRole + 1,
     OriginalInputName,
-    MappedInput,
     MappedInputName,
     IsDefault,
     HasConflict,
@@ -57,15 +57,19 @@ private:
   };
 
   struct Item {
-    bool isDefault = false;
-    GamepadInput originalInput;
+    BindTarget target;
     QString originalInputName;
-    int mappedInput;
+    std::optional<InputSource> source; // the first binding's, if the target is bound
     QString mappedInputName;
+    bool isDefault = true;
     bool hasConflict = false;
     QStringList conflictingInputNames;
   };
 
+  [[nodiscard]] const platforms::ControllerType *controllerType() const;
+  [[nodiscard]] QString sourceName(const InputSource &source) const;
+  void loadItem(Item &item) const;
+  void itemChanged(int row);
   void checkForConflicts();
   void refreshMappings();
 

@@ -1,8 +1,10 @@
 #include "firelight/event_dispatcher.hpp"
 
+#include <firelight/input/default_bindings.hpp>
 #include <firelight/input/input_service_impl.hpp>
 
 #include <algorithm>
+#include <set>
 #include <spdlog/spdlog.h>
 
 namespace firelight::input {
@@ -66,31 +68,35 @@ bool InputServiceImpl::isKeyboardProfile(const int profileId) {
   return profile && profile->isKeyboardProfile();
 }
 
-std::shared_ptr<InputMapping> InputServiceImpl::findMapping(const int profileId, const int platformId,
-                                                           const int controllerType) const {
+std::vector<Binding> InputServiceImpl::getBindings(const int profileId, const platforms::ControllerTypeId &type,
+                                                   const BindTarget &target) {
   const auto profile = m_gamepadRepository.getProfile(profileId);
-  return profile ? profile->getMappingForPlatformAndController(platformId, controllerType) : nullptr;
+  if (!profile) {
+    return {};
+  }
+
+  const auto bindings = profile->effectiveBindings(type);
+  const auto it = bindings->find(target);
+  return it == bindings->end() ? std::vector<Binding>{} : it->second;
 }
 
-std::optional<int> InputServiceImpl::getMappedInput(const int profileId, const int platformId, const int controllerType,
-                                                   const GamepadInput input) {
-  const auto mapping = findMapping(profileId, platformId, controllerType);
-  return mapping ? mapping->getMappedInput(input) : std::nullopt;
+bool InputServiceImpl::isDefaultBinding(const int profileId, const platforms::ControllerTypeId &type,
+                                        const BindTarget &target) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return !profile || !profile->getOverrides(type).contains(target);
 }
 
-void InputServiceImpl::setMappedInput(const int profileId, const int platformId, const int controllerType,
-                                     const GamepadInput input, const int mappedInput) {
-  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
-    mapping->addMapping(input, mappedInput);
-    mapping->sync();
+void InputServiceImpl::setBindings(const int profileId, const platforms::ControllerTypeId &type,
+                                   const BindTarget &target, std::vector<Binding> bindings) {
+  if (const auto profile = m_gamepadRepository.getProfile(profileId)) {
+    profile->setBindings(type, target, std::move(bindings));
   }
 }
 
-void InputServiceImpl::removeMappedInput(const int profileId, const int platformId, const int controllerType,
-                                        const GamepadInput input) {
-  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
-    mapping->removeMapping(input);
-    mapping->sync();
+void InputServiceImpl::resetBinding(const int profileId, const platforms::ControllerTypeId &type,
+                                    const BindTarget &target) {
+  if (const auto profile = m_gamepadRepository.getProfile(profileId)) {
+    profile->resetBinding(type, target);
   }
 }
 
@@ -430,17 +436,33 @@ void InputServiceImpl::poll() {
   const auto setup = m_portSetupSource.getCurrent();
   const std::size_t portCount = setup ? setup->ports.size() : 0;
 
-  std::map<int, DeviceState> slots;
+  struct PortDevice {
+    int instanceId = -1;
+    DeviceState state;
+    std::shared_ptr<const BindingSet> bindings;
+  };
+  std::map<std::size_t, PortDevice> devices;
 
   {
     std::shared_lock lock(m_devicesMutex);
     for (const auto &[index, gamepad] : m_slots.occupiedSlots()) {
-      if (gamepad) {
-        slots[index] = getDeviceState(gamepad->getInstanceId());
+      if (!gamepad || index < 0 || static_cast<std::size_t>(index) >= portCount) {
+        continue;
       }
+
+      const auto &type = setup->ports[index].type;
+      if (!type) {
+        continue;
+      }
+
+      const auto profile = gamepad->getProfile();
+      auto bindings = profile ? profile->effectiveBindings(*type)
+                              : std::make_shared<const BindingSet>(defaultBindings(*type, gamepad->getDeviceType()));
+      devices[index] = {gamepad->getInstanceId(), getDeviceState(gamepad->getInstanceId()), std::move(bindings)};
     }
   }
 
+  std::set<int> seen;
   m_portBuffers.resize(portCount);
   for (std::size_t port = 0; port < portCount; ++port) {
     auto &[layout, values] = m_portBuffers[port];
@@ -449,16 +471,20 @@ void InputServiceImpl::poll() {
     layout = controllerType ? m_layouts.find(controllerType.value()) : nullptr;
     values.assign(layout ? layout->size() : 0, 0);
 
-    const auto it = slots.find(port);
-    if (!layout || it == slots.end()) {
+    const auto it = devices.find(port);
+    if (!layout || it == devices.end()) {
       continue;
     }
 
+    const auto &device = it->second;
+    seen.insert(device.instanceId);
     for (std::size_t i = 0; i < layout->size(); ++i) {
-      const auto &[control, part] = layout->valueAt(i);
-      values[i] = evaluate(it->second, *controllerType, control, part);
+      values[i] = evaluate(device.instanceId, device.state, *device.bindings, layout->valueAt(i), m_bindingMemories,
+                           m_polls);
     }
   }
+
+  std::erase_if(m_bindingMemories, [&seen](const auto &entry) { return !seen.contains(std::get<0>(entry.first)); });
 }
 
 controls::ControllerFrame InputServiceImpl::getFrame(const int port) const {
@@ -469,16 +495,10 @@ controls::ControllerFrame InputServiceImpl::getFrame(const int port) const {
   return {m_portBuffers[port].layout, m_portBuffers[port].values};
 }
 
-InputServiceImpl::DeviceState InputServiceImpl::getDeviceState(const int instanceId) {
+DeviceState InputServiceImpl::getDeviceState(const int instanceId) {
   std::lock_guard lock(m_deviceStateMutex);
   const auto it = m_deviceStates.find(instanceId);
   return it != m_deviceStates.end() ? it->second : DeviceState{};
-}
-
-int16_t InputServiceImpl::evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
-                                  const platforms::ControlId &control, controls::Part part) {
-  // From the bindings/mappings, get the value of the given controller type, control, part, given the state
-  return 0;
 }
 
 } // namespace firelight::input

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <firelight/input/binding.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/gamepad_type.hpp>
 #include <firelight/input/igamepad.hpp>
@@ -31,8 +30,6 @@ public:
   void setProfile(const std::shared_ptr<GamepadProfile> &profile) override;
 
   bool isButtonPressed(int platformId, int controllerTypeId, Input t_button) override;
-
-  bool isVirtualInputActive(int platformId, int controllerTypeId, int virtualInput) override;
 
   int16_t getLeftStickXPosition(int platformId, int controllerTypeId) override;
 
@@ -75,18 +72,13 @@ public:
 private:
   [[nodiscard]] int16_t evaluateMapping(GamepadInput input) const;
 
-  [[nodiscard]] int digitalThreshold(GamepadInput input, int platformId, int controllerTypeId) const;
+  [[nodiscard]] int digitalThreshold(GamepadInput input) const;
 
-  [[nodiscard]] bool evaluateBindingDigital(const Binding &binding) const;
-
-  bool evaluateBindingWithModes(GamepadInput target, std::size_t index, const Binding &binding);
+  [[nodiscard]] AnalogSettings analogSettings() const;
 
   void applyLightColor();
 
   std::shared_ptr<GamepadProfile> m_profile = nullptr;
-
-  std::map<uint64_t, bool> m_togglePrevRaw;
-  std::map<uint64_t, bool> m_toggleLatch;
 
   SDL_GameController *m_SDLController = nullptr;
   SDL_Joystick *m_SDLJoystick = nullptr;

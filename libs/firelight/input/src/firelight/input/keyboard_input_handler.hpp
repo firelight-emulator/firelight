@@ -59,6 +59,9 @@ protected:
   bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
+  [[nodiscard]] bool isDefaultKeyHeld(GamepadInput input) const;
+  [[nodiscard]] int16_t defaultKeyAxis(GamepadInput negative, GamepadInput positive) const;
+
   QMap<Input, bool> m_buttonStates;
   QMap<Qt::Key, bool> m_keyStates;
 
