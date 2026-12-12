@@ -8,11 +8,12 @@
 #include <spdlog/spdlog.h>
 
 namespace firelight::input {
+
 // Axis magnitude past which a stick counts as a directional press for menu
 // navigation (25% of the int16 range)
 constexpr int NAV_STICK_THRESHOLD = 8192;
 
-SDLInputService::SDLInputService(IControllerRepository &gamepadRepository) : m_gamepadRepository(gamepadRepository) {
+SDLInputService::SDLInputService(const controls::LayoutRegistry &layouts, const controls::IPortSetupSource &portSetupSource, IControllerRepository &gamepadRepository) : m_layouts(layouts), m_portSetupSource(portSetupSource), m_gamepadRepository(gamepadRepository) {
   SDL_SetHint(SDL_HINT_APP_NAME, "Firelight");
   SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
 
@@ -456,6 +457,20 @@ std::vector<std::pair<GamepadInput, bool>> SDLInputService::decodeAxisMotion(con
 }
 
 void SDLInputService::handleAxisMotion(const int instanceId, const int sdlAxis, const int value) {
+  const auto magnitude = [](const int v) { return static_cast<int16_t>(std::min(std::abs(v), 32767)); };
+  const int16_t neg = value < 0 ? magnitude(value) : 0;
+  const int16_t pos = value > 0 ? magnitude(value) : 0;
+
+  switch (sdlAxis) {
+  case SDL_CONTROLLER_AXIS_LEFTX:  setInputState(instanceId, LeftStickLeft, neg);  setInputState(instanceId, LeftStickRight, pos); break;
+  case SDL_CONTROLLER_AXIS_LEFTY:  setInputState(instanceId, LeftStickUp, neg);    setInputState(instanceId, LeftStickDown, pos);  break;
+  case SDL_CONTROLLER_AXIS_RIGHTX: setInputState(instanceId, RightStickLeft, neg); setInputState(instanceId, RightStickRight, pos); break;
+  case SDL_CONTROLLER_AXIS_RIGHTY: setInputState(instanceId, RightStickUp, neg);   setInputState(instanceId, RightStickDown, pos); break;
+  case SDL_CONTROLLER_AXIS_TRIGGERLEFT:  setInputState(instanceId, LeftTrigger, pos);  break;
+  case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: setInputState(instanceId, RightTrigger, pos); break;
+  default: return;
+  }
+
   const auto gamepad = findGamepadByInstanceId(instanceId);
   if (!gamepad) {
     return;
@@ -497,52 +512,41 @@ void SDLInputService::run() {
       case SDL_CONTROLLERDEVICEADDED:
         openSdlGamepad(ev.cdevice.which);
         break;
-      case SDL_CONTROLLERDEVICEREMOVED:
+      case SDL_CONTROLLERDEVICEREMOVED: {
+        {
+          std::lock_guard lock(m_deviceStateMutex);
+          m_deviceStates.erase(ev.cdevice.which);
+        }
         removeGamepadByInstanceId(ev.cdevice.which);
         break;
+      }
       case SDL_CONTROLLERAXISMOTION:
         handleAxisMotion(ev.caxis.which, ev.caxis.axis, ev.caxis.value);
         break;
-      case SDL_CONTROLLERBUTTONUP: {
-        const auto joystickInstanceId = ev.cbutton.which;
-        const auto gamepad = findGamepadByInstanceId(joystickInstanceId);
-
-        if (!gamepad) {
-          break;
-        }
-
-        const auto input =
-            sdlToGamepadInputs.contains(ev.cbutton.button) ? sdlToGamepadInputs.at(ev.cbutton.button) : None;
-
-        m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), static_cast<int>(input), false);
-
-        EventDispatcher::instance().publish(GamepadInputEvent{
-            .gamepad = gamepad.get(),
-            .playerIndex = gamepad->getPlayerIndex(),
-            .input = input,
-            .pressed = false,
-        });
-
-        break;
-      }
+      case SDL_CONTROLLERBUTTONUP:
       case SDL_CONTROLLERBUTTONDOWN: {
+        const auto pressed = ev.type == SDL_CONTROLLERBUTTONDOWN;
         const auto joystickInstanceId = ev.cbutton.which;
+        const auto input = sdlToGamepadInputs.find(ev.cbutton.button);
+        if (input == sdlToGamepadInputs.end()) {
+          break;
+        }
+
+        setInputState(joystickInstanceId, input->second, pressed ? 32767 : 0);
+
         const auto gamepad = findGamepadByInstanceId(joystickInstanceId);
 
         if (!gamepad) {
           break;
         }
 
-        const auto input =
-            sdlToGamepadInputs.contains(ev.cbutton.button) ? sdlToGamepadInputs.at(ev.cbutton.button) : None;
-
-        m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), static_cast<int>(input), true);
+        m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), input->second, pressed);
 
         EventDispatcher::instance().publish(GamepadInputEvent{
             .gamepad = gamepad.get(),
             .playerIndex = gamepad->getPlayerIndex(),
-            .input = input,
-            .pressed = true,
+            .input = input->second,
+            .pressed = pressed,
         });
 
         break;
@@ -706,6 +710,71 @@ void SDLInputService::setKeyboard(std::shared_ptr<IGamepad> keyboard) {
   publishConnected(assigned);
 }
 
+void SDLInputService::setRumble(int port, controls::Motor motor, uint16_t strength) {
+  // TODO
+}
+
+void SDLInputService::stopAllFeedback() {
+  // TODO
+}
+
+void SDLInputService::poll() {
+  m_polls++;
+
+  const auto setup = m_portSetupSource.getCurrent();
+  const std::size_t portCount = setup ? setup->ports.size() : 0;
+
+  std::map<int, DeviceState> slots;
+
+  {
+    std::shared_lock lock(m_devicesMutex);
+    for (const auto &[index, gamepad] : m_playerSlots) {
+      if (gamepad) {
+        slots[index] = getDeviceState(gamepad->getInstanceId());
+      }
+    }
+  }
+
+  m_portBuffers.resize(portCount);
+  for (std::size_t port = 0; port < portCount; ++port) {
+    auto &[layout, values] = m_portBuffers[port];
+    const auto &controllerType = setup->ports[port].type;
+
+    layout = controllerType ? m_layouts.find(controllerType.value()) : nullptr;
+    values.assign(layout ? layout->size() : 0, 0);
+
+    const auto it = slots.find(port);
+    if (!layout || it == slots.end()) {
+      continue;
+    }
+
+    for (std::size_t i = 0; i < layout->size(); ++i) {
+      const auto &[control, part] = layout->valueAt(i);
+      values[i] = evaluate(it->second, *controllerType, control, part);
+    }
+  }
+}
+
+controls::ControllerFrame SDLInputService::getFrame(const int port) const {
+  if (port < 0 || port >= static_cast<int>(m_portBuffers.size())) {
+    return {};
+  }
+
+  return {m_portBuffers[port].layout, m_portBuffers[port].values};
+}
+
+SDLInputService::DeviceState SDLInputService::getDeviceState(const SDL_JoystickID instanceId) {
+  std::lock_guard lock(m_deviceStateMutex);
+  const auto it = m_deviceStates.find(instanceId);
+  return it != m_deviceStates.end() ? it->second : DeviceState{};
+}
+
+int16_t SDLInputService::evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
+                                  const platforms::ControlId &control, controls::Part part) {
+  // From the bindings/mappings, get the value of the given controller type, control, part, given the state
+  return 0;
+}
+
 void SDLInputService::openSdlGamepad(const int deviceIndex) {
   const auto gameController = SDL_GameControllerOpen(deviceIndex);
 
@@ -751,6 +820,11 @@ bool SDLInputService::moveGamepadToPlayerIndex(int oldIndex, int newIndex) {
 
   spdlog::info("Moved {} from player slot {} to {}", m_playerSlots[newIndex]->getName(), oldIndex + 1, newIndex + 1);
   return true;
+}
+
+void SDLInputService::setInputState(const SDL_JoystickID id, const GamepadInput input, const int16_t value) {
+  std::lock_guard lock(m_deviceStateMutex);
+  m_deviceStates[id].inputValues[input] = value;
 }
 
 } // namespace firelight::input

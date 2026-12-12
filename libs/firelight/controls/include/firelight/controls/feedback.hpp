@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+namespace firelight::controls {
+
 enum class Motor : uint8_t { Strong, Weak };
 
 class IControllerFeedback {
@@ -11,5 +13,7 @@ public:
   /// Set the rumble for motor on a controller
   virtual void setRumble(int port, Motor motor, uint16_t strength) = 0;
 
-  virtual void stopAll() = 0;
+  virtual void stopAllFeedback() = 0;
 };
+
+} // namespace firelight::controls

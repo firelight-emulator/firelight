@@ -1,7 +1,10 @@
+#include <firelight/controls/fixed_port_setup_source.hpp>
+#include <firelight/controls/layout.hpp>
 #include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/sdl_input_service.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <gtest/gtest.h>
 
@@ -41,7 +44,9 @@ TEST(AnalogCursorTest, JoypadInputsDefaultToThemselves) {
 class NudgeCursorTest : public testing::Test {
 protected:
   SqliteControllerRepository m_repo{":memory:"};
-  SDLInputService m_service{m_repo};
+  controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
+  controls::FixedPortSetupSource m_portSetup{controls::PortSetup{}};
+  SDLInputService m_service{m_layouts, m_portSetup, m_repo};
 };
 
 TEST_F(NudgeCursorTest, MovesCursorAndClearsOffscreen) {

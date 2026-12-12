@@ -34,6 +34,7 @@ target_link_libraries(firelight_input
         PRIVATE spdlog::spdlog
         PRIVATE SQLiteCpp
         PUBLIC nlohmann_json::nlohmann_json
+        PUBLIC firelight_controls
         PUBLIC firelight_platforms
 )
 
@@ -54,6 +55,7 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/input_frame_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/gamepad_input_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/keyboard_input_handler_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/controller_input_test.cpp
 )
 target_include_directories(firelight_input_test
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src

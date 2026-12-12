@@ -1,5 +1,7 @@
 #include "test_gamepad.hpp"
 
+#include <firelight/controls/fixed_port_setup_source.hpp>
+#include <firelight/controls/layout.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/sdl_input_service.hpp>
@@ -27,6 +29,8 @@ protected:
   }
 
   input::SqliteControllerRepository m_repo = input::SqliteControllerRepository(":memory:");
+  controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
+  controls::FixedPortSetupSource m_portSetup{controls::PortSetup{}};
 
   ScopedConnection m_connectedHandler;
   ScopedConnection m_disconnectedHandler;
@@ -38,7 +42,7 @@ protected:
 };
 
 TEST_F(InputServiceImplTest, AddGamepadTest) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto gamepad = std::make_shared<input::TestGamepad>();
 
   inputService.addGamepad(gamepad);
@@ -49,7 +53,7 @@ TEST_F(InputServiceImplTest, AddGamepadTest) {
 }
 
 TEST_F(InputServiceImplTest, PlatformPreferredControllerPromotedToPlayerOne) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
 
   auto xboxPad = std::make_shared<input::TestGamepad>(1);
   xboxPad->setType(MICROSOFT_XBOX_ONE);
@@ -71,7 +75,7 @@ TEST_F(InputServiceImplTest, PlatformPreferredControllerPromotedToPlayerOne) {
 }
 
 TEST_F(InputServiceImplTest, SessionPreferredControllerOverridesStoredPreference) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
 
   auto xboxPad = std::make_shared<input::TestGamepad>(1);
   xboxPad->setType(MICROSOFT_XBOX_ONE);
@@ -92,7 +96,7 @@ TEST_F(InputServiceImplTest, SessionPreferredControllerOverridesStoredPreference
 }
 
 TEST_F(InputServiceImplTest, AddKeyboardTest) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto keyboard = std::make_shared<input::TestGamepad>();
 
   inputService.setKeyboard(keyboard);
@@ -103,7 +107,7 @@ TEST_F(InputServiceImplTest, AddKeyboardTest) {
 }
 
 TEST_F(InputServiceImplTest, AddKeyboardThenGamepadWithoutPreferGamepadTest) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.setPreferGamepadOverKeyboard(false);
   auto keyboard = std::make_shared<input::TestGamepad>();
 
@@ -126,7 +130,7 @@ TEST_F(InputServiceImplTest, AddKeyboardThenGamepadWithoutPreferGamepadTest) {
 }
 
 TEST_F(InputServiceImplTest, AddKeyboardThenGamepadWithPreferGamepadTest) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.setPreferGamepadOverKeyboard(true);
   auto keyboard = std::make_shared<input::TestGamepad>();
 
@@ -160,7 +164,7 @@ TEST_F(InputServiceImplTest, AddKeyboardThenGamepadWithPreferGamepadTest) {
 }
 
 TEST_F(InputServiceImplTest, RemoveGamepadByInstanceIdTest) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto gamepad = std::make_shared<input::TestGamepad>();
 
   inputService.addGamepad(gamepad);
@@ -176,7 +180,7 @@ TEST_F(InputServiceImplTest, RemoveGamepadByInstanceIdTest) {
 }
 
 TEST_F(InputServiceImplTest, RemoveGamepadByPlayerIndex) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto gamepad = std::make_shared<input::TestGamepad>();
 
   inputService.addGamepad(gamepad);
@@ -192,12 +196,12 @@ TEST_F(InputServiceImplTest, RemoveGamepadByPlayerIndex) {
 }
 
 TEST_F(InputServiceImplTest, GetPlayerGamepadEmptySlotReturnsNull) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   EXPECT_EQ(inputService.getPlayerGamepad(3), nullptr);
 }
 
 TEST_F(InputServiceImplTest, ChangeGamepadOrderSwapsSlots) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   auto padB = std::make_shared<input::TestGamepad>(2);
   inputService.addGamepad(padA);
@@ -211,7 +215,7 @@ TEST_F(InputServiceImplTest, ChangeGamepadOrderSwapsSlots) {
 }
 
 TEST_F(InputServiceImplTest, GameContextOverrideSwapsProfileAndRestores) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   const auto overrideProfile = m_repo.createProfile("GameOverride");
   ASSERT_TRUE(overrideProfile);
   m_repo.setGameProfileOverride("hashX", overrideProfile->getId());
@@ -230,7 +234,7 @@ TEST_F(InputServiceImplTest, GameContextOverrideSwapsProfileAndRestores) {
 }
 
 TEST_F(InputServiceImplTest, AddGamepadPublishesConnectedEvent) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto pad = std::make_shared<input::TestGamepad>(1);
 
   inputService.addGamepad(pad);
@@ -241,7 +245,7 @@ TEST_F(InputServiceImplTest, AddGamepadPublishesConnectedEvent) {
 }
 
 TEST_F(InputServiceImplTest, RemoveByInstanceIdPublishesDisconnectedWithSlot) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto pad = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(pad);
   ASSERT_EQ(pad->getPlayerIndex(), 0);
@@ -254,7 +258,7 @@ TEST_F(InputServiceImplTest, RemoveByInstanceIdPublishesDisconnectedWithSlot) {
 }
 
 TEST_F(InputServiceImplTest, UnpluggingMiddleFreesSlotAndItIsReused) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto p0 = std::make_shared<input::TestGamepad>(1);
   auto p1 = std::make_shared<input::TestGamepad>(2);
   auto p2 = std::make_shared<input::TestGamepad>(3);
@@ -275,7 +279,7 @@ TEST_F(InputServiceImplTest, UnpluggingMiddleFreesSlotAndItIsReused) {
 }
 
 TEST_F(InputServiceImplTest, ReplugSameDeviceReusesItsProfile) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto first = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(first);
   ASSERT_TRUE(first->getProfile());
@@ -290,7 +294,7 @@ TEST_F(InputServiceImplTest, ReplugSameDeviceReusesItsProfile) {
 }
 
 TEST_F(InputServiceImplTest, RemoveUnknownInstanceIsNoOp) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto pad = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(pad);
   m_disconnectedEvents.clear();
@@ -302,13 +306,13 @@ TEST_F(InputServiceImplTest, RemoveUnknownInstanceIsNoOp) {
 }
 
 TEST_F(InputServiceImplTest, RemoveEmptyPlayerIndexIsNoOp) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.removeGamepadByPlayerIndex(5);
   EXPECT_TRUE(m_disconnectedEvents.empty());
 }
 
 TEST_F(InputServiceImplTest, ChangeOrderPublishesOrderChangedEvent) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.addGamepad(std::make_shared<input::TestGamepad>(1));
   inputService.addGamepad(std::make_shared<input::TestGamepad>(2));
 
@@ -318,7 +322,7 @@ TEST_F(InputServiceImplTest, ChangeOrderPublishesOrderChangedEvent) {
 }
 
 TEST_F(InputServiceImplTest, SwapGamepadsExchangesSlotsAndPlayerIndices) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   auto padB = std::make_shared<input::TestGamepad>(2);
   inputService.addGamepad(padA);
@@ -333,7 +337,7 @@ TEST_F(InputServiceImplTest, SwapGamepadsExchangesSlotsAndPlayerIndices) {
 }
 
 TEST_F(InputServiceImplTest, SwapGamepadsWithAnEmptySlotMovesThePadThere) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(padA);
 
@@ -349,7 +353,7 @@ TEST_F(InputServiceImplTest, SwapGamepadsWithAnEmptySlotMovesThePadThere) {
 }
 
 TEST_F(InputServiceImplTest, MoveGamepadForwardShiftsTheSlotsBetweenBack) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   auto padB = std::make_shared<input::TestGamepad>(2);
   auto padC = std::make_shared<input::TestGamepad>(3);
@@ -368,7 +372,7 @@ TEST_F(InputServiceImplTest, MoveGamepadForwardShiftsTheSlotsBetweenBack) {
 }
 
 TEST_F(InputServiceImplTest, MoveGamepadBackwardShiftsTheSlotsBetweenForward) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   auto padB = std::make_shared<input::TestGamepad>(2);
   auto padC = std::make_shared<input::TestGamepad>(3);
@@ -387,7 +391,7 @@ TEST_F(InputServiceImplTest, MoveGamepadBackwardShiftsTheSlotsBetweenForward) {
 }
 
 TEST_F(InputServiceImplTest, MoveGamepadCarriesAnEmptySlotAlong) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   auto padB = std::make_shared<input::TestGamepad>(2);
   auto padC = std::make_shared<input::TestGamepad>(3);
@@ -407,7 +411,7 @@ TEST_F(InputServiceImplTest, MoveGamepadCarriesAnEmptySlotAlong) {
 }
 
 TEST_F(InputServiceImplTest, MoveGamepadPublishesWhereItMovedFromAndTo) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.addGamepad(std::make_shared<input::TestGamepad>(1));
   inputService.addGamepad(std::make_shared<input::TestGamepad>(2));
   m_orderChangedEvents.clear();
@@ -420,7 +424,7 @@ TEST_F(InputServiceImplTest, MoveGamepadPublishesWhereItMovedFromAndTo) {
 }
 
 TEST_F(InputServiceImplTest, ChangeGamepadOrderPublishesWithoutAMove) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.addGamepad(std::make_shared<input::TestGamepad>(1));
   inputService.addGamepad(std::make_shared<input::TestGamepad>(2));
   m_orderChangedEvents.clear();
@@ -433,7 +437,7 @@ TEST_F(InputServiceImplTest, ChangeGamepadOrderPublishesWithoutAMove) {
 }
 
 TEST_F(InputServiceImplTest, MoveGamepadFromAnEmptySlotDoesNothing) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(padA);
   m_orderChangedEvents.clear();
@@ -446,7 +450,7 @@ TEST_F(InputServiceImplTest, MoveGamepadFromAnEmptySlotDoesNothing) {
 }
 
 TEST_F(InputServiceImplTest, ListGamepadsTracksConnectAndDisconnect) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto a = std::make_shared<input::TestGamepad>(1);
   auto b = std::make_shared<input::TestGamepad>(2);
   inputService.addGamepad(a);
@@ -458,7 +462,7 @@ TEST_F(InputServiceImplTest, ListGamepadsTracksConnectAndDisconnect) {
 }
 
 TEST_F(InputServiceImplTest, ExtraDeviceBeyondMaxPlayersGetsNoSlotButConnects) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   std::vector<std::shared_ptr<input::TestGamepad>> pads;
   for (int i = 1; i <= 16; ++i) {
     auto pad = std::make_shared<input::TestGamepad>(i);
@@ -478,7 +482,7 @@ TEST_F(InputServiceImplTest, ExtraDeviceBeyondMaxPlayersGetsNoSlotButConnects) {
 }
 
 TEST_F(InputServiceImplTest, RapidConnectDisconnectCyclesKeepBalancedEvents) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   for (int i = 1; i <= 20; ++i) {
     auto pad = std::make_shared<input::TestGamepad>(i);
     inputService.addGamepad(pad);
@@ -492,7 +496,7 @@ TEST_F(InputServiceImplTest, RapidConnectDisconnectCyclesKeepBalancedEvents) {
 }
 
 TEST_F(InputServiceImplTest, UnpluggingGamepadLeavesKeyboardConnected) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   inputService.setPreferGamepadOverKeyboard(true);
   auto keyboard = std::make_shared<input::TestGamepad>(-2);
   inputService.setKeyboard(keyboard);
@@ -515,7 +519,7 @@ TEST_F(InputServiceImplTest, UnpluggingGamepadLeavesKeyboardConnected) {
 }
 
 TEST_F(InputServiceImplTest, ConcurrentReadsDuringConnectDisconnectAreSafe) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   constexpr int SLOTS = 16;
 
   std::atomic<bool> stop{false};
@@ -556,7 +560,7 @@ TEST_F(InputServiceImplTest, ConcurrentReadsDuringConnectDisconnectAreSafe) {
 }
 
 TEST_F(InputServiceImplTest, ConcurrentReadsDuringOrderChangesAreSafe) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto a = std::make_shared<input::TestGamepad>(1);
   auto b = std::make_shared<input::TestGamepad>(2);
   inputService.addGamepad(a);
@@ -627,7 +631,7 @@ TEST_F(InputServiceImplTest, TriggerAxisFiresShortcutBoundToIt) {
   auto handler = EventDispatcher::instance().subscribe<input::ShortcutEvent>(
       [&fired](const input::ShortcutEvent &event) { fired.push_back(event); });
 
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto gamepad = std::make_shared<input::TestGamepad>(7);
   inputService.addGamepad(gamepad);
 
@@ -658,7 +662,7 @@ TEST_F(InputServiceImplTest, TriggerAxisFiresShortcutBoundToIt) {
 }
 
 TEST_F(InputServiceImplTest, RumbleScaleReachesOnlyTheControllersUsingTheProfile) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1, 10);
   auto padASibling = std::make_shared<input::TestGamepad>(2, 10);
   auto padB = std::make_shared<input::TestGamepad>(3, 20);
@@ -683,7 +687,7 @@ TEST_F(InputServiceImplTest, RumbleScaleReachesOnlyTheControllersUsingTheProfile
 }
 
 TEST_F(InputServiceImplTest, LightColorReachesOnlyTheControllersUsingTheProfile) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto padA = std::make_shared<input::TestGamepad>(1, 10);
   auto padB = std::make_shared<input::TestGamepad>(2, 20);
   const auto profileB = m_repo.createProfile("Profile B");
@@ -709,7 +713,7 @@ TEST_F(InputServiceImplTest, LightColorReachesOnlyTheControllersUsingTheProfile)
 }
 
 TEST_F(InputServiceImplTest, AProfileWithNoControllerTouchesNothing) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto pad = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(pad);
   ASSERT_TRUE(pad->getProfile());
@@ -722,7 +726,7 @@ TEST_F(InputServiceImplTest, AProfileWithNoControllerTouchesNothing) {
 }
 
 TEST_F(InputServiceImplTest, TheGameOverrideProfileIsTargetedWhileTheGameContextIsApplied) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   const auto overrideProfile = m_repo.createProfile("GameOverride");
   ASSERT_TRUE(overrideProfile);
   m_repo.setGameProfileOverride("hashX", overrideProfile->getId());
@@ -757,7 +761,7 @@ TEST_F(InputServiceImplTest, TheGameOverrideProfileIsTargetedWhileTheGameContext
 }
 
 TEST_F(InputServiceImplTest, TheKeyboardIsNotTargeted) {
-  input::SDLInputService inputService(m_repo);
+  input::SDLInputService inputService(m_layouts, m_portSetup, m_repo);
   auto keyboard = std::make_shared<input::TestGamepad>(-2);
   inputService.setKeyboard(keyboard);
   auto pad = std::make_shared<input::TestGamepad>(1);

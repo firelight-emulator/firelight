@@ -1,5 +1,8 @@
 #pragma once
 
+#include <firelight/controls/feedback.hpp>
+#include <firelight/controls/frame.hpp>
+#include <firelight/controls/port_setup.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/controller_repository.hpp>
 #include <firelight/input/input_service.hpp>
@@ -14,7 +17,6 @@
 #include <shared_mutex>
 
 namespace firelight::input {
-
 const static std::map<int, GamepadInput> sdlToGamepadInputs = {{SDL_CONTROLLER_BUTTON_A, SouthFace},
                                                                {SDL_CONTROLLER_BUTTON_B, EastFace},
                                                                {SDL_CONTROLLER_BUTTON_X, WestFace},
@@ -32,9 +34,12 @@ const static std::map<int, GamepadInput> sdlToGamepadInputs = {{SDL_CONTROLLER_B
                                                                {SDL_CONTROLLER_BUTTON_GUIDE, Home}};
 
 // Run on its own thread to handle SDL events
-class SDLInputService final : public InputService {
+class SDLInputService final : public InputService,
+                              public controls::IControllerInput,
+                              public controls::IControllerFeedback {
 public:
-  explicit SDLInputService(IControllerRepository &gamepadRepository);
+  explicit SDLInputService(const controls::LayoutRegistry &layouts,
+                           const controls::IPortSetupSource &portSetupSource, IControllerRepository &gamepadRepository);
   ~SDLInputService() override;
 
   int addGamepad(std::shared_ptr<IGamepad> gamepad) override;
@@ -88,14 +93,45 @@ public:
   bool isKeyboardProfile(int profileId) override;
 
   std::optional<int> getMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
-  void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input,
-                      int mappedInput) override;
+  void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input, int mappedInput) override;
   void removeMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) override;
 
   void setKeyboard(std::shared_ptr<IGamepad> keyboard);
 
+  /// ***** NEW INTERFACE STUFF *************************************
+
+  void setRumble(int port, controls::Motor motor, uint16_t strength) override;
+  void stopAllFeedback() override;
+  void poll() override;
+  [[nodiscard]] controls::ControllerFrame getFrame(int port) const override;
+
 private:
   static constexpr int MAX_PLAYERS = 16;
+
+  uint64_t m_polls = 0;
+  const controls::LayoutRegistry &m_layouts;
+  const controls::IPortSetupSource &m_portSetupSource;
+
+  struct PortBuffer {
+    const controls::ControllerLayout *layout = nullptr; // what type is on this port
+    std::vector<int16_t> values;
+  };
+
+  std::vector<PortBuffer> m_portBuffers;
+
+  struct DeviceState {
+    std::map<GamepadInput, int16_t> inputValues;
+    std::vector<int> pressedKeys;
+  };
+
+  mutable std::mutex m_deviceStateMutex{};
+  std::map<SDL_JoystickID, DeviceState> m_deviceStates{};
+  DeviceState getDeviceState(SDL_JoystickID instanceId);
+
+  void setInputState(SDL_JoystickID id, GamepadInput input, int16_t value);
+
+  int16_t evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
+                   const platforms::ControlId &control, controls::Part part);
 
   void openSdlGamepad(int deviceIndex);
 

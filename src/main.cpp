@@ -39,10 +39,12 @@
 #include "network_cache.hpp"
 
 #include <firelight/activity/sqlite_activity_log.hpp>
+#include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/input/sdl_input_service.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
@@ -169,7 +171,9 @@ int main(int argc, char *argv[]) {
     spdlog::warn("Shortcut catalog: {}", problem);
   }
 
-  firelight::input::SDLInputService inputService(controllerRepository);
+  firelight::controls::FixedPortSetupSource portSetupSource(firelight::controls::PortSetup{});
+  firelight::controls::LayoutRegistry layoutRegistry(firelight::platforms::controllerTypes());
+  firelight::input::SDLInputService inputService(layoutRegistry, portSetupSource, controllerRepository);
   firelight::ServiceAccessor::setInputService(&inputService);
 
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
