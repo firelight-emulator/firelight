@@ -5,9 +5,11 @@
 #include <firelight/libretro/retropad_provider.hpp>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace firelight::input {
 
@@ -78,6 +80,16 @@ public:
   virtual void setRumbleScale(int profileId, int percent) = 0;
 
   virtual void setLightColor(int profileId, std::optional<uint32_t> rgb) = 0;
+
+  [[nodiscard]] virtual std::string getProfileName(int profileId) = 0;
+  virtual bool renameProfile(int profileId, std::string name) = 0;
+  [[nodiscard]] virtual bool isKeyboardProfile(int profileId) = 0;
+
+  [[nodiscard]] virtual std::optional<int> getMappedInput(int profileId, int platformId, int controllerType,
+                                                          GamepadInput input) = 0;
+  virtual void setMappedInput(int profileId, int platformId, int controllerType, GamepadInput input,
+                              int mappedInput) = 0;
+  virtual void removeMappedInput(int profileId, int platformId, int controllerType, GamepadInput input) = 0;
 };
 
 } // namespace firelight::input

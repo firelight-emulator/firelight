@@ -22,6 +22,7 @@ add_executable(firelight_controls_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/layout_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/frame_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/port_setup_test.cpp
 )
 target_link_libraries(firelight_controls_test
         PRIVATE firelight_controls

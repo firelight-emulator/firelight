@@ -92,7 +92,7 @@ void ControllerListModel::onGamepadConnected(
   m_items[playerIndex] = {
       playerIndex,
       true,
-      gamepad->getProfile()->getId(),
+      gamepad->getProfileId(),
       QString::fromStdString(gamepad->getName()),
       "None",
       gamepad->isWired(),
@@ -130,7 +130,7 @@ void ControllerListModel::refreshControllerList() {
     auto con = m_inputService->getPlayerGamepad(i);
     if (con) {
       spdlog::info(" Adding controller {}: {}", i, con->getName());
-      m_items.push_back({i, true, con->getProfile()->getId(),
+      m_items.push_back({i, true, con->getProfileId(),
                          QString::fromStdString(con->getName()), "None",
                          con->isWired(),
                          ControllerIcons::sourceUrlFromType(con->getType())});

@@ -1,16 +1,18 @@
 #pragma once
 #include <firelight/input/device_identifier.hpp>
-#include <firelight/input/gamepad_profile.hpp>
+#include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/gamepad_type.hpp>
-#include <firelight/input/input_mapping.hpp>
 #include <firelight/input/input_suppressor.hpp>
 #include <firelight/libretro/retropad.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 
 namespace firelight::input {
+class GamepadProfile;
+
 class IGamepad : public libretro::IRetroPad {
 public:
   // The inputs this device is withholding from the game because a shortcut is
@@ -26,6 +28,8 @@ public:
   virtual std::shared_ptr<GamepadProfile> getProfile() const = 0;
 
   virtual void setProfile(const std::shared_ptr<GamepadProfile> &profile) = 0;
+
+  [[nodiscard]] int getProfileId() const;
 
   virtual int16_t evaluateRawInput(GamepadInput input) const = 0;
 

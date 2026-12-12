@@ -1,0 +1,484 @@
+#include "firelight/event_dispatcher.hpp"
+
+#include <firelight/input/input_service_impl.hpp>
+
+#include <algorithm>
+#include <spdlog/spdlog.h>
+
+namespace firelight::input {
+
+constexpr int NAV_STICK_THRESHOLD = 8192;
+
+InputServiceImpl::InputServiceImpl(const controls::LayoutRegistry &layouts,
+                                   const controls::IPortSetupSource &portSetupSource,
+                                   IControllerRepository &gamepadRepository)
+    : m_layouts(layouts), m_portSetupSource(portSetupSource), m_gamepadRepository(gamepadRepository) {
+  m_keyboardKeyConnection =
+      EventDispatcher::instance().subscribe<KeyboardKeyEvent>([this](const KeyboardKeyEvent &event) {
+        std::shared_ptr<IGamepad> keyboard;
+        {
+          std::shared_lock lock(m_devicesMutex);
+          keyboard = m_slots.keyboard();
+        }
+        if (keyboard) {
+          m_shortcutEngine.onInput(keyboard->getPlayerIndex(), keyboard.get(), event.key, event.pressed);
+        }
+      });
+}
+
+void InputServiceImpl::setHotkeysEnabled(const bool enabled, const std::optional<DeviceType> only) {
+  std::vector<std::shared_ptr<IGamepad>> devices;
+  {
+    std::shared_lock lock(m_devicesMutex);
+    devices = m_slots.gamepads();
+    if (m_slots.keyboard()) {
+      devices.push_back(m_slots.keyboard());
+    }
+  }
+  for (const auto &device : devices) {
+    if (!only || device->getDeviceType() == *only) {
+      m_shortcutEngine.setHotkeysEnabled(device.get(), enabled);
+    }
+  }
+}
+
+void InputServiceImpl::setShortcutContext(const int scope) { m_shortcutEngine.setContext(scope); }
+
+void InputServiceImpl::setRumbleScale(const int profileId, const int percent) {
+  forEachGamepadUsingProfile(profileId, [percent](IGamepad &gamepad) { gamepad.setRumbleScale(percent); });
+}
+
+void InputServiceImpl::setLightColor(const int profileId, const std::optional<uint32_t> rgb) {
+  forEachGamepadUsingProfile(profileId, [rgb](IGamepad &gamepad) { gamepad.setLightColor(rgb); });
+}
+
+std::string InputServiceImpl::getProfileName(const int profileId) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->getName() : std::string{};
+}
+
+bool InputServiceImpl::renameProfile(const int profileId, std::string name) {
+  return m_gamepadRepository.renameProfile(profileId, std::move(name));
+}
+
+bool InputServiceImpl::isKeyboardProfile(const int profileId) {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile && profile->isKeyboardProfile();
+}
+
+std::shared_ptr<InputMapping> InputServiceImpl::findMapping(const int profileId, const int platformId,
+                                                           const int controllerType) const {
+  const auto profile = m_gamepadRepository.getProfile(profileId);
+  return profile ? profile->getMappingForPlatformAndController(platformId, controllerType) : nullptr;
+}
+
+std::optional<int> InputServiceImpl::getMappedInput(const int profileId, const int platformId, const int controllerType,
+                                                   const GamepadInput input) {
+  const auto mapping = findMapping(profileId, platformId, controllerType);
+  return mapping ? mapping->getMappedInput(input) : std::nullopt;
+}
+
+void InputServiceImpl::setMappedInput(const int profileId, const int platformId, const int controllerType,
+                                     const GamepadInput input, const int mappedInput) {
+  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
+    mapping->addMapping(input, mappedInput);
+    mapping->sync();
+  }
+}
+
+void InputServiceImpl::removeMappedInput(const int profileId, const int platformId, const int controllerType,
+                                        const GamepadInput input) {
+  if (const auto mapping = findMapping(profileId, platformId, controllerType)) {
+    mapping->removeMapping(input);
+    mapping->sync();
+  }
+}
+
+void InputServiceImpl::forEachGamepadUsingProfile(const int profileId, const std::function<void(IGamepad &)> &apply) {
+  std::shared_lock lock(m_devicesMutex);
+  for (const auto &gamepad : m_slots.gamepads()) {
+    if (!gamepad) {
+      continue;
+    }
+
+    const auto profile = gamepad->getProfile();
+    if (profile && profile->getId() == profileId) {
+      apply(*gamepad);
+    }
+  }
+}
+
+std::shared_ptr<GamepadProfile> InputServiceImpl::resolveProfileForGamepad(const std::shared_ptr<IGamepad> &gamepad) {
+  std::shared_ptr<GamepadProfile> profile;
+
+  if (m_gameProfileOverride.has_value()) {
+    profile = m_gamepadRepository.getProfile(*m_gameProfileOverride);
+  }
+
+  if (!profile) {
+    const auto info = m_gamepadRepository.getDeviceInfo(gamepad->getDeviceIdentifier());
+    if (info) {
+      profile = m_gamepadRepository.getProfile(info->profileId);
+    } else {
+      const auto name = "Default " + gamepad->getName() + " Profile";
+      profile = m_gamepadRepository.createProfile(name, gamepad->getDeviceType());
+      m_gamepadRepository.updateDeviceInfo(gamepad->getDeviceIdentifier(),
+                                           DeviceInfo{gamepad->getName(), profile->getId()});
+    }
+  }
+
+  if (profile && gamepad->getDeviceType() == DeviceType::Keyboard) {
+    profile->setIsKeyboardProfile(true);
+  }
+  return profile;
+}
+
+void InputServiceImpl::publishConnected(const std::shared_ptr<IGamepad> &gamepad) {
+  EventDispatcher::instance().publish(GamepadConnectedEvent{gamepad});
+}
+
+void InputServiceImpl::publishDisconnected(const int playerIndex) {
+  EventDispatcher::instance().publish(GamepadDisconnectedEvent{playerIndex});
+}
+
+int InputServiceImpl::addGamepad(std::shared_ptr<IGamepad> gamepad) {
+  {
+    std::unique_lock lock(m_devicesMutex);
+    gamepad->setProfile(resolveProfileForGamepad(gamepad));
+    m_slots.addGamepad(gamepad);
+  }
+  publishConnected(gamepad);
+  return gamepad->getPlayerIndex();
+}
+
+void InputServiceImpl::reapplyDeviceProfiles() {
+  for (const auto &gamepad : m_slots.gamepads()) {
+    if (gamepad) {
+      gamepad->setProfile(resolveProfileForGamepad(gamepad));
+    }
+  }
+}
+
+void InputServiceImpl::applyGameContext(std::optional<std::string> contentHash, const int platformId) {
+  bool orderChanged = false;
+  {
+    std::unique_lock lock(m_devicesMutex);
+    m_gameProfileOverride =
+        contentHash.has_value() ? m_gamepadRepository.getGameProfileOverride(*contentHash) : std::nullopt;
+    reapplyDeviceProfiles();
+
+    if (platformId >= 0) {
+      const auto sessionIt = m_sessionPreferredTypes.find(platformId);
+      const std::optional<int> preferred = sessionIt != m_sessionPreferredTypes.end()
+                                               ? std::optional<int>(sessionIt->second)
+                                               : m_gamepadRepository.getPlatformPreferredType(platformId);
+      if (preferred.has_value()) {
+        for (const auto &gamepad : m_slots.gamepads()) {
+          if (gamepad && static_cast<int>(gamepad->getType()) == *preferred) {
+            orderChanged = m_slots.promoteToPlayerOne(gamepad);
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (orderChanged) {
+    EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+  }
+}
+
+void InputServiceImpl::clearGameContext() {
+  std::unique_lock lock(m_devicesMutex);
+  m_gameProfileOverride = std::nullopt;
+  reapplyDeviceProfiles();
+}
+
+void InputServiceImpl::setSessionPreferredControllerType(const int platformId, const int gamepadType) {
+  std::unique_lock lock(m_devicesMutex);
+  if (gamepadType < 0) {
+    m_sessionPreferredTypes.erase(platformId);
+  } else {
+    m_sessionPreferredTypes[platformId] = gamepadType;
+  }
+}
+
+bool InputServiceImpl::removeGamepadByInstanceId(int instanceId) {
+  std::shared_ptr<IGamepad> removed;
+  int removedSlot = -1;
+  {
+    std::unique_lock lock(m_devicesMutex);
+    if (const auto result = m_slots.removeGamepad(instanceId)) {
+      removed = result->gamepad;
+      removedSlot = result->slot;
+      removed->disconnect();
+    }
+  }
+
+  if (removed) {
+    spdlog::info("Removing gamepad: {}", instanceId);
+    m_shortcutEngine.forgetDevice(removed.get());
+    {
+      std::lock_guard lock(m_deviceStateMutex);
+      m_deviceStates.erase(instanceId);
+    }
+    publishDisconnected(removedSlot);
+  }
+  return true;
+}
+
+bool InputServiceImpl::removeGamepadByPlayerIndex(int playerIndex) {
+  const auto gamepad = getPlayerGamepad(playerIndex);
+  if (!gamepad) {
+    return true;
+  }
+  return removeGamepadByInstanceId(gamepad->getInstanceId());
+}
+
+std::vector<std::shared_ptr<IGamepad>> InputServiceImpl::listGamepads() {
+  std::shared_lock lock(m_devicesMutex);
+  auto connectedGamepads = m_slots.gamepads();
+  if (m_slots.keyboard()) {
+    connectedGamepads.emplace_back(m_slots.keyboard());
+  }
+
+  return connectedGamepads;
+}
+
+std::shared_ptr<IGamepad> InputServiceImpl::getPlayerGamepad(const int playerIndex) {
+  std::shared_lock lock(m_devicesMutex);
+  return m_slots.gamepadInSlot(playerIndex);
+}
+
+std::shared_ptr<IGamepad> InputServiceImpl::findGamepadByInstanceId(const int instanceId) const {
+  std::shared_lock lock(m_devicesMutex);
+  return m_slots.find(instanceId);
+}
+
+bool InputServiceImpl::hasGamepad(const int instanceId) const { return findGamepadByInstanceId(instanceId) != nullptr; }
+
+std::shared_ptr<libretro::IRetroPad> InputServiceImpl::getRetropadForPlayerIndex(const int t_player) {
+  return getPlayerGamepad(t_player);
+}
+
+std::pair<int16_t, int16_t> InputServiceImpl::getPointerPosition() const { return {m_mouseX.load(), m_mouseY.load()}; }
+
+bool InputServiceImpl::isPressed() const { return m_mousePressed; }
+
+void InputServiceImpl::updateMouseState(double x, double y, bool mousePressed) {
+  m_mouseX.store(static_cast<int16_t>(x * 32767));
+  m_mouseY.store(static_cast<int16_t>(y * 32767));
+  m_mousePressed = mousePressed;
+}
+
+void InputServiceImpl::nudgeCursor(const int dx, const int dy) {
+  if (dx == 0 && dy == 0) {
+    return;
+  }
+
+  m_mouseX.store(static_cast<int16_t>(std::clamp(m_mouseX.load() + dx, -32767, 32767)));
+  m_mouseY.store(static_cast<int16_t>(std::clamp(m_mouseY.load() + dy, -32767, 32767)));
+  // A gamepad is actively aiming, so the "gun" is on-screen; clear any stale
+  // off-screen flag left by the mouse leaving the game surface
+  m_mouseOffscreen.store(false);
+
+  // Feed relative motion too so RETRO_DEVICE_MOUSE devices react to the stick
+  m_mouseRelX.fetch_add(dx);
+  m_mouseRelY.fetch_add(dy);
+}
+
+void InputServiceImpl::updateMousePressed(bool mousePressed) { m_mousePressed = mousePressed; }
+
+std::pair<int16_t, int16_t> InputServiceImpl::getRelativeMotion() {
+  const int dx = m_mouseRelX.exchange(0);
+  const int dy = m_mouseRelY.exchange(0);
+  return {static_cast<int16_t>(std::clamp(dx, -32768, 32767)), static_cast<int16_t>(std::clamp(dy, -32768, 32767))};
+}
+
+bool InputServiceImpl::isMouseButtonPressed(const int retroMouseButtonId) const {
+  switch (retroMouseButtonId) {
+  case RETRO_DEVICE_ID_MOUSE_LEFT:
+    return m_mousePressed;
+  case RETRO_DEVICE_ID_MOUSE_RIGHT:
+    return m_mouseRightPressed.load();
+  case RETRO_DEVICE_ID_MOUSE_MIDDLE:
+    return m_mouseMiddlePressed.load();
+  default:
+    return false;
+  }
+}
+
+bool InputServiceImpl::isPointerOffscreen() const { return m_mouseOffscreen.load(); }
+
+void InputServiceImpl::updateMouseButtons(const bool left, const bool right, const bool middle) {
+  m_mousePressed = left;
+  m_mouseRightPressed.store(right);
+  m_mouseMiddlePressed.store(middle);
+}
+
+void InputServiceImpl::updateMouseMotion(const int dx, const int dy) {
+  m_mouseRelX.fetch_add(dx);
+  m_mouseRelY.fetch_add(dy);
+}
+
+void InputServiceImpl::updateMouseOffscreen(const bool offscreen) { m_mouseOffscreen.store(offscreen); }
+
+namespace {
+bool countsAsPressed(const GamepadInput input, const int16_t value) {
+  if (input == LeftTrigger || input == RightTrigger) {
+    return value >= NAV_STICK_THRESHOLD;
+  }
+
+  return value > NAV_STICK_THRESHOLD;
+}
+} // namespace
+
+void InputServiceImpl::setInput(const int instanceId, const GamepadInput input, const int16_t value) {
+  const bool pressed = countsAsPressed(input, value);
+  {
+    std::lock_guard lock(m_deviceStateMutex);
+    auto &state = m_deviceStates[instanceId];
+    state.inputValues[input] = value;
+
+    auto &wasPressed = state.pressed[input];
+    if (wasPressed == pressed) {
+      return;
+    }
+    wasPressed = pressed;
+  }
+
+  const auto gamepad = findGamepadByInstanceId(instanceId);
+  if (!gamepad) {
+    return;
+  }
+
+  m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), input, pressed);
+
+  EventDispatcher::instance().publish(GamepadInputEvent{
+      .gamepad = gamepad.get(),
+      .playerIndex = gamepad->getPlayerIndex(),
+      .input = input,
+      .pressed = pressed,
+  });
+}
+
+void InputServiceImpl::changeGamepadOrder(const std::map<int, int> &oldToNewIndex) {
+  {
+    std::unique_lock lock(m_devicesMutex);
+    m_slots.reorder(oldToNewIndex);
+  }
+
+  EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+}
+
+void InputServiceImpl::moveGamepad(const int from, const int to) {
+  bool moved;
+  {
+    std::unique_lock lock(m_devicesMutex);
+    moved = m_slots.move(from, to);
+  }
+
+  if (moved) {
+    EventDispatcher::instance().publish(GamepadOrderChangedEvent{.from = from, .to = to});
+  }
+}
+
+void InputServiceImpl::swapGamepads(const int firstIndex, const int secondIndex) {
+  bool swapped;
+  {
+    std::unique_lock lock(m_devicesMutex);
+    swapped = m_slots.swap(firstIndex, secondIndex);
+  }
+
+  if (swapped) {
+    EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+  }
+}
+
+bool InputServiceImpl::preferGamepadOverKeyboard() const {
+  std::shared_lock lock(m_devicesMutex);
+  return m_slots.preferGamepadOverKeyboard();
+}
+
+void InputServiceImpl::setPreferGamepadOverKeyboard(const bool prefer) {
+  std::unique_lock lock(m_devicesMutex);
+  m_slots.setPreferGamepadOverKeyboard(prefer);
+}
+
+void InputServiceImpl::setKeyboard(std::shared_ptr<IGamepad> keyboard) {
+  std::shared_ptr<IGamepad> assigned;
+  {
+    std::unique_lock lock(m_devicesMutex);
+    // The keyboard uses the same profile resolution as any other device (its DeviceType is Keyboard)
+    keyboard->setProfile(resolveProfileForGamepad(keyboard));
+    m_slots.setKeyboard(keyboard);
+    assigned = std::move(keyboard);
+  }
+  publishConnected(assigned);
+}
+
+void InputServiceImpl::setRumble(int port, controls::Motor motor, uint16_t strength) {
+  // TODO
+}
+
+void InputServiceImpl::stopAllFeedback() {
+  // TODO
+}
+
+void InputServiceImpl::poll() {
+  m_polls++;
+
+  const auto setup = m_portSetupSource.getCurrent();
+  const std::size_t portCount = setup ? setup->ports.size() : 0;
+
+  std::map<int, DeviceState> slots;
+
+  {
+    std::shared_lock lock(m_devicesMutex);
+    for (const auto &[index, gamepad] : m_slots.occupiedSlots()) {
+      if (gamepad) {
+        slots[index] = getDeviceState(gamepad->getInstanceId());
+      }
+    }
+  }
+
+  m_portBuffers.resize(portCount);
+  for (std::size_t port = 0; port < portCount; ++port) {
+    auto &[layout, values] = m_portBuffers[port];
+    const auto &controllerType = setup->ports[port].type;
+
+    layout = controllerType ? m_layouts.find(controllerType.value()) : nullptr;
+    values.assign(layout ? layout->size() : 0, 0);
+
+    const auto it = slots.find(port);
+    if (!layout || it == slots.end()) {
+      continue;
+    }
+
+    for (std::size_t i = 0; i < layout->size(); ++i) {
+      const auto &[control, part] = layout->valueAt(i);
+      values[i] = evaluate(it->second, *controllerType, control, part);
+    }
+  }
+}
+
+controls::ControllerFrame InputServiceImpl::getFrame(const int port) const {
+  if (port < 0 || port >= static_cast<int>(m_portBuffers.size())) {
+    return {};
+  }
+
+  return {m_portBuffers[port].layout, m_portBuffers[port].values};
+}
+
+InputServiceImpl::DeviceState InputServiceImpl::getDeviceState(const int instanceId) {
+  std::lock_guard lock(m_deviceStateMutex);
+  const auto it = m_deviceStates.find(instanceId);
+  return it != m_deviceStates.end() ? it->second : DeviceState{};
+}
+
+int16_t InputServiceImpl::evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
+                                  const platforms::ControlId &control, controls::Part part) {
+  // From the bindings/mappings, get the value of the given controller type, control, part, given the state
+  return 0;
+}
+
+} // namespace firelight::input

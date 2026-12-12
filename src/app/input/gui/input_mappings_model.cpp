@@ -1,7 +1,6 @@
 
 #include "input_mappings_model.hpp"
 
-#include <firelight/input/controller_repository.hpp>
 #include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
@@ -66,8 +65,7 @@ void InputMappingsModel::setProfileId(const int profileId) {
   }
 
   m_profileId = profileId;
-  m_currentProfile = getGamepadProfileRepository()->getProfile(m_profileId);
-  m_isKeyboard = m_currentProfile->isKeyboardProfile();
+  m_isKeyboard = m_inputService->isKeyboardProfile(m_profileId);
   emit profileIdChanged();
   refreshMappings();
 }
@@ -117,8 +115,9 @@ void InputMappingsModel::setMapping(const int originalInput, int mappedInput) {
       item.isDefault = item.originalInput == item.mappedInput;
     }
 
-    m_inputMapping->addMapping(item.originalInput, item.mappedInput);
-    m_inputMapping->sync();
+    m_inputService->setMappedInput(m_profileId, m_platformId,
+                                   m_controllerTypeId, item.originalInput,
+                                   item.mappedInput);
 
     checkForConflicts();
     dataChanged(index(i), index(i));
@@ -127,7 +126,7 @@ void InputMappingsModel::setMapping(const int originalInput, int mappedInput) {
 }
 
 void InputMappingsModel::resetToDefault(int originalInput) {
-  if (!m_currentProfile || m_platformId == -1 || m_controllerTypeId == -1) {
+  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
     return;
   }
 
@@ -172,9 +171,9 @@ void InputMappingsModel::resetToDefault(int originalInput) {
           }
           item.isDefault = true;
 
-          m_inputMapping->removeMapping(
+          m_inputService->removeMappedInput(
+              m_profileId, m_platformId, m_controllerTypeId,
               static_cast<GamepadInput>(originalInput));
-          m_inputMapping->sync();
 
           checkForConflicts();
           emit dataChanged(index(i), index(i));
@@ -185,7 +184,7 @@ void InputMappingsModel::resetToDefault(int originalInput) {
   }
 }
 void InputMappingsModel::resetAllToDefault() {
-  if (!m_currentProfile || m_platformId == -1 || m_controllerTypeId == -1) {
+  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
     return;
   }
 
@@ -225,9 +224,9 @@ void InputMappingsModel::clearMapping(int originalInput) {
     item.mappedInputName = "Not mapped";
     item.isDefault = false;
 
-    m_inputMapping->addMapping(item.originalInput, item.mappedInput);
-    // m_inputMapping->removeMapping(item.originalInput);
-    m_inputMapping->sync();
+    m_inputService->setMappedInput(m_profileId, m_platformId,
+                                   m_controllerTypeId, item.originalInput,
+                                   item.mappedInput);
 
     checkForConflicts();
     dataChanged(index(i), index(i));
@@ -262,7 +261,7 @@ void InputMappingsModel::checkForConflicts() {
 }
 
 void InputMappingsModel::refreshMappings() {
-  if (!m_currentProfile || m_platformId == -1 || m_controllerTypeId == -1) {
+  if (m_profileId == -1 || m_platformId == -1 || m_controllerTypeId == -1) {
     return;
   }
 
@@ -286,12 +285,6 @@ void InputMappingsModel::refreshMappings() {
     return;
   }
 
-  m_inputMapping = m_currentProfile->getMappingForPlatformAndController(
-      m_platformId, m_controllerTypeId);
-  if (!m_inputMapping) {
-    return;
-  }
-
   beginResetModel();
   m_items.clear();
   for (const auto &input : inputs) {
@@ -299,7 +292,8 @@ void InputMappingsModel::refreshMappings() {
     item.originalInput = input.virtualInput;
     item.originalInputName = QString::fromStdString(input.name);
 
-    auto mapped = m_inputMapping->getMappedInput(input.virtualInput);
+    auto mapped = m_inputService->getMappedInput(
+        m_profileId, m_platformId, m_controllerTypeId, input.virtualInput);
     auto value = mapped.has_value() ? mapped.value()
                  : m_isKeyboard
                      ? KeyboardInputHandler::getDefaultKey(input.virtualInput)

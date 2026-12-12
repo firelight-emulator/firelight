@@ -128,7 +128,7 @@ QVariantMap GamepadStatusItem::getInputLabels() const {
 
 int GamepadStatusItem::getProfileId() const {
   if (m_isConnected) {
-    return m_controller->getProfile()->getId();
+    return m_controller->getProfileId();
   }
 
   return 0;

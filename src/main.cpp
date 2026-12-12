@@ -39,10 +39,13 @@
 #include "network_cache.hpp"
 
 #include <firelight/activity/sqlite_activity_log.hpp>
+#include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/input/keyboard_input_handler.hpp>
-#include <firelight/input/sdl_input_service.hpp>
+#include <firelight/input/input_service_impl.hpp>
+#include <firelight/input/sdl_devices.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
@@ -169,7 +172,10 @@ int main(int argc, char *argv[]) {
     spdlog::warn("Shortcut catalog: {}", problem);
   }
 
-  firelight::input::SDLInputService inputService(controllerRepository);
+  firelight::controls::FixedPortSetupSource portSetupSource(firelight::controls::PortSetup{});
+  firelight::controls::LayoutRegistry layoutRegistry(firelight::platforms::controllerTypes());
+  firelight::input::InputServiceImpl inputService(layoutRegistry, portSetupSource, controllerRepository);
+  firelight::input::SdlDevices sdlDevices(inputService);
   firelight::ServiceAccessor::setInputService(&inputService);
 
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
@@ -425,7 +431,7 @@ int main(int argc, char *argv[]) {
   inputService.setKeyboard(
       std::shared_ptr<firelight::input::IGamepad>(keyboardHandler));
 
-  auto inputLoopFuture = QtConcurrent::run([&] { inputService.run(); });
+  auto inputLoopFuture = QtConcurrent::run([&] { sdlDevices.run(); });
 
   firelight::discord::DiscordManager discordManager;
   discordManager.initialize();
@@ -443,7 +449,7 @@ int main(int argc, char *argv[]) {
 
   spdlog::info("Exiting QApplication");
 
-  inputService.stop();
+  sdlDevices.stop();
   inputLoopFuture.waitForFinished();
 
   // engine.removeImageProvider("gameImages");

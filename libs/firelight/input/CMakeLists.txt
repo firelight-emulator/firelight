@@ -11,14 +11,17 @@ add_library(firelight_input STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_registry.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_engine.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/gamepad_profile.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/igamepad.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/input_service.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/sqlite_controller_repository.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/keyboard_input_handler.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/sdl_controller.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/src/sdl_input_service.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/input_service_impl.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/sdl_devices.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/gamepad_input.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/keyboard_keycodes.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/firelight/input/keyboard_input_handler.hpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/player_slots.cpp
 )
 target_include_directories(firelight_input
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src
@@ -33,6 +36,7 @@ target_link_libraries(firelight_input
         PRIVATE spdlog::spdlog
         PRIVATE SQLiteCpp
         PUBLIC nlohmann_json::nlohmann_json
+        PUBLIC firelight_controls
         PUBLIC firelight_platforms
 )
 
@@ -53,6 +57,9 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/input_frame_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/gamepad_input_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/keyboard_input_handler_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/controller_input_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/sdl_devices_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/player_slots_test.cpp
 )
 target_include_directories(firelight_input_test
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src

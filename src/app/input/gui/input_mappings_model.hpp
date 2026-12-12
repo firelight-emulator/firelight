@@ -71,9 +71,6 @@ private:
 
   InputService *m_inputService = nullptr;
 
-  std::shared_ptr<GamepadProfile> m_currentProfile;
-  std::shared_ptr<InputMapping> m_inputMapping;
-
   QList<Item> m_items;
   int m_profileId = -1;
   int m_platformId = -1;
