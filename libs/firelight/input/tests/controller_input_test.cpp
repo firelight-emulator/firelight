@@ -2,7 +2,7 @@
 
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/controls/layout.hpp>
-#include <firelight/input/sdl_input_service.hpp>
+#include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
@@ -36,7 +36,7 @@ protected:
   SqliteControllerRepository m_repo{":memory:"};
   controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
   controls::FixedPortSetupSource m_portSetup{PortSetup{}};
-  SDLInputService m_service{m_layouts, m_portSetup, m_repo};
+  InputServiceImpl m_service{m_layouts, m_portSetup, m_repo};
 };
 
 TEST_F(ControllerInputTest, NoFrameBeforeTheFirstPoll) {
@@ -112,6 +112,18 @@ TEST_F(ControllerInputTest, AConnectedPadWithNothingHeldIsNeutral) {
   m_service.addGamepad(std::make_shared<TestGamepad>(7));
   m_portSetup.set(portsOf({N64_PAD}));
 
+  m_service.poll();
+
+  const auto frame = m_service.getFrame(0);
+  ASSERT_NE(frame.layout, nullptr);
+  EXPECT_TRUE(allNeutral(frame));
+}
+
+TEST_F(ControllerInputTest, HeldInputIsNeutralUntilBindingsExist) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setInput(7, SouthFace, 32767);
   m_service.poll();
 
   const auto frame = m_service.getFrame(0);

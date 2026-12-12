@@ -1,7 +1,7 @@
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/controls/layout.hpp>
 #include <firelight/input/gamepad_input.hpp>
-#include <firelight/input/sdl_input_service.hpp>
+#include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
@@ -46,7 +46,7 @@ protected:
   SqliteControllerRepository m_repo{":memory:"};
   controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
   controls::FixedPortSetupSource m_portSetup{controls::PortSetup{}};
-  SDLInputService m_service{m_layouts, m_portSetup, m_repo};
+  InputServiceImpl m_service{m_layouts, m_portSetup, m_repo};
 };
 
 TEST_F(NudgeCursorTest, MovesCursorAndClearsOffscreen) {

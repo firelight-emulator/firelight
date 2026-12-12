@@ -6,41 +6,21 @@
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/controller_repository.hpp>
 #include <firelight/input/input_service.hpp>
-#include <firelight/input/sdl_controller.hpp>
+#include <firelight/input/player_slots.hpp>
 #include <firelight/input/shortcut_engine.hpp>
 
-#include <SDL.h>
-#include <SDL_gamecontroller.h>
 #include <atomic>
 #include <functional>
 #include <mutex>
 #include <shared_mutex>
 
 namespace firelight::input {
-const static std::map<int, GamepadInput> sdlToGamepadInputs = {{SDL_CONTROLLER_BUTTON_A, SouthFace},
-                                                               {SDL_CONTROLLER_BUTTON_B, EastFace},
-                                                               {SDL_CONTROLLER_BUTTON_X, WestFace},
-                                                               {SDL_CONTROLLER_BUTTON_Y, NorthFace},
-                                                               {SDL_CONTROLLER_BUTTON_DPAD_UP, DpadUp},
-                                                               {SDL_CONTROLLER_BUTTON_DPAD_DOWN, DpadDown},
-                                                               {SDL_CONTROLLER_BUTTON_DPAD_LEFT, DpadLeft},
-                                                               {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, DpadRight},
-                                                               {SDL_CONTROLLER_BUTTON_START, Start},
-                                                               {SDL_CONTROLLER_BUTTON_BACK, Select},
-                                                               {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, LeftBumper},
-                                                               {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, RightBumper},
-                                                               {SDL_CONTROLLER_BUTTON_LEFTSTICK, L3},
-                                                               {SDL_CONTROLLER_BUTTON_RIGHTSTICK, R3},
-                                                               {SDL_CONTROLLER_BUTTON_GUIDE, Home}};
-
-// Run on its own thread to handle SDL events
-class SDLInputService final : public InputService,
+class InputServiceImpl final : public InputService,
                               public controls::IControllerInput,
                               public controls::IControllerFeedback {
 public:
-  explicit SDLInputService(const controls::LayoutRegistry &layouts,
+  explicit InputServiceImpl(const controls::LayoutRegistry &layouts,
                            const controls::IPortSetupSource &portSetupSource, IControllerRepository &gamepadRepository);
-  ~SDLInputService() override;
 
   int addGamepad(std::shared_ptr<IGamepad> gamepad) override;
   bool removeGamepadByInstanceId(int instanceId) override;
@@ -62,12 +42,11 @@ public:
   void updateMouseMotion(int dx, int dy) override;
   void updateMouseOffscreen(bool offscreen) override;
 
-  void run();
-  void stop();
+  /// The one entry point for a device's physical input. For a button, 0 is not pressed and 32767 (max value)
+  /// is pressed
+  void setInput(int instanceId, GamepadInput input, int16_t value);
 
-  void handleAxisMotion(int instanceId, int sdlAxis, int value);
-
-  static std::vector<std::pair<GamepadInput, bool>> decodeAxisMotion(int sdlAxis, int value);
+  [[nodiscard]] bool hasGamepad(int instanceId) const;
 
   void changeGamepadOrder(const std::map<int, int> &oldToNewIndex) override;
   void swapGamepads(int firstIndex, int secondIndex) override;
@@ -106,8 +85,6 @@ public:
   [[nodiscard]] controls::ControllerFrame getFrame(int port) const override;
 
 private:
-  static constexpr int MAX_PLAYERS = 16;
-
   uint64_t m_polls = 0;
   const controls::LayoutRegistry &m_layouts;
   const controls::IPortSetupSource &m_portSetupSource;
@@ -121,63 +98,41 @@ private:
 
   struct DeviceState {
     std::map<GamepadInput, int16_t> inputValues;
+    std::map<GamepadInput, bool> pressed; // last pressed state seen by hotkeys and menu navigation
     std::vector<int> pressedKeys;
   };
 
   mutable std::mutex m_deviceStateMutex{};
-  std::map<SDL_JoystickID, DeviceState> m_deviceStates{};
-  DeviceState getDeviceState(SDL_JoystickID instanceId);
-
-  void setInputState(SDL_JoystickID id, GamepadInput input, int16_t value);
+  std::map<int, DeviceState> m_deviceStates{};
+  DeviceState getDeviceState(int instanceId);
 
   int16_t evaluate(const DeviceState &state, const platforms::ControllerTypeId &controllerType,
                    const platforms::ControlId &control, controls::Part part);
 
-  void openSdlGamepad(int deviceIndex);
+  std::shared_ptr<IGamepad> findGamepadByInstanceId(int instanceId) const;
 
-  void setGamepadInputState(int playerIndex, IGamepad *gamepad, GamepadInput input, bool pressed);
-
-  std::shared_ptr<IGamepad> findGamepadByInstanceId(int instanceId);
-  int getNextAvailablePlayerIndex() const;
-  bool moveGamepadToPlayerIndex(int oldIndex, int newIndex);
-
-  void applyPlayerOrder(const std::map<int, int> &oldToNewIndex);
-
-  std::shared_ptr<InputMapping> findMapping(int profileId, int platformId, int controllerType);
+  std::shared_ptr<InputMapping> findMapping(int profileId, int platformId, int controllerType) const;
 
   std::shared_ptr<GamepadProfile> resolveProfileForGamepad(const std::shared_ptr<IGamepad> &gamepad);
 
-  void assignPlayerSlot(const std::shared_ptr<IGamepad> &gamepad);
-  void assignToSlot(int slot, const std::shared_ptr<IGamepad> &gamepad);
   void publishConnected(const std::shared_ptr<IGamepad> &gamepad);
   void publishDisconnected(int playerIndex);
 
   void reapplyDeviceProfiles();
 
-  bool promoteDeviceToPlayerOne(const std::shared_ptr<IGamepad> &gamepad);
-
   void forEachGamepadUsingProfile(int profileId, const std::function<void(IGamepad &)> &apply);
 
   IControllerRepository &m_gamepadRepository;
 
-  std::shared_mutex m_devicesMutex;
+  mutable std::shared_mutex m_devicesMutex;
 
   std::optional<int> m_gameProfileOverride;
   std::map<int, int> m_sessionPreferredTypes;
-  std::vector<std::shared_ptr<IGamepad>> m_gamepads;
-  std::map<int, std::shared_ptr<IGamepad>> m_playerSlots;
-
-  std::shared_ptr<IGamepad> m_keyboard;
+  PlayerSlots m_slots;
 
   ShortcutEngine m_shortcutEngine;
   ScopedConnection m_keyboardKeyConnection;
 
-  std::map<int, std::map<GamepadInput, bool>> m_gamepadLastStates;
-
-  int m_sdlServices = SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC;
-  std::atomic<bool> m_running{true};
-
-  std::atomic<bool> m_preferGamepadOverKeyboard{true};
 
   std::atomic<int16_t> m_mouseX{0}; // Absolute mouse X position
   std::atomic<int16_t> m_mouseY{0}; // Absolute mouse Y position
