@@ -2,7 +2,7 @@
 #include "input_mappings_model.hpp"
 
 #include <firelight/input/gamepad_input.hpp>
-#include <firelight/input/keyboard_input_handler.hpp>
+#include <firelight/input/key.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
 namespace firelight::input {
@@ -104,6 +104,12 @@ void InputMappingsModel::setMapping(const int row, const int mappedInput) {
   itemChanged(row);
 }
 
+void InputMappingsModel::setKeyMapping(const int row, const quint32 nativeScanCode, const quint32 nativeVirtualKey) {
+  if (const auto key = input::keyFromNative(nativeScanCode, nativeVirtualKey)) {
+    setMapping(row, static_cast<int>(*key));
+  }
+}
+
 void InputMappingsModel::resetToDefault(const int row) {
   const auto type = controllerType();
   if (!type || row < 0 || row >= m_items.size()) {
@@ -150,7 +156,7 @@ const platforms::ControllerType *InputMappingsModel::controllerType() const {
 
 QString InputMappingsModel::sourceName(const InputSource &source) const {
   if (source.type == SourceType::Key) {
-    return KeyboardInputHandler::getKeyLabel(static_cast<Qt::Key>(source.code));
+    return QString::fromStdString(input::keyLabel(static_cast<input::Key>(source.code)));
   }
   return QString::fromStdString(input::displayName(static_cast<GamepadInput>(source.code)));
 }

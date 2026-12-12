@@ -2,6 +2,7 @@
 
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/controls/layout.hpp>
+#include <firelight/event_dispatcher.hpp>
 #include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
@@ -222,6 +223,33 @@ TEST_F(ControllerInputTest, AGamesChangesOnlyReachPadsUsingThatProfile) {
 
   EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
   EXPECT_EQ(valueOf(m_service.getFrame(1), "a"), 1);
+}
+
+TEST_F(ControllerInputTest, AHeldKeyReachesTheFrame) {
+  const auto keyboard = std::make_shared<TestGamepad>(-2);
+  keyboard->setDeviceType(DeviceType::Keyboard);
+  m_service.setKeyboard(keyboard);
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  EventDispatcher::instance().publish(KeyboardKeyEvent{.playerIndex = 0, .key = Key::Z, .pressed = true});
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+
+  EventDispatcher::instance().publish(KeyboardKeyEvent{.playerIndex = 0, .key = Key::Z, .pressed = false});
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+}
+
+TEST_F(ControllerInputTest, HeldKeysDriveTheStick) {
+  const auto keyboard = std::make_shared<TestGamepad>(-2);
+  keyboard->setDeviceType(DeviceType::Keyboard);
+  m_service.setKeyboard(keyboard);
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setKey(-2, Key::J, true);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -32767);
 }
 
 TEST_F(ControllerInputTest, EachPadDrivesItsOwnPort) {

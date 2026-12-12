@@ -1,5 +1,6 @@
 #include "firelight/event_dispatcher.hpp"
 
+#include <firelight/input/default_bindings.hpp>
 #include <firelight/input/gamepad_key_event.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/input_service.hpp>
@@ -11,55 +12,14 @@
 namespace firelight::input {
 KeyboardInputHandler::KeyboardInputHandler() = default;
 
-const QMap<GamepadInput, Qt::Key> &KeyboardInputHandler::defaultKeyMap() {
-  static const QMap<GamepadInput, Qt::Key> KEYS = {
-      {GamepadInput::DpadUp, Qt::Key_Up},
-      {GamepadInput::DpadDown, Qt::Key_Down},
-      {GamepadInput::DpadLeft, Qt::Key_Left},
-      {GamepadInput::DpadRight, Qt::Key_Right},
-      {GamepadInput::LeftStickUp, Qt::Key_I},
-      {GamepadInput::LeftStickDown, Qt::Key_K},
-      {GamepadInput::LeftStickLeft, Qt::Key_J},
-      {GamepadInput::LeftStickRight, Qt::Key_L},
-      {GamepadInput::RightStickUp, Qt::Key_T},
-      {GamepadInput::RightStickDown, Qt::Key_G},
-      {GamepadInput::RightStickLeft, Qt::Key_F},
-      {GamepadInput::RightStickRight, Qt::Key_H},
-      {GamepadInput::L3, Qt::Key_M},
-      {GamepadInput::R3, Qt::Key_B},
-      {GamepadInput::WestFace, Qt::Key_A},
-      {GamepadInput::SouthFace, Qt::Key_Z},
-      {GamepadInput::EastFace, Qt::Key_X},
-      {GamepadInput::NorthFace, Qt::Key_S},
-      {GamepadInput::LeftBumper, Qt::Key_Q},
-      {GamepadInput::RightBumper, Qt::Key_W},
-      {GamepadInput::LeftTrigger, Qt::Key_E},
-      {GamepadInput::RightTrigger, Qt::Key_R},
-      {GamepadInput::Start, Qt::Key_Return},
-      {GamepadInput::Select, Qt::Key_Shift},
-  };
-  return KEYS;
-}
-
-Qt::Key KeyboardInputHandler::getDefaultKey(const GamepadInput input) {
-  return defaultKeyMap().value(input, Qt::Key_unknown);
-}
-
-QString KeyboardInputHandler::getKeyLabel(const Qt::Key key) {
-  return QKeySequence(key).toString(QKeySequence::NativeText);
-}
-
 bool KeyboardInputHandler::isButtonPressed(int platformId, int controllerTypeId, Input t_button) {
-  std::lock_guard lock(m_keyStatesMutex);
+  std::lock_guard lock(m_heldKeysMutex);
   return isDefaultKeyHeld(static_cast<GamepadInput>(t_button));
 }
 
 bool KeyboardInputHandler::isDefaultKeyHeld(const GamepadInput input) const {
-  const auto key = getDefaultKey(input);
-  if (key == Qt::Key_unknown || isSuppressed(key)) {
-    return false;
-  }
-  return m_keyStates.value(key, false);
+  const auto key = defaultKey(input);
+  return key && !isSuppressed(static_cast<int>(*key)) && m_heldKeys.contains(*key);
 }
 
 int16_t KeyboardInputHandler::defaultKeyAxis(const GamepadInput negative, const GamepadInput positive) const {
@@ -68,12 +28,12 @@ int16_t KeyboardInputHandler::defaultKeyAxis(const GamepadInput negative, const 
 }
 
 int16_t KeyboardInputHandler::getLeftStickXPosition(int platformId, int controllerTypeId) {
-  std::lock_guard lock(m_keyStatesMutex);
+  std::lock_guard lock(m_heldKeysMutex);
   return defaultKeyAxis(GamepadInput::LeftStickLeft, GamepadInput::LeftStickRight);
 }
 
 int16_t KeyboardInputHandler::getLeftStickYPosition(int platformId, int controllerTypeId) {
-  std::lock_guard lock(m_keyStatesMutex);
+  std::lock_guard lock(m_heldKeysMutex);
   return defaultKeyAxis(GamepadInput::LeftStickUp, GamepadInput::LeftStickDown);
 }
 
@@ -112,43 +72,38 @@ DeviceIdentifier KeyboardInputHandler::getDeviceIdentifier() const {
 }
 
 bool KeyboardInputHandler::eventFilter(QObject *obj, QEvent *event) {
-  if (event->type() == QEvent::KeyPress) {
-    if (GamepadKeyEvent::isFromGamepad(event)) {
-      return false;
-    }
-
-    const auto keyEvent = dynamic_cast<QKeyEvent *>(event);
-    const auto key = static_cast<Qt::Key>(keyEvent->key());
-    bool rising = false;
-    {
-      std::lock_guard lock(m_keyStatesMutex);
-
-      // Ignore auto-repeat: only report the rising edge to the shortcut engine
-      if (!m_keyStates.value(key, false)) {
-        m_keyStates[key] = true;
-        rising = true;
+  const auto type = event->type();
+  if ((type == QEvent::KeyPress || type == QEvent::KeyRelease) && !GamepadKeyEvent::isFromGamepad(event)) {
+    const auto keyEvent = static_cast<QKeyEvent *>(event);
+    // Native codes name the physical key, so a release matches its press even if Shift changed the character
+    if (const auto key = keyFromNative(keyEvent->nativeScanCode(), keyEvent->nativeVirtualKey())) {
+      const bool pressed = type == QEvent::KeyPress;
+      bool changed;
+      {
+        std::lock_guard lock(m_heldKeysMutex);
+        changed = pressed ? m_heldKeys.insert(*key).second : m_heldKeys.erase(*key) > 0;
+      }
+      if (changed) {
+        publish(*key, pressed);
       }
     }
-    if (rising) {
-      EventDispatcher::instance().publish(
-          KeyboardKeyEvent{.playerIndex = m_playerIndex, .key = keyEvent->key(), .pressed = true});
-    }
-  } else if (event->type() == QEvent::KeyRelease) {
-    if (GamepadKeyEvent::isFromGamepad(event)) {
-      return false;
-    }
-
-    const auto keyEvent = dynamic_cast<QKeyEvent *>(event);
-    const auto key = static_cast<Qt::Key>(keyEvent->key());
+  } else if (type == QEvent::WindowDeactivate) {
+    // The window won't see the releases of keys held while it's in the background
+    std::set<Key> held;
     {
-      std::lock_guard lock(m_keyStatesMutex);
-      m_keyStates[key] = false;
+      std::lock_guard lock(m_heldKeysMutex);
+      held.swap(m_heldKeys);
     }
-    EventDispatcher::instance().publish(
-        KeyboardKeyEvent{.playerIndex = m_playerIndex, .key = keyEvent->key(), .pressed = false});
+    for (const auto key : held) {
+      publish(key, false);
+    }
   }
 
   return QObject::eventFilter(obj, event);
+}
+
+void KeyboardInputHandler::publish(const Key key, const bool pressed) const {
+  EventDispatcher::instance().publish(KeyboardKeyEvent{.playerIndex = m_playerIndex, .key = key, .pressed = pressed});
 }
 
 std::shared_ptr<GamepadProfile> KeyboardInputHandler::getProfile() const { return m_profile; }

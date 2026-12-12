@@ -46,6 +46,7 @@ public:
   /// The one entry point for a device's physical input. For a button, 0 is not pressed and 32767 (max value)
   /// is pressed
   void setInput(int instanceId, GamepadInput input, int16_t value);
+  void setKey(int instanceId, Key key, bool pressed);
 
   [[nodiscard]] bool hasGamepad(int instanceId) const;
 

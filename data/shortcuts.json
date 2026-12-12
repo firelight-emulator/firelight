@@ -2,7 +2,7 @@
   "_comment": "The emulator hotkeys: which actions exist, and what they're bound to out of the box. Parsed by ShortcutRegistry (libs/firelight/input); the app passes the path. Adding an action here is all it takes for it to appear in the shortcut editor \u00e2\u20ac\u201d but nothing will happen until something dispatches it, so add a handler too.",
   "_activation": "'press' fires once on the rising edge. 'hold' fires again on release, which is what makes hold-to-fast-forward work. There is no 'toggle': an action like pause flips state that is global to the emulator, and the engine only ever sees one device, so it reports the edge and the handler owns the value.",
   "_scope": "'in-game', 'in-menu', or 'always'. The engine only fires an action whose scope includes the current context.",
-  "_bindings": "A binding is a name, or names joined with '+' where everything before the last one must be held: 'Select+R3'. Gamepad names are the GamepadInput enum (include/firelight/input/gamepad_input.hpp); keyboard names are Qt::Key values ('Key_F1'), resolved through Qt's meta-object system. Each action takes a list, in preference order: seeding keeps the ones the controller actually has, so a pad with no R3 falls through to the next.",
+  "_bindings": "A binding is a name, or names joined with '+' where everything before the last one must be held: 'Select+R3'. Gamepad names are the GamepadInput enum (libs/firelight/input/include/firelight/input/gamepad_input.hpp); keyboard names are physical keys from the Key enum ('F1', 'LeftShift'), listed in libs/firelight/input/src/key.cpp. Each action takes a list, in preference order: seeding keeps the ones the controller actually has, so a pad with no R3 falls through to the next.",
   "_combos": "Pad bindings are combos on purpose. When a shortcut fires, its trigger input is withheld from the game \u00e2\u20ac\u201d which is only safe if the combo can tell the two intents apart. Bind a bare button and that button stops reaching the game entirely while in-game.",
   "_no_rewind": "There is deliberately no 'rewind' action. Rewinding here is ten snapshots taken every few seconds and picked from a menu (open_rewind_menu), not the frame-by-frame history a hold-to-rewind needs \u00e2\u20ac\u201d so declaring one would put a key in the editor that could never do anything. Add it when there's an engine behind it.",
   "defaultPreset": "firelight",
@@ -212,49 +212,49 @@
       },
       "keyboard": {
         "fast_forward": [
-          "Key_Tab"
+          "Tab"
         ],
         "speed_up": [
-          "Key_Equal"
+          "Equals"
         ],
         "slow_down": [
-          "Key_Minus"
+          "Minus"
         ],
         "save_state": [
-          "Key_F1"
+          "F1"
         ],
         "load_state": [
-          "Key_F3"
+          "F3"
         ],
         "state_slot_next": [
-          "Key_F2"
+          "F2"
         ],
         "state_slot_prev": [
-          "Key_F4"
+          "F4"
         ],
         "open_quick_menu": [
-          "Key_Escape"
+          "Escape"
         ],
         "open_rewind_menu": [
-          "Key_F5"
+          "F5"
         ],
         "frame_advance": [
-          "Key_Backslash"
+          "Backslash"
         ],
         "pause": [
-          "Key_P"
+          "P"
         ],
         "screenshot": [
-          "Key_F12"
+          "F12"
         ],
         "capture_clip": [
-          "Key_F11"
+          "F11"
         ],
         "toggle_mute": [
-          "Key_F9"
+          "F9"
         ],
         "toggle_fullscreen": [
-          "Key_F10"
+          "F10"
         ]
       }
     },
@@ -265,34 +265,34 @@
       "_omitted": "RetroArch's rewind (R), slow motion (E) and reset (H) are missing on purpose: RetroArch binds no triggers or sticks on the keyboard, so those keys are free there \u00e2\u20ac\u201d here they're the triggers and right stick. Binding them would fire the hotkey and press the button, and (once a shortcut withholds its trigger from the game) would cost the key for gameplay entirely. Rebind them yourself if you'd rather have the hotkey.",
       "keyboard": {
         "fast_forward": [
-          "Key_Space"
+          "Space"
         ],
         "save_state": [
-          "Key_F2"
+          "F2"
         ],
         "load_state": [
-          "Key_F4"
+          "F4"
         ],
         "state_slot_next": [
-          "Key_F7"
+          "F7"
         ],
         "state_slot_prev": [
-          "Key_F6"
+          "F6"
         ],
         "open_quick_menu": [
-          "Key_F1"
+          "F1"
         ],
         "pause": [
-          "Key_P"
+          "P"
         ],
         "exit_game": [
-          "Key_Escape"
+          "Escape"
         ],
         "screenshot": [
-          "Key_F8"
+          "F8"
         ],
         "toggle_mute": [
-          "Key_F9"
+          "F9"
         ]
       }
     },

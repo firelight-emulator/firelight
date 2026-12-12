@@ -118,6 +118,16 @@ SqliteControllerRepository::SqliteControllerRepository(std::string dbFilePath)
                     "data TEXT NOT NULL,"
                     "UNIQUE(profile_id, content_hash, controller_type));");
        }},
+      {5,
+       [this] {
+         for (const char *table : {"bindings", "game_bindings", "shortcuts"}) {
+           if (!m_db->tableExists(table)) {
+             continue;
+           }
+           m_db->exec(std::string("DELETE FROM ") + table +
+                      " WHERE profile_id IN (SELECT id FROM profiles WHERE kind = 1);");
+         }
+       }},
   };
 
   try {
@@ -569,7 +579,7 @@ std::string SqliteControllerRepository::exportProfile(const int id) {
   }
 
   nlohmann::json j;
-  j["version"] = 4;
+  j["version"] = 5;
   j["name"] = profile->getName();
   j["keyboard"] = profile->isKeyboardProfile();
   j["analog"] = profile->getDefaultAnalogSettings();
@@ -606,6 +616,11 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
 
   if (j.contains("analog")) {
     setProfileAnalogSettings(profile->getId(), j.at("analog").get<AnalogSettings>());
+  }
+
+  // Before version 5 a keyboard profile's keys were Qt key codes, so it keeps what it was seeded with instead
+  if (profile->isKeyboardProfile() && j.value("version", 0) < 5) {
+    return profile;
   }
 
   if (j.contains("bindings") && j.at("bindings").is_array()) {

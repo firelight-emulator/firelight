@@ -69,6 +69,10 @@ FocusScope {
         onMappingAdded: function(original, mapped) {
             inputMappingsModel.setMapping(original, mapped)
         }
+
+        onKeyMappingAdded: function(row, nativeScanCode, nativeVirtualKey) {
+            inputMappingsModel.setKeyMapping(row, nativeScanCode, nativeVirtualKey)
+        }
     }
 
     ListView {

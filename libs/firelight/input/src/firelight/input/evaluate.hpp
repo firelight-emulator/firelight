@@ -3,6 +3,7 @@
 #include <firelight/controls/layout.hpp>
 #include <firelight/input/binding.hpp>
 #include <firelight/input/gamepad_input.hpp>
+#include <firelight/input/key.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +17,7 @@ namespace firelight::input {
 struct DeviceState {
   std::map<GamepadInput, int16_t> inputValues;
   std::map<GamepadInput, bool> pressed; // last pressed state seen by hotkeys and menu navigation
-  std::vector<int> pressedKeys; // Qt::Key codes
+  std::vector<Key> pressedKeys;
 };
 
 /// What a toggle or turbo binding remembers between polls

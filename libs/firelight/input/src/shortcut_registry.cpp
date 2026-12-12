@@ -1,8 +1,8 @@
-#include "firelight/input/keyboard_input_handler.hpp"
-
+#include <firelight/input/default_bindings.hpp>
+#include <firelight/input/key.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 
-#include <QMetaEnum>
+#include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -10,13 +10,6 @@
 namespace firelight::input {
 
 namespace {
-std::optional<int> keyFromName(const std::string &name) {
-  static const auto meta = QMetaEnum::fromType<Qt::Key>();
-  bool found = false;
-  const int value = meta.keyToValue(name.c_str(), &found);
-  return found ? std::optional(value) : std::nullopt;
-}
-
 std::optional<ActivationType> activationFromName(const std::string &name) {
   if (name == "press") {
     return ActivationType::Press;
@@ -72,7 +65,8 @@ std::optional<InputSource> parseInputSource(const std::string_view text, const D
 
   const auto resolve = [device](const std::string &name) -> std::optional<int> {
     if (device == DeviceType::Keyboard) {
-      return keyFromName(name);
+      const auto key = keyFromName(name);
+      return key ? std::optional(static_cast<int>(*key)) : std::nullopt;
     }
     const auto input = gamepadInputFromName(name);
     return input ? std::optional(static_cast<int>(*input)) : std::nullopt;
@@ -209,7 +203,6 @@ std::vector<std::string> ShortcutRegistry::validate() const {
     problems.emplace_back("no defaultPreset, so new profiles get no bindings");
   }
 
-  const auto &gameplayKeys = KeyboardInputHandler::defaultKeyMap();
 
   for (const auto &preset : m_presets) {
     for (const auto &[device, byId] : preset.bindings) {
@@ -222,8 +215,10 @@ std::vector<std::string> ShortcutRegistry::validate() const {
           if (device != DeviceType::Keyboard) {
             continue;
           }
-          const auto isGameplayKey = [&gameplayKeys](const int code) {
-            return gameplayKeys.values().contains(static_cast<Qt::Key>(code));
+          const auto isGameplayKey = [](const int code) {
+            return std::ranges::any_of(defaultKeys(), [code](const auto &entry) {
+              return static_cast<int>(entry.second) == code;
+            });
           };
           if (isGameplayKey(source.code)) {
             problems.push_back("preset '" + preset.id + "' binds '" + id +

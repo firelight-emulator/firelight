@@ -24,9 +24,22 @@ InputServiceImpl::InputServiceImpl(const controls::LayoutRegistry &layouts,
         }
 
         if (keyboard) {
-          m_shortcutEngine.onInput(keyboard->getPlayerIndex(), keyboard.get(), event.key, event.pressed);
+          setKey(keyboard->getInstanceId(), event.key, event.pressed);
+          m_shortcutEngine.onInput(keyboard->getPlayerIndex(), keyboard.get(), static_cast<int>(event.key),
+                                   event.pressed);
         }
       });
+}
+
+void InputServiceImpl::setKey(const int instanceId, const Key key, const bool pressed) {
+  std::lock_guard lock(m_deviceStateMutex);
+  auto &keys = m_deviceStates[instanceId].pressedKeys;
+  const auto it = std::ranges::find(keys, key);
+  if (pressed && it == keys.end()) {
+    keys.push_back(key);
+  } else if (!pressed && it != keys.end()) {
+    keys.erase(it);
+  }
 }
 
 void InputServiceImpl::setHotkeysEnabled(const bool enabled, const std::optional<DeviceType> only) {

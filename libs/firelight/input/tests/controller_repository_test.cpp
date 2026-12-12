@@ -1,13 +1,14 @@
+#include <firelight/input/key.hpp>
 #include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 
-#include <QtCore/qnamespace.h>
 #include <SQLiteCpp/Database.h>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 namespace firelight::input {
 
@@ -39,7 +40,7 @@ protected:
         {"id": "firelight",
          "gamepad": {"fast_forward": ["Select+RightTrigger"],
                      "open_quick_menu": ["Select+R3", "Select+Start"]},
-         "keyboard": {"save_state": ["Key_F1"]}}
+         "keyboard": {"save_state": ["F1"]}}
       ]
     })");
   }
@@ -91,7 +92,7 @@ TEST_F(ControllerRepositoryTest, KeyboardProfileIsSeededFromTheKeyboardTable) {
 
   const auto &sources = keyboard->getShortcutMapping()->getBindings("save_state");
   ASSERT_EQ(sources.size(), 1u);
-  EXPECT_EQ(sources[0].code, Qt::Key_F1);
+  EXPECT_EQ(sources[0].code, static_cast<int>(Key::F1));
   EXPECT_EQ(sources[0].type, SourceType::Key);
 
   EXPECT_TRUE(keyboard->getShortcutMapping()->getBindings("fast_forward").empty());
@@ -110,7 +111,7 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
     "presets": [
       {"id": "firelight",
        "gamepad": {"fast_forward": ["Select+RightTrigger"], "open_quick_menu": ["Select+R3", "Select+Start"]},
-       "keyboard": {"save_state": ["Key_F1"]}}
+       "keyboard": {"save_state": ["F1"]}}
     ]
   })");
 
@@ -239,6 +240,27 @@ TEST_F(ControllerRepositoryTest, ImportSkipsMappingsFromBeforeBindings) {
   EXPECT_EQ(imported->getName(), "Old");
   EXPECT_FLOAT_EQ(imported->getDefaultAnalogSettings().leftStick.innerDeadzone, 0.2f);
   EXPECT_TRUE(imported->getAllOverrides().empty());
+}
+
+TEST_F(ControllerRepositoryTest, AnOldKeyboardExportKeepsItsSeededKeys) {
+  const auto keys = m_repo.createProfile("OldKeys", DeviceType::Keyboard);
+  const auto pads = m_repo.createProfile("OldPads");
+  ASSERT_TRUE(keys && pads);
+  keys->setBindings(N64, N64_A, {Binding{.source = {.type = SourceType::Key, .code = 0x5A}}});
+  pads->setBindings(N64, N64_A, {pad(EastFace)});
+
+  const auto asVersion4 = [this](const int id) {
+    auto j = nlohmann::json::parse(m_repo.exportProfile(id));
+    j["version"] = 4;
+    return j.dump();
+  };
+
+  const auto importedKeys = m_repo.importProfile(asVersion4(keys->getId()));
+  const auto importedPads = m_repo.importProfile(asVersion4(pads->getId()));
+
+  ASSERT_TRUE(importedKeys && importedPads);
+  EXPECT_TRUE(importedKeys->getAllOverrides().empty());
+  EXPECT_EQ(importedPads->getAllOverrides(), pads->getAllOverrides());
 }
 
 TEST_F(ControllerRepositoryTest, DeviceInfoLookupByVendorProductVersion) {
@@ -433,12 +455,43 @@ TEST(ControllerRepositoryFileTest, GameBindingsFromBeforeProfilesOwnedThemAreDro
 
   {
     SQLite::Database db(dbPath);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 4);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 5);
     SQLite::Statement rows(db, "SELECT profile_id, content_hash FROM game_bindings;");
     ASSERT_TRUE(rows.executeStep());
     EXPECT_EQ(rows.getColumn(0).getInt(), id);
     EXPECT_EQ(rows.getColumn(1).getString(), "mario");
     EXPECT_FALSE(rows.executeStep()); // zelda's row went with the old table
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, KeyboardBindingsSavedAsQtKeysAreCleared) {
+  const auto dbPath = tempDbPath();
+  int keysId = -1;
+  int padsId = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto keys = repo.createProfile("Keys", DeviceType::Keyboard);
+    const auto pads = repo.createProfile("Pads");
+    ASSERT_TRUE(keys && pads);
+    keysId = keys->getId();
+    padsId = pads->getId();
+    keys->setBindings(N64, N64_A, {Binding{.source = {.type = SourceType::Key, .code = 0x5A}}});
+    keys->setGameBindings("zelda", N64, N64_A, {});
+    pads->setBindings(N64, N64_A, {pad(EastFace)});
+  }
+  {
+    SQLite::Database db(dbPath, SQLite::OPEN_READWRITE);
+    db.exec("PRAGMA user_version = 4;");
+  }
+
+  {
+    SqliteControllerRepository reopened(dbPath);
+    EXPECT_TRUE(reopened.getProfile(keysId)->getAllOverrides().empty());
+    EXPECT_TRUE(reopened.getProfile(keysId)->gamesWithOverrides().empty());
+    EXPECT_FALSE(reopened.getProfile(padsId)->getAllOverrides().empty());
   }
 
   std::error_code ec;
@@ -475,7 +528,7 @@ TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappingsAndGameOv
 
   {
     SQLite::Database db(dbPath, SQLite::OPEN_READONLY);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 4);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 5);
     EXPECT_FALSE(db.tableExists("mappings"));
     EXPECT_TRUE(db.tableExists("bindings"));
     EXPECT_FALSE(db.tableExists("game_overrides"));

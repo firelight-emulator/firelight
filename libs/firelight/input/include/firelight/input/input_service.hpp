@@ -2,6 +2,7 @@
 
 #include <firelight/input/binding.hpp>
 #include <firelight/input/igamepad.hpp>
+#include <firelight/input/key.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
 #include <firelight/libretro/retropad_provider.hpp>
 
@@ -37,7 +38,7 @@ struct GamepadInputEvent {
 
 struct KeyboardKeyEvent {
   int playerIndex;
-  int key; // Qt::Key
+  Key key;
   bool pressed;
 };
 

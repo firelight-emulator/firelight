@@ -16,7 +16,7 @@ int sourceValue(const DeviceState &state, const InputSource &source) {
       return it == state.inputValues.end() ? 0 : std::clamp<int>(it->second, 0, FULL);
     }
     case SourceType::Key:
-      return std::ranges::find(state.pressedKeys, code) != state.pressedKeys.end() ? FULL : 0;
+      return std::ranges::find(state.pressedKeys, static_cast<Key>(code)) != state.pressedKeys.end() ? FULL : 0;
     case SourceType::None:
       return 0;
     }

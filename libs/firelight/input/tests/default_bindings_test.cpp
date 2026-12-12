@@ -2,7 +2,6 @@
 #include <firelight/input/default_bindings.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
-#include <QtCore/qnamespace.h>
 #include <algorithm>
 #include <gtest/gtest.h>
 
@@ -86,10 +85,10 @@ TEST(DefaultBindingsTest, KeyboardDefaultsGoThroughTheDefaultKeys) {
   const auto &a = set.at(BindTarget{platforms::ControlId{"a"}});
   ASSERT_EQ(a.size(), 1u);
   EXPECT_EQ(a.front().source.type, SourceType::Key);
-  EXPECT_EQ(a.front().source.code, Qt::Key_Z);
+  EXPECT_EQ(a.front().source.code, static_cast<int>(Key::Z));
 
   const auto &left = set.at(BindTarget{platforms::ControlId{"stick"}, controls::Part::X, Sign::Negative});
-  EXPECT_EQ(left.front().source.code, Qt::Key_J);
+  EXPECT_EQ(left.front().source.code, static_cast<int>(Key::J));
 }
 
 } // namespace firelight::input

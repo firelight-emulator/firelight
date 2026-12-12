@@ -9,7 +9,7 @@ namespace firelight::input {
 enum class SourceType {
   None,
   Button, // a GamepadInput
-  Key,    // a Qt::Key
+  Key,    // a Key
 };
 
 NLOHMANN_JSON_SERIALIZE_ENUM(SourceType, {
@@ -20,7 +20,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(SourceType, {
 
 struct InputSource {
   SourceType type = SourceType::None;
-  int code = 0; // GamepadInput or Qt::Key code
+  int code = 0; // GamepadInput or Key
   std::vector<int> modifiers;
 
   bool operator==(const InputSource &other) const {

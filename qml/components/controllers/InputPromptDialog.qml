@@ -23,6 +23,7 @@ FirelightDialog {
     closePolicy: Popup.NoAutoClose
 
     signal mappingAdded(var original, var mapped)
+    signal keyMappingAdded(var row, var nativeScanCode, var nativeVirtualKey)
 
     onAboutToShow: {
         currentIndex = 0
@@ -77,7 +78,7 @@ FirelightDialog {
                 return
             }
 
-            root.mappingAdded(root.buttons[root.currentIndex].row, event.key)
+            root.keyMappingAdded(root.buttons[root.currentIndex].row, event.nativeScanCode, event.nativeVirtualKey)
             if (root.buttons.length > root.currentIndex + 1) {
                 root.currentIndex++
                 timer.stop()

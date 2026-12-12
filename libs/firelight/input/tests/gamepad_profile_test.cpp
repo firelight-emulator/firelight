@@ -2,7 +2,6 @@
 #include <firelight/input/gamepad_type.hpp>
 #include <firelight/input/default_bindings.hpp>
 
-#include <QtCore/qnamespace.h>
 #include <gtest/gtest.h>
 
 namespace firelight::input {
@@ -34,7 +33,7 @@ TEST(GamepadProfileTest, KeyboardProfileDefaultsToKeys) {
   const auto bindings = boundTo(profile, N64_A);
   ASSERT_EQ(bindings.size(), 1u);
   EXPECT_EQ(bindings.front().source.type, SourceType::Key);
-  EXPECT_EQ(bindings.front().source.code, Qt::Key_Z);
+  EXPECT_EQ(bindings.front().source.code, static_cast<int>(Key::Z));
 }
 
 TEST(GamepadProfileTest, AnOverrideReplacesTheDefault) {

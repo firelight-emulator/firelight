@@ -1,11 +1,12 @@
 #pragma once
 
 #include <firelight/input/igamepad.hpp>
+#include <firelight/input/key.hpp>
 #include <firelight/libretro/retropad.hpp>
 
-#include <QMap>
-#include <QTimer>
+#include <QObject>
 #include <mutex>
+#include <set>
 
 namespace firelight::input {
 class KeyboardInputHandler final : public QObject, public IGamepad {
@@ -13,10 +14,6 @@ class KeyboardInputHandler final : public QObject, public IGamepad {
 
 public:
   KeyboardInputHandler();
-
-  static const QMap<GamepadInput, Qt::Key> &defaultKeyMap();
-  static Qt::Key getDefaultKey(GamepadInput input);
-  static QString getKeyLabel(Qt::Key key);
 
   [[nodiscard]] std::shared_ptr<GamepadProfile> getProfile() const override;
   void setProfile(const std::shared_ptr<GamepadProfile> &profile) override;
@@ -62,10 +59,11 @@ private:
   [[nodiscard]] bool isDefaultKeyHeld(GamepadInput input) const;
   [[nodiscard]] int16_t defaultKeyAxis(GamepadInput negative, GamepadInput positive) const;
 
-  QMap<Input, bool> m_buttonStates;
-  QMap<Qt::Key, bool> m_keyStates;
+  void publish(Key key, bool pressed) const;
 
-  std::mutex m_keyStatesMutex;
+  std::set<Key> m_heldKeys;
+
+  std::mutex m_heldKeysMutex;
 
   std::shared_ptr<GamepadProfile> m_profile;
 
