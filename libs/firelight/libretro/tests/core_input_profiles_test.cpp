@@ -7,6 +7,7 @@
 #include <firelight/libretro/core_input_profiles.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
+#include <array>
 #include <gtest/gtest.h>
 #include <map>
 #include <optional>
@@ -46,13 +47,13 @@ public:
   }
 
   void hold(const std::string &control, const int16_t value = 1,
-            const controls::Part part = controls::Part::Value) {
-    m_input.hold(0, control, value, part);
+            const controls::Part part = controls::Part::Value, const int port = 0) {
+    m_input.hold(port, control, value, part);
   }
 
-  int16_t read(const unsigned device, const unsigned index, const unsigned id) {
+  int16_t read(const unsigned device, const unsigned index, const unsigned id, const unsigned port = 0) {
     m_adapter.beginFrame(m_core);
-    return m_adapter.getState(0, device, index, id);
+    return m_adapter.getState(port, device, index, id);
   }
 
   [[nodiscard]] std::optional<std::string> pinned(const std::string &key) const { return m_adapter.pinnedOption(key); }
@@ -111,7 +112,7 @@ TEST(CoreInputProfilesTest, NoTwoControlsOfADeviceShareARetroPadQuestion) {
     ASSERT_TRUE(profile.has_value()) << core;
     for (const auto &device : profile->devices) {
       std::set<std::tuple<unsigned, unsigned, unsigned>> queries;
-      for (const auto &[control, part, query] : device.encodings) {
+      for (const auto &[control, part, query, inverted] : device.encodings) {
         if (device.type.value == "nds.pad" && control.value == "lid" && query.id == RETRO_DEVICE_ID_JOYPAD_Y) {
           continue;
         }
@@ -253,4 +254,125 @@ TEST(CoreInputProfilesTest, TheDsYButtonAloneDoesNotHoldL2) {
 
   EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y), 1);
   EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2), 0);
+}
+
+TEST(CoreInputProfilesTest, EveryControllerTypeOfAPlatformIsInItsCoresProfile) {
+  for (const auto &platform : platforms::listPlatforms()) {
+    const auto profile = inputProfileForCore(coreNameForPlatform(static_cast<int>(platform.id)));
+    if (!profile) {
+      continue;
+    }
+    for (const auto &type : platform.controllerTypes) {
+      EXPECT_NE(profile->findDevice(type.typeId), nullptr) << platform.slug << " " << type.typeId.value;
+    }
+  }
+}
+
+namespace {
+
+struct Gun {
+  const char *core;
+  const char *type;
+  unsigned port;
+  unsigned retroDevice;
+  const char *trigger;
+};
+
+constexpr std::array GUNS = {
+    Gun{"fceumm_libretro", "nes.zapper", 0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_MOUSE, 0), "trigger"},
+    Gun{"snes9x_libretro", "snes.super_scope", 1, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0), "fire"},
+    Gun{"genesis_plus_gx_libretro", "sms.light_phaser", 0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0),
+        "trigger"},
+    Gun{"genesis_plus_gx_libretro", "md.menacer", 1, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 1), "trigger"},
+};
+
+} // namespace
+
+TEST(CoreInputProfilesTest, AGunIsPluggedInAsTheCoresGun) {
+  for (const auto &[core, type, port, retroDevice, trigger] : GUNS) {
+    ProfileReader gun(core, type, 2);
+    gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER, port);
+
+    EXPECT_EQ(gun.m_core.devices.at(port), retroDevice) << type;
+  }
+}
+
+TEST(CoreInputProfilesTest, AGunsAimAndTriggerAreTheLightGunsScreenPositionAndTrigger) {
+  for (const auto &[core, type, port, retroDevice, trigger] : GUNS) {
+    ProfileReader gun(core, type, 2);
+    gun.hold("aim", 1200, controls::Part::X, static_cast<int>(port));
+    gun.hold("aim", -900, controls::Part::Y, static_cast<int>(port));
+    gun.hold("aim", 1, controls::Part::OnScreen, static_cast<int>(port));
+    gun.hold(trigger, 1, controls::Part::Value, static_cast<int>(port));
+
+    EXPECT_EQ(gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X, port), 1200) << type;
+    EXPECT_EQ(gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y, port), -900) << type;
+    EXPECT_EQ(gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER, port), 1) << type;
+    EXPECT_EQ(gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN, port), 0) << type;
+  }
+}
+
+TEST(CoreInputProfilesTest, AGunAimedOffTheGameIsOffScreen) {
+  for (const auto &[core, type, port, retroDevice, trigger] : GUNS) {
+    ProfileReader gun(core, type, 2);
+
+    EXPECT_EQ(gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN, port), 1) << type;
+  }
+}
+
+TEST(CoreInputProfilesTest, TheSuperScopeAndMenacerOnlyGoInTheSecondPort) {
+  for (const auto *type : {"snes.super_scope", "md.menacer"}) {
+    ProfileReader gun(std::string(type) == "snes.super_scope" ? "snes9x_libretro" : "genesis_plus_gx_libretro", type,
+                      2);
+    gun.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER);
+
+    EXPECT_EQ(gun.m_core.devices.at(0), static_cast<unsigned>(RETRO_DEVICE_NONE)) << type;
+  }
+}
+
+TEST(CoreInputProfilesTest, TheSuperScopeAndMenacerButtonsAreTheLightGunsOtherButtons) {
+  ProfileReader scope("snes9x_libretro", "snes.super_scope", 2);
+  scope.hold("cursor", 1, controls::Part::Value, 1);
+  scope.hold("turbo", 1, controls::Part::Value, 1);
+  scope.hold("pause", 1, controls::Part::Value, 1);
+
+  EXPECT_EQ(scope.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_CURSOR, 1), 1);
+  EXPECT_EQ(scope.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TURBO, 1), 1);
+  EXPECT_EQ(scope.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_START, 1), 1);
+
+  ProfileReader menacer("genesis_plus_gx_libretro", "md.menacer", 2);
+  menacer.hold("b", 1, controls::Part::Value, 1);
+
+  EXPECT_EQ(menacer.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_AUX_A, 1), 1);
+  EXPECT_EQ(menacer.read(RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_AUX_B, 1), 0);
+}
+
+TEST(CoreInputProfilesTest, AMouseIsTheCoresRelativeMouse) {
+  for (const auto *core : {"snes9x_libretro", "genesis_plus_gx_libretro"}) {
+    const std::string type = std::string(core) == "snes9x_libretro" ? "snes.mouse" : "md.mouse";
+    ProfileReader mouse(core, type);
+    mouse.hold("motion", 5, controls::Part::X);
+    mouse.hold("motion", -3, controls::Part::Y);
+    mouse.hold("right");
+
+    EXPECT_EQ(mouse.read(RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X), 5) << core;
+    EXPECT_EQ(mouse.read(RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_Y), -3) << core;
+    EXPECT_EQ(mouse.read(RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT), 1) << core;
+    EXPECT_EQ(mouse.m_core.devices.at(0), static_cast<unsigned>(RETRO_DEVICE_MOUSE)) << core;
+  }
+}
+
+// Genesis Plus GX reads the mouse's middle button from the wheel and its Start button from the middle button
+TEST(CoreInputProfilesTest, TheGenesisMouseStartIsTheMiddleButton) {
+  ProfileReader mouse("genesis_plus_gx_libretro", "md.mouse");
+  mouse.hold("start");
+
+  EXPECT_EQ(mouse.read(RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_MIDDLE), 1);
+  EXPECT_EQ(mouse.read(RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_WHEELDOWN), 0);
+}
+
+TEST(CoreInputProfilesTest, EachCoresGunModeIsPinnedToTheLightGun) {
+  EXPECT_EQ(ProfileReader("fceumm_libretro", "nes.pad").pinned("fceumm_zapper_mode"), "clightgun");
+  EXPECT_EQ(ProfileReader("snes9x_libretro", "snes.pad").pinned("snes9x_lightgun_mode"), "Lightgun");
+  EXPECT_EQ(ProfileReader("genesis_plus_gx_libretro", "md.pad6").pinned("genesis_plus_gx_gun_input"), "lightgun");
 }

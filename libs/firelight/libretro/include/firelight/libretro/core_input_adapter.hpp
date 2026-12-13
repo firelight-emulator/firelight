@@ -36,9 +36,14 @@ private:
 
   using RetropadInputQueryValues = std::tuple<unsigned, unsigned, unsigned>; // device, index, id
 
+  struct Slot {
+    uint16_t index;
+    bool inverted;
+  };
+
   struct Port {
     const controls::ControllerLayout *layout = nullptr;
-    std::map<RetropadInputQueryValues, std::vector<uint16_t>> slots; // the frame values that answer each question
+    std::map<RetropadInputQueryValues, std::vector<Slot>> slots; // the frame values that answer each question
   };
 
   CoreInputProfile m_profile;

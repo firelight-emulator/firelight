@@ -31,6 +31,31 @@ PortDevice pad(const std::string &type, std::vector<unsigned> ports, std::vector
   return {.type = {type}, .retroDevice = RETRO_DEVICE_JOYPAD, .ports = std::move(ports), .encodings = std::move(encodings)};
 }
 
+Encoding gunButton(const std::string &control, const unsigned lightgunId) {
+  return {{control}, controls::Part::Value, {RETRO_DEVICE_LIGHTGUN, 0, lightgunId}};
+}
+
+PortDevice gun(const std::string &type, const unsigned retroDevice, std::vector<unsigned> ports,
+               std::vector<Encoding> buttons) {
+  buttons.push_back({{"aim"}, controls::Part::X, {RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X}});
+  buttons.push_back({{"aim"}, controls::Part::Y, {RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y}});
+  buttons.push_back(
+      {{"aim"}, controls::Part::OnScreen, {RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN}, true});
+  return {.type = {type}, .retroDevice = retroDevice, .ports = std::move(ports), .encodings = std::move(buttons)};
+}
+
+Encoding mouseButton(const std::string &control, const unsigned mouseId) {
+  return {{control}, controls::Part::Value, {RETRO_DEVICE_MOUSE, 0, mouseId}};
+}
+
+PortDevice mouse(const std::string &type, std::vector<Encoding> buttons) {
+  buttons.push_back({{"motion"}, controls::Part::X, {RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X}});
+  buttons.push_back({{"motion"}, controls::Part::Y, {RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_Y}});
+  buttons.push_back(mouseButton("left", RETRO_DEVICE_ID_MOUSE_LEFT));
+  buttons.push_back(mouseButton("right", RETRO_DEVICE_ID_MOUSE_RIGHT));
+  return {.type = {type}, .retroDevice = RETRO_DEVICE_MOUSE, .ports = {0, 1}, .encodings = std::move(buttons)};
+}
+
 std::vector<Encoding> nintendoHandheld() {
   return withDpad({button("a", RETRO_DEVICE_ID_JOYPAD_A), button("b", RETRO_DEVICE_ID_JOYPAD_B),
                    button("start", RETRO_DEVICE_ID_JOYPAD_START), button("select", RETRO_DEVICE_ID_JOYPAD_SELECT)});
@@ -49,7 +74,10 @@ CoreInputProfile mgbaInputProfile() {
 }
 
 CoreInputProfile fceummInputProfile() {
-  return {.devices = {pad("nes.pad", {0, 1}, nintendoHandheld())}};
+  return {.devices = {pad("nes.pad", {0, 1}, nintendoHandheld()),
+                      gun("nes.zapper", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_MOUSE, 0), {0, 1},
+                          {gunButton("trigger", RETRO_DEVICE_ID_LIGHTGUN_TRIGGER)})},
+          .pinnedOptions = {{"fceumm_zapper_mode", "clightgun"}}};
 }
 
 CoreInputProfile snes9xInputProfile() {
@@ -58,7 +86,13 @@ CoreInputProfile snes9xInputProfile() {
   encodings.push_back(button("y", RETRO_DEVICE_ID_JOYPAD_Y));
   encodings.push_back(button("l", RETRO_DEVICE_ID_JOYPAD_L));
   encodings.push_back(button("r", RETRO_DEVICE_ID_JOYPAD_R));
-  return {.devices = {pad("snes.pad", {0, 1}, std::move(encodings))}};
+  return {.devices = {pad("snes.pad", {0, 1}, std::move(encodings)), mouse("snes.mouse", {}),
+                      gun("snes.super_scope", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0), {1},
+                          {gunButton("fire", RETRO_DEVICE_ID_LIGHTGUN_TRIGGER),
+                           gunButton("cursor", RETRO_DEVICE_ID_LIGHTGUN_CURSOR),
+                           gunButton("turbo", RETRO_DEVICE_ID_LIGHTGUN_TURBO),
+                           gunButton("pause", RETRO_DEVICE_ID_LIGHTGUN_START)})},
+          .pinnedOptions = {{"snes9x_lightgun_mode", "Lightgun"}}};
 }
 
 CoreInputProfile genesisPlusGxInputProfile() {
@@ -70,7 +104,16 @@ CoreInputProfile genesisPlusGxInputProfile() {
 
   return {.devices = {pad("md.pad6", {0, 1}, sixButton), pad("sms.pad", {0, 1}, segaTwoButton("pause")),
                       pad("sg.pad", {0, 1}, segaTwoButton("pause")),
-                      pad("gg.pad", {0}, segaTwoButton("start"))}};
+                      pad("gg.pad", {0}, segaTwoButton("start")),
+                      gun("sms.light_phaser", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0), {0, 1},
+                          {gunButton("trigger", RETRO_DEVICE_ID_LIGHTGUN_TRIGGER)}),
+                      gun("md.menacer", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 1), {1},
+                          {gunButton("trigger", RETRO_DEVICE_ID_LIGHTGUN_TRIGGER),
+                           gunButton("b", RETRO_DEVICE_ID_LIGHTGUN_AUX_A), gunButton("c", RETRO_DEVICE_ID_LIGHTGUN_AUX_B),
+                           gunButton("start", RETRO_DEVICE_ID_LIGHTGUN_START)}),
+                      mouse("md.mouse", {mouseButton("middle", RETRO_DEVICE_ID_MOUSE_WHEELDOWN),
+                                         mouseButton("start", RETRO_DEVICE_ID_MOUSE_MIDDLE)})},
+          .pinnedOptions = {{"genesis_plus_gx_gun_input", "lightgun"}}};
 }
 
 CoreInputProfile supergrafxInputProfile() {

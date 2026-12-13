@@ -25,6 +25,7 @@ struct Encoding {
   platforms::ControlId control;
   controls::Part part;
   RetropadInputQueryValues queryValues;
+  bool inverted = false;
 };
 
 struct PortDevice {

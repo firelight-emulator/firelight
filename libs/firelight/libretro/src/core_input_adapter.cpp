@@ -27,9 +27,9 @@ void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl
     }
 
     m_ports[port].layout = layout;
-    for (const auto &[control, part, query] : device->encodings) {
+    for (const auto &[control, part, query, inverted] : device->encodings) {
       if (const auto slot = layout->indexOf(control, part)) {
-        m_ports[port].slots[{query.device, query.index, query.id}].push_back(*slot);
+        m_ports[port].slots[{query.device, query.index, query.id}].push_back({*slot, inverted});
       } else {
         spdlog::warn("{} has no control {}", type->value, control.value);
       }
@@ -69,12 +69,17 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
     return 0;
   }
 
+  const auto valueOf = [&](const Slot &slot) -> int16_t {
+    const auto value = frame.values[slot.index];
+    return slot.inverted ? static_cast<int16_t>(value == 0) : value;
+  };
+
   if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK) {
     uint16_t mask = 0;
     for (const auto &[query, querySlots] : slots) {
       const auto &[queryDevice, queryIndex, queryId] = query;
       if (queryDevice == RETRO_DEVICE_JOYPAD && queryIndex == 0 && queryId < 16 &&
-          std::ranges::any_of(querySlots, [&](const uint16_t slot) { return frame.values[slot] != 0; })) {
+          std::ranges::any_of(querySlots, [&](const Slot &slot) { return valueOf(slot) != 0; })) {
         mask |= static_cast<uint16_t>(1u << queryId);
       }
     }
@@ -86,9 +91,9 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
     return 0;
   }
 
-  for (const auto slot : found->second) {
-    if (frame.values[slot] != 0) {
-      return frame.values[slot];
+  for (const auto &slot : found->second) {
+    if (const auto value = valueOf(slot); value != 0) {
+      return value;
     }
   }
   return 0;

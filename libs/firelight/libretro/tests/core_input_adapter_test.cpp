@@ -74,6 +74,30 @@ TEST(CoreInputAdapterTest, AQuestionTwoControlsAnswerReadsWhenEitherIsHeld) {
   }
 }
 
+TEST(CoreInputAdapterTest, AnInvertedEncodingAnswersOneWhenItsControlIsReleased) {
+  controls::LayoutRegistry layouts{platforms::controllerTypes()};
+  FakeControllerInput input{layouts};
+  controls::FixedPortSetupSource ports{setupWith("gb.builtin")};
+  RecordingCore core;
+  CoreInputAdapter adapter{{.devices = {{.type = {"gb.builtin"},
+                                         .retroDevice = RETRO_DEVICE_JOYPAD,
+                                         .ports = {0},
+                                         .encodings = {{.control = {"a"},
+                                                        .part = controls::Part::Value,
+                                                        .queryValues = {RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A},
+                                                        .inverted = true}}}}},
+                           layouts, input, ports};
+  input.plugIn(0, "gb.builtin");
+  adapter.beginFrame(core);
+
+  EXPECT_EQ(adapter.getState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A), 1);
+
+  input.hold(0, "a", 7);
+  adapter.beginFrame(core);
+
+  EXPECT_EQ(adapter.getState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A), 0);
+}
+
 TEST_F(GambatteAdapterTest, EachControlAnswersItsOwnRetroPadButtonAndNoOther) {
   const std::map<std::string, unsigned> expected = {{"a", RETRO_DEVICE_ID_JOYPAD_A},
                                                     {"b", RETRO_DEVICE_ID_JOYPAD_B},
