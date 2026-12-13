@@ -1,6 +1,6 @@
 #include "ra_client.hpp"
 
-#include "../libretro/core.hpp"
+#include <firelight/libretro/icore.hpp>
 #include "../manager_accessor.hpp"
 #include "cpr/cpr.h"
 #include <rc_consoles.h>
@@ -15,7 +15,7 @@
 #include "ra_constants.h"
 
 namespace firelight::achievements {
-static ::libretro::Core *theCore;
+static ::libretro::ICore *theCore;
 
 static void eventHandler(const rc_client_event_t *event, rc_client_t *client) {
   auto raClient = static_cast<RAClient *>(rc_client_get_userdata(client));
@@ -58,9 +58,9 @@ static void eventHandler(const rc_client_event_t *event, rc_client_t *client) {
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
     if (event->achievement->measured_progress[0] != '\0') {
-      string progress(event->achievement->measured_progress);
+      std::string progress(event->achievement->measured_progress);
 
-      if (progress.find('/') != string::npos) {
+      if (progress.find('/') != std::string::npos) {
         const auto slashPos = progress.find('/');
         auto current = progress.substr(0, slashPos);
         auto desired = progress.substr(slashPos + 1);
@@ -352,7 +352,7 @@ void RAClient::unloadGame() {
   emit gameUnloaded();
 }
 
-void RAClient::doFrame(::libretro::Core *core) {
+void RAClient::doFrame(::libretro::ICore *core) {
   if (!m_loggedIn) {
     return;
   }

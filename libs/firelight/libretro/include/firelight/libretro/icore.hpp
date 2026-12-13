@@ -1,11 +1,13 @@
 #pragma once
 
 #include "firelight/libretro/audio_input_provider.hpp"
-#include "firelight/libretro/audio_output.hpp"
+#include "firelight/libretro/audio_data_receiver.hpp"
 #include "firelight/libretro/pointer_input_provider.hpp"
 #include "firelight/libretro/retropad_provider.hpp"
 #include "firelight/libretro/video_data_receiver.hpp"
 #include "libretro/libretro.h"
+
+#include <firelight/controls/feedback.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -24,15 +26,15 @@ enum MemoryType {
   VIDEO_RAM = RETRO_MEMORY_VIDEO_RAM
 };
 
-// Abstraction over a loaded libretro core so that we can test the emulator logic without a real core
 class ICore {
 public:
   virtual ~ICore() = default;
 
   virtual void setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) = 0;
-  virtual void setAudioReceiver(std::shared_ptr<IAudioOutput> receiver) = 0;
+  virtual void setAudioReceiver(std::shared_ptr<IAudioDataReceiver> receiver) = 0;
   virtual void setRetropadProvider(firelight::libretro::IRetropadProvider *provider) = 0;
   virtual void setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) = 0;
+  virtual void setControllerFeedback(firelight::controls::IControllerFeedback *feedback) = 0;
   virtual void setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) = 0;
   virtual void setSystemDirectory(const std::string &dir) = 0;
   virtual void setSaveDirectory(const std::string &dir) = 0;
@@ -69,18 +71,6 @@ public:
   // means the port only has the default RetroPad
   [[nodiscard]] virtual std::vector<std::vector<ControllerDeviceOption>> getControllerDevices() const = 0;
   virtual void setControllerPortDevice(unsigned port, unsigned device) = 0;
-
-  // Informs the core of the resolved input device *class* on a port
-  // (1=Joypad, 2=Mouse, 3=Light Gun)
-  // so it can drive the pointer cursor from a gamepad analog stick for Mouse /
-  // Light-Gun ports
-  virtual void setPortInputDeviceClass(unsigned port, int deviceClass) {}
-
-  virtual void setAnalogPointerSpeed(double stepPerFrame) {}
-
-  // When enabled (default), the physical mouse drives any light-gun / mouse
-  // device the core presents, regardless of the port's selected device type
-  virtual void setMouseControlsPointerDevices(bool enabled) {}
 
   virtual void setCheat(unsigned index, bool enabled, const std::string &code) = 0;
   virtual void clearCheats() = 0;

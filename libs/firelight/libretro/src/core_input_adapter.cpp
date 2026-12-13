@@ -1,4 +1,4 @@
-#include "core_input_adapter.hpp"
+#include <firelight/libretro/core_input_adapter.hpp>
 
 #include <spdlog/spdlog.h>
 #include <utility>

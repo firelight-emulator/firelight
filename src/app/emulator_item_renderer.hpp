@@ -15,7 +15,7 @@
 
 #include "audio/audio_manager.hpp"
 #include "emulation/emulator_instance.hpp"
-#include "libretro/core.hpp"
+#include <firelight/libretro/video_data_receiver.hpp>
 #include "libretro/core_configuration.hpp"
 #include "manager_accessor.hpp"
 

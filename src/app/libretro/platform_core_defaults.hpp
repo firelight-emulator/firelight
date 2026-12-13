@@ -201,7 +201,8 @@ const static std::map<int, std::map<std::string, std::string>> defaultPlatformVa
       {"mupen64plus-parallel-rdp-vi-aa", "True"},
       {"mupen64plus-parallel-rdp-vi-bilinear", "True"},
       {"mupen64plus-r-cbutton", "C1"},
-      {"mupen64plus-rdp-plugin", "parallel"},
+      // GLideN64, because the display is OpenGL; "parallel" needs a Vulkan display
+      {"mupen64plus-rdp-plugin", "gliden64"},
       {"mupen64plus-rsp-plugin", "parallel"},
       {"mupen64plus-txCacheCompression", "True"},
       {"mupen64plus-txEnhancementMode", "None"},

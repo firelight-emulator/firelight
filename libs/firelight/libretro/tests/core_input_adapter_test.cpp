@@ -4,8 +4,8 @@
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <gtest/gtest.h>
-#include <libretro/core_input_adapter.hpp>
-#include <libretro/gambatte_input_profile.hpp>
+#include <firelight/libretro/core_input_adapter.hpp>
+#include <firelight/libretro/gambatte_input_profile.hpp>
 #include <set>
 
 using namespace firelight;

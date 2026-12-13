@@ -2,6 +2,7 @@
 
 #include "emulation_service.hpp"
 #include <firelight/input/input_service.hpp>
+#include <firelight/libretro/game.hpp>
 
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/saves/isave_manager.hpp>
@@ -15,7 +16,7 @@
 
 namespace firelight::emulation {
 EmulatorInstance::EmulatorInstance(
-    std::unique_ptr<::libretro::Core> core, std::string contentPath,
+    std::unique_ptr<::libretro::ICore> core, std::string contentPath,
     std::string contentHash, const int platformId, const int saveSlotNumber,
     std::vector<uint8_t> gameData, std::vector<uint8_t> saveData)
     : m_core(std::move(core)), m_gameData(std::move(gameData)),
@@ -74,6 +75,10 @@ EmulatorInstance::~EmulatorInstance() {
 
 bool EmulatorInstance::initialize(
     libretro::IVideoDataReceiver *videoDataReceiver) {
+  if (m_failedToStart) {
+    return false;
+  }
+
   m_audioManager = std::make_unique<AudioManager>([] {});
 
   m_core->setVideoReceiver(videoDataReceiver);
@@ -85,7 +90,11 @@ bool EmulatorInstance::initialize(
   m_core->init();
 
   ::libretro::Game game(m_contentPath, m_gameData);
-  m_core->loadGame(&game);
+  if (!m_core->loadGame(&game)) {
+    spdlog::error("[EmulatorInstance] The core refused to load {}", m_contentPath);
+    m_failedToStart = true;
+    return false;
+  }
 
   if (m_saveData.size() > 0) {
     m_core->writeMemoryData(
@@ -188,7 +197,7 @@ std::vector<uint8_t> EmulatorInstance::serializeState() {
 void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
   m_core->deserializeState(state);
 }
-::libretro::Core *EmulatorInstance::getCore() { return m_core.get(); }
+::libretro::ICore *EmulatorInstance::getCore() { return m_core.get(); }
 
 void EmulatorInstance::refreshAllSettings() {
   const auto value = [this](const std::string &key) {

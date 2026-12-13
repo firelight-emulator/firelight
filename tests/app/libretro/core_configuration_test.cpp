@@ -48,4 +48,15 @@ TEST(CoreConfigurationMappingTest, AFriendlySettingDrivesItsCoreOption) {
   EXPECT_EQ("GBA", config.getOptionValue("mgba_color_correction"));
 }
 
+// The display offers OpenGL, so N64 uses GLideN64 rather than the core's Vulkan renderer
+TEST(CoreConfigurationMappingTest, N64UsesTheOpenGLRendererByDefault) {
+  SqliteSettingsRepository repository{":memory:"};
+  SettingsService service{repository};
+  CoreConfiguration config{"abc123", platforms::PLATFORM_ID_N64,
+                           SettingsCatalog::instance().settingsForCore("mupen64plus_next_libretro"),
+                           SettingsCatalog::instance().coreDefaults("mupen64plus_next_libretro"), service};
+
+  EXPECT_EQ("gliden64", config.getOptionValue("mupen64plus-rdp-plugin"));
+}
+
 } // namespace firelight::settings
