@@ -22,7 +22,12 @@ public:
     pad.values[pad.layout->indexOf({control}).value()] = value;
   }
 
-  void poll() override { m_polled = m_pending; }
+  void poll() override {
+    m_polled = m_pending;
+    ++polls;
+  }
+
+  int polls = 0;
 
   [[nodiscard]] controls::ControllerFrame getFrame(const int port) const override {
     const auto it = m_polled.find(port);

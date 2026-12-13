@@ -2,6 +2,7 @@
 
 #include "SDL2/SDL.h"
 #include "core_environment.hpp"
+#include <firelight/libretro/core_input_adapter.hpp>
 #include "libretro/libretro_vulkan.h"
 #include "libretro_dll.hpp"
 #include "virtual_filesystem.hpp"
@@ -48,6 +49,10 @@ static int16_t inputStateCallback(const unsigned port, const unsigned device, co
                                   const unsigned id) {
   if (g_ctx == nullptr) {
     return 0;
+  }
+
+  if (g_ctx->input) {
+    return g_ctx->input->getState(port, device, index, id);
   }
 
   if (device == RETRO_DEVICE_POINTER) {
@@ -144,7 +149,11 @@ Core::Core(firelight::libretro::CoreRunConfig config)
   };
 
   m_dll->setAudioSampleBatch(processAudioLambda);
-  m_dll->setInputPoll([] {});
+  m_dll->setInputPoll([] {
+    if (g_ctx && g_ctx->input) {
+      g_ctx->input->poll();
+    }
+  });
   m_dll->setInputState(inputStateCallback);
 }
 
@@ -248,7 +257,12 @@ void Core::deinit() { m_dll->deinit(); }
 
 void Core::reset() { m_dll->reset(); }
 
-void Core::run(double deltaTime) { m_dll->run(); }
+void Core::run(double deltaTime) {
+  if (m_callbackContext.input) {
+    m_callbackContext.input->beginFrame(*this);
+  }
+  m_dll->run();
+}
 
 void Core::setSystemDirectory(const string &frontendSystemDirectory) { systemDirectory = frontendSystemDirectory; }
 
@@ -354,6 +368,8 @@ void Core::setPointerInputProvider(firelight::libretro::IPointerInputProvider *p
 void Core::setControllerFeedback(firelight::controls::IControllerFeedback *feedback) {
   m_callbackContext.feedback = feedback;
 }
+
+void Core::setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) { m_callbackContext.input = adapter; }
 
 void Core::setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) {
   m_audioInputProvider = provider;

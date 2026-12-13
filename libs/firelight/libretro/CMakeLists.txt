@@ -11,6 +11,7 @@ add_library(firelight_libretro STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/libretro_dll.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/game.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/core_input_adapter.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/core_input_profiles.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/gambatte_input_profile.cpp
 )
 

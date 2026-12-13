@@ -588,9 +588,12 @@ public:
   [[nodiscard]] std::string path() const { return m_root.string(); }
 
 private:
+  // ctest runs each test in its own process, so the counter alone repeats across tests running at the same time
   static std::string uniqueName() {
     static std::atomic counter{0};
-    return "fl-catalog-test-" + std::to_string(counter++);
+    const auto *test = testing::UnitTest::GetInstance()->current_test_info();
+    const std::string testName = test ? std::string(test->test_suite_name()) + "." + test->name() : "none";
+    return "fl-catalog-test-" + testName + "-" + std::to_string(counter++);
   }
 
   const std::filesystem::path m_root;

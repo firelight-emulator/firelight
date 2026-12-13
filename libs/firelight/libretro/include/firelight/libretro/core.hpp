@@ -48,6 +48,7 @@ struct CoreCallbackContext {
   firelight::libretro::IRetropadProvider *retropads = nullptr;
   firelight::libretro::IPointerInputProvider *pointer = nullptr;
   firelight::controls::IControllerFeedback *feedback = nullptr;
+  firelight::libretro::CoreInputAdapter *input = nullptr;
   firelight::libretro::IVideoDataReceiver *video = nullptr;
   IAudioDataReceiver *audio = nullptr;
   firelight::libretro::IAudioInputProvider *audioInput = nullptr;
@@ -69,6 +70,8 @@ public:
   void setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) override;
 
   void setControllerFeedback(firelight::controls::IControllerFeedback *feedback) override;
+
+  void setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) override;
 
   void setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) override;
 

@@ -10,6 +10,7 @@
 #include <audio/audio_manager.hpp>
 #include <library/rom_file.hpp>
 #include <firelight/libretro/core.hpp>
+#include <firelight/libretro/core_input_profiles.hpp>
 #include <libretro/core_configuration.hpp>
 #include <spdlog/spdlog.h>
 
@@ -156,13 +157,20 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
         .saveDirectory = getCoreSystemDirectory(),
     });
 
+    std::unique_ptr<libretro::CoreInputAdapter> input;
+    if (auto profile = libretro::inputProfileForCore(coreName); profile && getLayoutRegistry() &&
+                                                                getControllerInput() && getPortSetupSource()) {
+      input = std::make_unique<libretro::CoreInputAdapter>(std::move(*profile), *getLayoutRegistry(),
+                                                           *getControllerInput(), *getPortSetupSource());
+    }
+
     auto contentBytes = rom.getContentBytes();
 
     m_emulatorInstance = std::make_unique<EmulatorInstance>(
         std::move(m_core), rom.getFilePath().toStdString(),
         m_currentContentHash, entry->platformId, entry->activeSaveSlot,
         std::vector<uint8_t>(contentBytes.begin(), contentBytes.end()),
-        std::vector<uint8_t>(saveDataBytes.begin(), saveDataBytes.end()));
+        std::vector<uint8_t>(saveDataBytes.begin(), saveDataBytes.end()), std::move(input));
 
     EventDispatcher::instance().publish(GameLoadedEvent{});
     // return m_emulatorInstance.get();

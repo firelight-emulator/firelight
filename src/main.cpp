@@ -180,6 +180,9 @@ int main(int argc, char *argv[]) {
   firelight::input::SdlDevices sdlDevices(inputService);
   firelight::ServiceAccessor::setInputService(&inputService);
   firelight::ServiceAccessor::setControllerFeedback(&inputService);
+  firelight::ServiceAccessor::setControllerInput(&inputService);
+  firelight::ServiceAccessor::setPortSetupSource(&portSetupSource);
+  firelight::ServiceAccessor::setLayoutRegistry(&layoutRegistry);
 
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 

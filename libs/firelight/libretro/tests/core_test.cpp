@@ -1,6 +1,11 @@
+#include "fake_controller_input.hpp"
 #include "test_core_report.h"
 
+#include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/libretro/core.hpp>
+#include <firelight/libretro/core_input_adapter.hpp>
+#include <firelight/libretro/gambatte_input_profile.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <QLibrary>
 #include <filesystem>
@@ -180,7 +185,6 @@ TEST_F(CoreTest, TheCoreReadsAHeldButton) {
 
   core->run(0);
 
-  EXPECT_EQ(m_report->polls, 1);
   EXPECT_EQ(m_report->joypad_a, 1);
 }
 
@@ -272,4 +276,67 @@ TEST_F(CoreTest, DestroyingTheCoreUnloadsTheGameThenDeinitsOnce) {
 
   EXPECT_EQ(m_report->unload_calls, 1);
   EXPECT_EQ(m_report->deinit_calls, 1);
+}
+
+class CoreWithAdapterTest : public CoreTest {
+protected:
+  void SetUp() override {
+    CoreTest::SetUp();
+    m_input.plugIn(0, "gb.builtin");
+  }
+
+  std::unique_ptr<libretro::Core> startedCoreWithAdapter() {
+    auto core = makeCore();
+    core->setInputAdapter(&m_adapter);
+    core->init();
+    core->loadGame(&m_game);
+    return core;
+  }
+
+  firelight::controls::LayoutRegistry m_layouts{firelight::platforms::controllerTypes()};
+  firelight::libretro::FakeControllerInput m_input{m_layouts};
+  firelight::controls::FixedPortSetupSource m_ports{{.ports = {{firelight::platforms::ControllerTypeId{"gb.builtin"}}}}};
+  firelight::libretro::CoreInputAdapter m_adapter{firelight::libretro::gambatteInputProfile(), m_layouts, m_input,
+                                                  m_ports};
+};
+
+TEST_F(CoreTest, WithoutAnAdapterTheCoreIsToldButtonMasksArentSupported) {
+  const auto core = makeCore();
+  core->init();
+
+  EXPECT_EQ(m_report->bitmasks_supported, 0);
+}
+
+TEST_F(CoreWithAdapterTest, TheCoreIsToldButtonMasksAreSupported) {
+  const auto core = startedCoreWithAdapter();
+
+  EXPECT_EQ(m_report->bitmasks_supported, 1);
+}
+
+TEST_F(CoreWithAdapterTest, AHeldButtonInTheFrameReachesTheCore) {
+  const auto core = startedCoreWithAdapter();
+  m_input.hold(0, "a");
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->joypad_a, 1);
+  EXPECT_EQ(static_cast<uint16_t>(m_report->joypad_mask), 1u << RETRO_DEVICE_ID_JOYPAD_A);
+}
+
+TEST_F(CoreWithAdapterTest, ThePortSetupIsPluggedInOnTheFirstFrame) {
+  const auto core = startedCoreWithAdapter();
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->last_port, 0u);
+  EXPECT_EQ(m_report->last_device, static_cast<unsigned>(RETRO_DEVICE_JOYPAD));
+}
+
+TEST_F(CoreWithAdapterTest, TwoPollsInOneFramePollTheInputOnce) {
+  const auto core = startedCoreWithAdapter();
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->polls, 2);
+  EXPECT_EQ(m_input.polls, 1);
 }

@@ -6,8 +6,8 @@
 namespace firelight::libretro {
 
 CoreInputAdapter::CoreInputAdapter(CoreInputProfile profile, const controls::LayoutRegistry &layouts,
-                                   controls::IControllerInput &input)
-    : m_profile(std::move(profile)), m_layouts(layouts), m_input(input) {}
+                                   controls::IControllerInput &input, const controls::IPortSetupSource &ports)
+    : m_profile(std::move(profile)), m_layouts(layouts), m_input(input), m_portSource(ports) {}
 
 void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl &core) {
   m_ports.assign(setup.ports.size(), {});
@@ -38,7 +38,13 @@ void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl
   }
 }
 
-void CoreInputAdapter::beginFrame() { m_polled = false; }
+void CoreInputAdapter::beginFrame(ICoreControl &core) {
+  if (auto setup = m_portSource.getCurrent(); setup && setup != m_appliedSetup) {
+    applyPorts(*setup, core);
+    m_appliedSetup = std::move(setup);
+  }
+  m_polled = false;
+}
 
 void CoreInputAdapter::poll() {
   if (!m_polled) {
@@ -57,13 +63,28 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
   }
 
   const auto &[layout, slots] = m_ports[port];
+  const auto frame = m_input.getFrame(static_cast<int>(port));
+  if (frame.layout != layout) {
+    return 0;
+  }
+
+  if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+    uint16_t mask = 0;
+    for (const auto &[query, slot] : slots) {
+      const auto &[queryDevice, queryIndex, queryId] = query;
+      if (queryDevice == RETRO_DEVICE_JOYPAD && queryIndex == 0 && queryId < 16 && frame.values[slot] != 0) {
+        mask |= static_cast<uint16_t>(1u << queryId);
+      }
+    }
+    return static_cast<int16_t>(mask);
+  }
+
   const auto slot = slots.find({device & RETRO_DEVICE_MASK, index, id});
   if (slot == slots.end()) {
     return 0;
   }
 
-  const auto frame = m_input.getFrame(static_cast<int>(port));
-  return frame.layout == layout ? frame.values[slot->second] : int16_t{0};
+  return frame.values[slot->second];
 }
 
 } // namespace firelight::libretro

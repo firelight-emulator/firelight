@@ -18,8 +18,9 @@ namespace firelight::emulation {
 EmulatorInstance::EmulatorInstance(
     std::unique_ptr<::libretro::ICore> core, std::string contentPath,
     std::string contentHash, const int platformId, const int saveSlotNumber,
-    std::vector<uint8_t> gameData, std::vector<uint8_t> saveData)
-    : m_core(std::move(core)), m_gameData(std::move(gameData)),
+    std::vector<uint8_t> gameData, std::vector<uint8_t> saveData,
+    std::unique_ptr<libretro::CoreInputAdapter> input)
+    : m_input(std::move(input)), m_core(std::move(core)), m_gameData(std::move(gameData)),
       m_saveData(std::move(saveData)), m_contentPath(std::move(contentPath)),
       m_contentHash(std::move(contentHash)), m_platformId(platformId),
       m_saveSlotNumber(saveSlotNumber) {
@@ -86,6 +87,7 @@ bool EmulatorInstance::initialize(
   m_core->setRetropadProvider(getInputService());
   m_core->setPointerInputProvider(getInputService());
   m_core->setControllerFeedback(getControllerFeedback());
+  m_core->setInputAdapter(m_input.get());
   m_core->setSystemDirectory(getCoreSystemDirectory());
   m_core->init();
 

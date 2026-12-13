@@ -577,8 +577,8 @@ void Core::buildEnvironmentHandlers() {
                                                          }};
   m_envHandlers[RETRO_ENVIRONMENT_GET_TARGET_REFRESH_RATE] = {"RETRO_ENVIRONMENT_GET_TARGET_REFRESH_RATE",
                                                               [this](void *data) -> bool { return true; }};
-  m_envHandlers[RETRO_ENVIRONMENT_GET_INPUT_BITMASKS] = {"RETRO_ENVIRONMENT_GET_INPUT_BITMASKS",
-                                                         [this](void *data) -> bool { return true; }};
+  m_envHandlers[RETRO_ENVIRONMENT_GET_INPUT_BITMASKS] = {
+      "RETRO_ENVIRONMENT_GET_INPUT_BITMASKS", [this](void *) -> bool { return m_callbackContext.input != nullptr; }};
   m_envHandlers[RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION] = {"RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION",
                                                                [this](void *data) -> bool {
                                                                  auto ptr = static_cast<unsigned *>(data);

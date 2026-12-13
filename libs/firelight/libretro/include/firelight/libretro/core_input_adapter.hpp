@@ -1,9 +1,12 @@
 #pragma once
 
+#include "core_control.hpp"
 #include "core_input_profile.hpp"
 
 #include <firelight/controls/frame.hpp>
 #include <firelight/controls/port_setup.hpp>
+
+#include <memory>
 
 #include <cstdint>
 #include <map>
@@ -12,28 +15,21 @@
 
 namespace firelight::libretro {
 
-// What the adapter needs to tell a running core
-class ICoreControl {
-public:
-  virtual ~ICoreControl() = default;
-  virtual void setControllerPortDevice(unsigned port, unsigned device) = 0;
-};
-
 /// Given to a core to answer the input callbacks
 class CoreInputAdapter {
 public:
   CoreInputAdapter(CoreInputProfile profile, const controls::LayoutRegistry &layouts,
-                   controls::IControllerInput &input);
+                   controls::IControllerInput &input, const controls::IPortSetupSource &ports);
 
-  void applyPorts(const controls::PortSetup &setup, ICoreControl &core);
-
-  void beginFrame();
+  void beginFrame(ICoreControl &core);
 
   void poll();
 
   [[nodiscard]] int16_t getState(unsigned port, unsigned device, unsigned index, unsigned id);
 
 private:
+  void applyPorts(const controls::PortSetup &setup, ICoreControl &core);
+
   using RetropadInputQueryValues = std::tuple<unsigned, unsigned, unsigned>; // device, index, id
 
   struct Port {
@@ -44,6 +40,8 @@ private:
   CoreInputProfile m_profile;
   const controls::LayoutRegistry &m_layouts;
   controls::IControllerInput &m_input;
+  const controls::IPortSetupSource &m_portSource;
+  std::shared_ptr<const controls::PortSetup> m_appliedSetup;
   std::vector<Port> m_ports;
   bool m_polled = false;
 };
