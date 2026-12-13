@@ -1,5 +1,6 @@
 #include "emulator_item.hpp"
 #include <QQuickWindow>
+#include <cmath>
 #include <rhi/qrhi_platform.h>
 #include <spdlog/spdlog.h>
 
@@ -11,21 +12,45 @@
 #include <firelight/patching/bps_patch.hpp>
 #include <firelight/patching/ups_patch.hpp>
 
-void EmulatorItem::mouseMoveEvent(QMouseEvent *event) {
-  const auto pos = event->position();
+void EmulatorItem::mouseMoveEvent(QMouseEvent *event) { mouseMovedTo(event->position()); }
+
+void EmulatorItem::mouseMovedTo(const QPointF position) {
   const auto bounds = boundingRect();
+  if (bounds.isEmpty() || !bounds.contains(position)) {
+    mouseLeft();
+    return;
+  }
 
-  const auto x = (pos.x() - bounds.width() / 2) / (bounds.width() / 2);
-  const auto y = (pos.y() - bounds.height() / 2) / (bounds.height() / 2);
+  const auto x = (position.x() - bounds.width() / 2) / (bounds.width() / 2);
+  const auto y = (position.y() - bounds.height() / 2) / (bounds.height() / 2);
+  getInputService()->updateMouseState(x, y, m_mouseButtons.testFlag(Qt::LeftButton));
 
-  getInputService()->updateMouseState(x, y, m_mousePressed);
+  // Motion is counted in the game's own pixels, so a game's mouse moves the same at any window size
+  const QPoint gamePixel{static_cast<int>(std::floor(position.x() * m_coreBaseWidth / bounds.width())),
+                         static_cast<int>(std::floor(position.y() * m_coreBaseHeight / bounds.height()))};
+  if (m_lastGamePixel) {
+    const auto moved = gamePixel - *m_lastGamePixel;
+    getInputService()->updateMouseMotion(moved.x(), moved.y());
+  }
+  m_lastGamePixel = gamePixel;
+}
+
+void EmulatorItem::mouseLeft() {
+  getInputService()->updateMouseOffscreen(true);
+  m_lastGamePixel.reset();
+}
+
+void EmulatorItem::mouseButtonsChanged(const Qt::MouseButtons buttons) {
+  m_mouseButtons = buttons;
+  getInputService()->updateMouseButtons(buttons.testFlag(Qt::LeftButton), buttons.testFlag(Qt::RightButton),
+                                        buttons.testFlag(Qt::MiddleButton));
 }
 
 EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
   setFlag(ItemHasContents);
   setAcceptHoverEvents(true);
   setAcceptTouchEvents(true);
-  setAcceptedMouseButtons(Qt::LeftButton);
+  setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
 
   m_threadPool.setMaxThreadCount(1);
 
@@ -202,6 +227,7 @@ void EmulatorItem::setPaused(const bool paused) {
   if (m_paused != paused) {
     m_paused = paused;
     emit pausedChanged();
+    EventDispatcher::instance().publish(firelight::emulation::GamePausedChangedEvent{.paused = paused});
     update();
   }
 }
@@ -304,25 +330,13 @@ void EmulatorItem::setPlaybackMultiplier(float playbackMultiplier) {
   }
 }
 
-void EmulatorItem::hoverMoveEvent(QHoverEvent *event) {
-  const auto pos = event->position();
-  const auto bounds = boundingRect();
+void EmulatorItem::hoverMoveEvent(QHoverEvent *event) { mouseMovedTo(event->position()); }
 
-  const auto x = (pos.x() - bounds.width() / 2) / (bounds.width() / 2);
-  const auto y = (pos.y() - bounds.height() / 2) / (bounds.height() / 2);
+void EmulatorItem::hoverLeaveEvent(QHoverEvent *event) { mouseLeft(); }
 
-  getInputService()->updateMouseState(x, y, m_mousePressed);
-}
+void EmulatorItem::mousePressEvent(QMouseEvent *event) { mouseButtonsChanged(event->buttons()); }
 
-void EmulatorItem::mousePressEvent(QMouseEvent *event) {
-  m_mousePressed = true;
-  getInputService()->updateMousePressed(m_mousePressed);
-}
-
-void EmulatorItem::mouseReleaseEvent(QMouseEvent *event) {
-  m_mousePressed = false;
-  getInputService()->updateMousePressed(m_mousePressed);
-}
+void EmulatorItem::mouseReleaseEvent(QMouseEvent *event) { mouseButtonsChanged(event->buttons()); }
 
 void EmulatorItem::startGame() {
   QThreadPool::globalInstance()->start([this] {

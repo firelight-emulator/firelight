@@ -152,6 +152,12 @@ void SdlController::setWeakRumble(int platformId, const uint16_t t_strength) {
 
 void SdlController::setRumbleScale(const int percent) { m_rumblePercent = percent; }
 
+void SdlController::setRumble(const uint16_t strong, const uint16_t weak) {
+  constexpr Uint32 LONGEST_RUMBLE_MS = 0xFFFF;
+  SDL_JoystickRumble(m_SDLJoystick, scaleRumble(strong, m_rumblePercent), scaleRumble(weak, m_rumblePercent),
+                     LONGEST_RUMBLE_MS);
+}
+
 void SdlController::setLightColor(const std::optional<uint32_t> rgb) {
   m_lightColor = rgb.has_value() ? static_cast<int64_t>(*rgb & 0xFFFFFF) : PLAYER_LIGHT_COLOR;
   applyLightColor();

@@ -239,7 +239,7 @@ void InputMappingsModel::refreshMappings() {
       break;
     case platforms::ControlKind::Pointer:
     case platforms::ControlKind::Relative:
-      break; // bound to a mouse, which comes later
+      break; // follows the mouse by default; not editable yet
     }
   }
 

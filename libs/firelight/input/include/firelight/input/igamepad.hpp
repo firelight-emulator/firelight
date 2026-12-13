@@ -55,6 +55,8 @@ public:
 
   virtual void setRumbleScale(int percent) {}
 
+  virtual void setRumble(uint16_t strong, uint16_t weak) {}
+
   virtual void setLightColor(std::optional<uint32_t> rgb) {}
 
 private:

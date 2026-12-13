@@ -34,7 +34,7 @@ protected:
   controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
   controls::SessionPortSetupSource m_ports;
   InputServiceImpl m_service{m_layouts, m_ports, m_repo};
-  SessionInput m_session{m_ports, m_service};
+  SessionInput m_session{m_ports, m_service, m_service};
 };
 
 TEST_F(SessionInputTest, AGameStartingPlugsInEachPlayersPort) {
@@ -105,6 +105,30 @@ TEST_F(SessionInputTest, TheNextGameDoesNotUseTheLastGamesBindings) {
   const auto frame = m_service.getFrame(0);
   ASSERT_NE(frame.layout, nullptr);
   EXPECT_EQ(frame.values[*frame.layout->indexOf(platforms::ControlId{"a"})], 0);
+}
+
+TEST_F(SessionInputTest, AGameStoppingStopsRumble) {
+  const auto pad = std::make_shared<TestGamepad>(1);
+  m_service.addGamepad(pad);
+  start("mario", platforms::PLATFORM_ID_NES);
+  m_service.setRumble(0, controls::Motor::Strong, 40000);
+
+  EventDispatcher::instance().publish(EmulationStoppedEvent{});
+
+  ASSERT_FALSE(pad->rumbleSent().empty());
+  EXPECT_EQ(pad->rumbleSent().back(), (std::pair<uint16_t, uint16_t>{0, 0}));
+}
+
+TEST_F(SessionInputTest, PausingStopsRumble) {
+  const auto pad = std::make_shared<TestGamepad>(1);
+  m_service.addGamepad(pad);
+  start("mario", platforms::PLATFORM_ID_NES);
+  m_service.setRumble(0, controls::Motor::Strong, 40000);
+
+  EventDispatcher::instance().publish(emulation::GamePausedChangedEvent{.paused = true});
+
+  ASSERT_FALSE(pad->rumbleSent().empty());
+  EXPECT_EQ(pad->rumbleSent().back(), (std::pair<uint16_t, uint16_t>{0, 0}));
 }
 
 } // namespace

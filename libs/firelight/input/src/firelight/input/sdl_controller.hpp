@@ -63,6 +63,8 @@ public:
 
   void setRumbleScale(int percent) override;
 
+  void setRumble(uint16_t strong, uint16_t weak) override;
+
   void setLightColor(std::optional<uint32_t> rgb) override;
 
   [[nodiscard]] static uint16_t scaleRumble(uint16_t strength, int percent);

@@ -5,6 +5,7 @@ namespace firelight {
 gui::GameImageProvider *ServiceAccessor::s_gameImageProvider;
 saves::ISaveManager *ServiceAccessor::s_saveManager;
 input::InputService *ServiceAccessor::s_inputService;
+controls::IControllerFeedback *ServiceAccessor::s_controllerFeedback;
 settings::SettingsService *ServiceAccessor::s_settingsService;
 achievements::AchievementService *ServiceAccessor::s_achievementService;
 library::IUserLibrary *ServiceAccessor::s_libraryService;
@@ -20,6 +21,7 @@ void ServiceAccessor::setSaveManager(saves::ISaveManager *manager) {
 void ServiceAccessor::setInputService(input::InputService *service) {
   s_inputService = service;
 }
+void ServiceAccessor::setControllerFeedback(controls::IControllerFeedback *feedback) { s_controllerFeedback = feedback; }
 void ServiceAccessor::setSettingsService(settings::SettingsService *service) {
   s_settingsService = service;
 }
@@ -40,6 +42,7 @@ saves::ISaveManager *ServiceAccessor::getSaveManager() {
 input::InputService *ServiceAccessor::getInputService() {
   return s_inputService;
 }
+controls::IControllerFeedback *ServiceAccessor::getControllerFeedback() { return s_controllerFeedback; }
 settings::SettingsService *ServiceAccessor::getSettingsService() {
   return s_settingsService;
 }

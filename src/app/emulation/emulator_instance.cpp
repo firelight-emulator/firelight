@@ -80,6 +80,7 @@ bool EmulatorInstance::initialize(
   m_core->setAudioReceiver(m_audioManager);
   m_core->setRetropadProvider(getInputService());
   m_core->setPointerInputProvider(getInputService());
+  m_core->setControllerFeedback(getControllerFeedback());
   m_core->setSystemDirectory(getCoreSystemDirectory());
   m_core->init();
 

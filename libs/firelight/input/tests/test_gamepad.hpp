@@ -3,6 +3,8 @@
 
 #include <map>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace firelight::input {
 
@@ -34,6 +36,10 @@ public:
 
   void setRumbleScale(int percent) override;
 
+  void setRumble(uint16_t strong, uint16_t weak) override;
+
+  [[nodiscard]] const std::vector<std::pair<uint16_t, uint16_t>> &rumbleSent() const { return m_rumbleSent; }
+
   void setLightColor(std::optional<uint32_t> rgb) override;
 
   void setPhysical(GamepadInput input, int16_t value);
@@ -55,6 +61,7 @@ private:
   std::shared_ptr<GamepadProfile> m_profile;
   std::map<GamepadInput, int16_t> m_physical;
   std::optional<int> m_lastRumbleScale;
+  std::vector<std::pair<uint16_t, uint16_t>> m_rumbleSent;
   bool m_hasReceivedLightColor = false;
   std::optional<uint32_t> m_lastLightColor;
 };

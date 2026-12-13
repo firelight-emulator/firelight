@@ -72,7 +72,7 @@ public:
 
   [[nodiscard]] std::shared_ptr<ShortcutMapping> getShortcutMapping() const;
 
-  [[nodiscard]] const AnalogSettings &getDefaultAnalogSettings() const;
+  [[nodiscard]] AnalogSettings getDefaultAnalogSettings() const;
   void setDefaultAnalogSettings(const AnalogSettings &settings);
 
 

@@ -1,4 +1,5 @@
 #include <firelight/input/default_bindings.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <map>
 #include <string>
@@ -120,6 +121,40 @@ std::map<std::string, std::vector<DefaultBinding>> buildTable() {
   return table;
 }
 
+enum MouseButton { LeftClick, RightClick, MiddleClick };
+
+const std::map<std::string, std::vector<std::pair<std::string, MouseButton>>> &mouseButtonDefaults() {
+  static const std::map<std::string, std::vector<std::pair<std::string, MouseButton>>> TABLE = {
+      {"nes.zapper", {{"trigger", LeftClick}}},
+      {"snes.super_scope", {{"fire", LeftClick}}},
+      {"sms.light_phaser", {{"trigger", LeftClick}}},
+      {"md.menacer", {{"trigger", LeftClick}}},
+      {"nds.pad", {{"touch", LeftClick}}},
+      {"snes.mouse", {{"left", LeftClick}, {"right", RightClick}}},
+      {"md.mouse", {{"left", LeftClick}, {"right", RightClick}, {"middle", MiddleClick}}},
+  };
+  return TABLE;
+}
+
+void addMouseDefaults(BindingSet &set, const platforms::ControllerTypeId &type) {
+  if (const auto controllerType = platforms::findControllerType(type)) {
+    for (const auto &control : controllerType->controls) {
+      if (control.kind == platforms::ControlKind::Pointer) {
+        set[BindTarget{control.id}].push_back(Binding{.source = {.type = SourceType::Pointer}});
+      } else if (control.kind == platforms::ControlKind::Relative) {
+        set[BindTarget{control.id}].push_back(Binding{.source = {.type = SourceType::MouseMotion}});
+      }
+    }
+  }
+
+  if (const auto it = mouseButtonDefaults().find(type.value); it != mouseButtonDefaults().end()) {
+    for (const auto &[control, button] : it->second) {
+      set[BindTarget{platforms::ControlId{control}}].push_back(
+          Binding{.source = {.type = SourceType::MouseButton, .code = button}});
+    }
+  }
+}
+
 } // namespace
 
 const std::vector<DefaultBinding> &defaultPadBindings(const platforms::ControllerTypeId &type) {
@@ -182,6 +217,8 @@ BindingSet defaultBindings(const platforms::ControllerTypeId &type, const Device
 
     set[target].push_back(binding);
   }
+
+  addMouseDefaults(set, type);
   return set;
 }
 

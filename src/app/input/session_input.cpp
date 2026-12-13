@@ -5,8 +5,9 @@
 
 namespace firelight::input {
 
-SessionInput::SessionInput(controls::SessionPortSetupSource &ports, InputService &input)
-    : m_ports(ports), m_input(input) {
+SessionInput::SessionInput(controls::SessionPortSetupSource &ports, InputService &input,
+                           controls::IControllerFeedback &feedback)
+    : m_ports(ports), m_input(input), m_feedback(feedback) {
   m_started = EventDispatcher::instance().subscribe<emulation::EmulationStartedEvent>(
       [this](const emulation::EmulationStartedEvent &event) {
         const auto platform = platforms::getPlatform(event.platformId);
@@ -21,8 +22,16 @@ SessionInput::SessionInput(controls::SessionPortSetupSource &ports, InputService
 
   m_stopped = EventDispatcher::instance().subscribe<emulation::EmulationStoppedEvent>(
       [this](const emulation::EmulationStoppedEvent &) {
+        m_feedback.stopAllFeedback();
         m_input.clearGameContext();
         m_ports.end();
+      });
+
+  m_paused = EventDispatcher::instance().subscribe<emulation::GamePausedChangedEvent>(
+      [this](const emulation::GamePausedChangedEvent &event) {
+        if (event.paused) {
+          m_feedback.stopAllFeedback();
+        }
       });
 
   m_connected = EventDispatcher::instance().subscribe<GamepadConnectedEvent>(

@@ -8,14 +8,20 @@ namespace firelight::input {
 
 enum class SourceType {
   None,
-  Button, // a GamepadInput
-  Key,    // a Key
+  Button,      // a GamepadInput
+  Key,         // a Key
+  Pointer,     // where the mouse is over the game image
+  MouseMotion, // how far the mouse moved since the last poll
+  MouseButton, // 0 left, 1 right, 2 middle
 };
 
 NLOHMANN_JSON_SERIALIZE_ENUM(SourceType, {
                                              {SourceType::None, "none"},
                                              {SourceType::Button, "button"},
                                              {SourceType::Key, "key"},
+                                             {SourceType::Pointer, "pointer"},
+                                             {SourceType::MouseMotion, "mouse_motion"},
+                                             {SourceType::MouseButton, "mouse_button"},
                                          })
 
 struct InputSource {

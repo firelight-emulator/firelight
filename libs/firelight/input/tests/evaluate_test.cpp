@@ -21,6 +21,16 @@ const BindTarget UP{ControlId{"stick"}, Part::Y, Sign::Negative};
 
 Binding pad(const GamepadInput input) { return Binding{.source = {.type = SourceType::Button, .code = input}}; }
 
+const ControlValue AIM_X{ControlId{"aim"}, Part::X, ControlKind::Pointer};
+const ControlValue AIM_Y{ControlId{"aim"}, Part::Y, ControlKind::Pointer};
+const ControlValue AIM_ON_SCREEN{ControlId{"aim"}, Part::OnScreen, ControlKind::Pointer};
+const ControlValue MOTION_X{ControlId{"motion"}, Part::X, ControlKind::Relative};
+const ControlValue MOTION_Y{ControlId{"motion"}, Part::Y, ControlKind::Relative};
+const BindTarget AIM{ControlId{"aim"}};
+const BindTarget MOTION{ControlId{"motion"}};
+
+Binding mouse(const SourceType type, const int code = 0) { return Binding{.source = {.type = type, .code = code}}; }
+
 Binding key(const Key code, const std::vector<Key> &modifiers = {}) {
   Binding binding{.source = {.type = SourceType::Key, .code = static_cast<int>(code)}};
   for (const auto modifier : modifiers) {
@@ -188,6 +198,80 @@ TEST_F(EvaluateTest, PointerAndRelativePartsAreNeutral) {
   EXPECT_EQ(read(ControlValue{ControlId{"aim"}, Part::X, ControlKind::Pointer}), 0);
   EXPECT_EQ(read(ControlValue{ControlId{"aim"}, Part::OnScreen, ControlKind::Pointer}), 0);
   EXPECT_EQ(read(ControlValue{ControlId{"motion"}, Part::X, ControlKind::Relative}), 0);
+}
+
+TEST_F(EvaluateTest, APointerFollowsTheMouse) {
+  m_bindings[AIM] = {mouse(SourceType::Pointer)};
+  m_state.mouse = MouseState{.position = std::pair<int16_t, int16_t>{1000, -2000}};
+
+  EXPECT_EQ(read(AIM_X), 1000);
+  EXPECT_EQ(read(AIM_Y), -2000);
+  EXPECT_EQ(read(AIM_ON_SCREEN), 1);
+}
+
+TEST_F(EvaluateTest, AMouseOffTheImageIsOffScreen) {
+  m_bindings[AIM] = {mouse(SourceType::Pointer)};
+  m_state.mouse = MouseState{};
+
+  EXPECT_EQ(read(AIM_X), 0);
+  EXPECT_EQ(read(AIM_Y), 0);
+  EXPECT_EQ(read(AIM_ON_SCREEN), 0);
+}
+
+TEST_F(EvaluateTest, AnUnboundPointerIsOffScreen) {
+  m_state.mouse = MouseState{.position = std::pair<int16_t, int16_t>{1000, -2000}};
+
+  EXPECT_EQ(read(AIM_X), 0);
+  EXPECT_EQ(read(AIM_ON_SCREEN), 0);
+}
+
+TEST_F(EvaluateTest, RelativeControlsGetTheMouseMotion) {
+  m_bindings[MOTION] = {mouse(SourceType::MouseMotion)};
+  m_state.mouse = MouseState{.motionX = 12, .motionY = -5};
+
+  EXPECT_EQ(read(MOTION_X), 12);
+  EXPECT_EQ(read(MOTION_Y), -5);
+}
+
+TEST_F(EvaluateTest, AMouseButtonPressesAButton) {
+  m_bindings[A_TARGET] = {mouse(SourceType::MouseButton, 1)};
+  m_state.mouse = MouseState{};
+  EXPECT_EQ(read(A), 0);
+
+  m_state.mouse->buttons[1] = true;
+  EXPECT_EQ(read(A), 1);
+}
+
+TEST_F(EvaluateTest, AMouseButtonCanToggle) {
+  auto binding = mouse(SourceType::MouseButton, 0);
+  binding.toggle = true;
+  m_bindings[A_TARGET] = {binding};
+  m_state.mouse = MouseState{};
+
+  m_state.mouse->buttons[0] = true;
+  ++m_poll;
+  EXPECT_EQ(read(A), 1);
+  m_state.mouse->buttons[0] = false;
+  ++m_poll;
+  EXPECT_EQ(read(A), 1);
+}
+
+TEST_F(EvaluateTest, MouseSourcesGiveNothingWithoutTheMouse) {
+  m_bindings[AIM] = {mouse(SourceType::Pointer)};
+  m_bindings[MOTION] = {mouse(SourceType::MouseMotion)};
+  m_bindings[A_TARGET] = {mouse(SourceType::MouseButton, 0)};
+
+  EXPECT_EQ(read(AIM_ON_SCREEN), 0);
+  EXPECT_EQ(read(MOTION_X), 0);
+  EXPECT_EQ(read(A), 0);
+}
+
+TEST_F(EvaluateTest, MouseSourcesKeepTheirTypeInJson) {
+  for (const auto type : {SourceType::Pointer, SourceType::MouseMotion, SourceType::MouseButton}) {
+    const InputSource source{.type = type, .code = 2};
+
+    EXPECT_EQ(nlohmann::json(source).get<InputSource>(), source);
+  }
 }
 
 } // namespace firelight::input

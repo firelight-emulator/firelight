@@ -328,19 +328,15 @@ bool Core::handleEnvironmentCall(unsigned int cmd, void *data) {
     auto ptr = static_cast<retro_rumble_interface *>(data);
     ptr->set_rumble_state = [](unsigned port, enum retro_rumble_effect effect,
                                uint16_t strength) {
-      const auto con =
-          currentCore->getRetropadProvider()->getRetropadForPlayerIndex(port);
-      if (!con) {
-        return true;
+      const auto feedback = currentCore->m_controllerFeedback;
+      if (!feedback || (effect != RETRO_RUMBLE_STRONG && effect != RETRO_RUMBLE_WEAK)) {
+        return false;
       }
 
-      const auto controller = con.get();
-      if (effect == RETRO_RUMBLE_STRONG) {
-        controller->setStrongRumble(currentCore->m_platformId, strength);
-      } else if (effect == RETRO_RUMBLE_WEAK) {
-        controller->setWeakRumble(currentCore->m_platformId, strength);
-      }
-
+      feedback->setRumble(static_cast<int>(port),
+                          effect == RETRO_RUMBLE_STRONG ? firelight::controls::Motor::Strong
+                                                        : firelight::controls::Motor::Weak,
+                          strength);
       return true;
     };
     break;
@@ -1308,6 +1304,10 @@ void Core::setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) {
 void Core::setRetropadProvider(
     firelight::libretro::IRetropadProvider *provider) {
   m_retropadProvider = provider;
+}
+
+void Core::setControllerFeedback(firelight::controls::IControllerFeedback *feedback) {
+  m_controllerFeedback = feedback;
 }
 
 void Core::setPointerInputProvider(

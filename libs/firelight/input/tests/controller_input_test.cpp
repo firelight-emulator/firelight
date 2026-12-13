@@ -143,10 +143,36 @@ TEST_F(ControllerInputTest, AHeldStickReachesTheFrame) {
   m_service.addGamepad(std::make_shared<TestGamepad>(7));
   m_portSetup.set(portsOf({N64_PAD}));
 
-  m_service.setInput(7, LeftStickLeft, 20000);
+  m_service.setInput(7, LeftStickLeft, 32767);
   m_service.poll();
 
-  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -20000);
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -32767);
+}
+
+TEST_F(ControllerInputTest, StickDriftDoesNotReachTheFrame) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setInput(7, LeftStickLeft, 3000);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), 0);
+}
+
+TEST_F(ControllerInputTest, ChangingTheProfilesDeadzoneAppliesOnTheNextPoll) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.setInput(7, LeftStickLeft, 3000);
+  m_service.poll();
+  ASSERT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), 0);
+
+  AnalogSettings settings;
+  settings.leftStick.innerDeadzone = 0.0f;
+  pad->getProfile()->setDefaultAnalogSettings(settings);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -3000);
 }
 
 TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {
@@ -310,4 +336,131 @@ TEST_F(ControllerInputTest, RemovingPortsDropsTheirFrames) {
 }
 
 } // namespace
+namespace {
+const ControllerTypeId NES_PAD{"nes.pad"};
+const ControllerTypeId ZAPPER{"nes.zapper"};
+const ControllerTypeId SNES_PAD{"snes.pad"};
+const ControllerTypeId SNES_MOUSE{"snes.mouse"};
+const ControllerTypeId DS{"nds.pad"};
+} // namespace
+
+TEST_F(ControllerInputTest, TheMouseAimsTheFirstPointerPort) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_service.addGamepad(std::make_shared<TestGamepad>(8));
+  m_service.addGamepad(std::make_shared<TestGamepad>(9));
+  m_portSetup.set(portsOf({NES_PAD, ZAPPER, ZAPPER}));
+
+  m_service.updateMouseState(0.5, -0.25, false);
+  m_service.updateMouseButtons(true, false, false);
+  m_service.poll();
+
+  EXPECT_TRUE(allNeutral(m_service.getFrame(0)));
+
+  const auto first = m_service.getFrame(1);
+  EXPECT_EQ(valueOf(first, "aim", controls::Part::X), 16383);
+  EXPECT_EQ(valueOf(first, "aim", controls::Part::Y), -8191);
+  EXPECT_EQ(valueOf(first, "aim", controls::Part::OnScreen), 1);
+  EXPECT_EQ(valueOf(first, "trigger"), 1);
+
+  EXPECT_TRUE(allNeutral(m_service.getFrame(2)));
+}
+
+TEST_F(ControllerInputTest, AMousePlayerNeedsNoPad) {
+  m_portSetup.set(portsOf({ZAPPER}));
+
+  m_service.updateMouseState(-0.5, 0.5, false);
+  m_service.updateMouseButtons(true, false, false);
+  m_service.poll();
+
+  const auto frame = m_service.getFrame(0);
+  EXPECT_EQ(valueOf(frame, "aim", controls::Part::X), -16383);
+  EXPECT_EQ(valueOf(frame, "aim", controls::Part::OnScreen), 1);
+  EXPECT_EQ(valueOf(frame, "trigger"), 1);
+}
+
+TEST_F(ControllerInputTest, ThePadInAPointerPortStillWorks) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({ZAPPER}));
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "trigger"), 1);
+}
+
+TEST_F(ControllerInputTest, AMouseOffTheGameIsOffScreen) {
+  m_portSetup.set(portsOf({ZAPPER}));
+
+  m_service.updateMouseState(0.5, 0.5, false);
+  m_service.updateMouseOffscreen(true);
+  m_service.poll();
+
+  const auto frame = m_service.getFrame(0);
+  EXPECT_EQ(valueOf(frame, "aim", controls::Part::X), 0);
+  EXPECT_EQ(valueOf(frame, "aim", controls::Part::OnScreen), 0);
+}
+
+TEST_F(ControllerInputTest, TheAimIsOffScreenUntilTheMouseIsOverTheGame) {
+  m_portSetup.set(portsOf({ZAPPER}));
+
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "aim", controls::Part::OnScreen), 0);
+
+  m_service.updateMouseState(0.0, 0.0, false);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "aim", controls::Part::OnScreen), 1);
+}
+
+TEST_F(ControllerInputTest, MouseMotionIsCountedOncePerPoll) {
+  m_portSetup.set(portsOf({SNES_PAD, SNES_MOUSE}));
+
+  m_service.updateMouseMotion(5, -3);
+  m_service.updateMouseMotion(5, -3);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "motion", controls::Part::X), 10);
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "motion", controls::Part::Y), -6);
+
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "motion", controls::Part::X), 0);
+}
+
+TEST_F(ControllerInputTest, TheRightButtonClicksTheMousesRightButton) {
+  m_portSetup.set(portsOf({SNES_MOUSE}));
+
+  m_service.updateMouseButtons(false, true, false);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "left"), 0);
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "right"), 1);
+}
+
+TEST_F(ControllerInputTest, TheMouseTouchesTheDsScreen) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({DS}));
+
+  m_service.updateMouseState(0.25, 0.75, false);
+  m_service.updateMouseButtons(true, false, false);
+  m_service.setInput(7, EastFace, 32767);
+  m_service.poll();
+
+  const auto frame = m_service.getFrame(0);
+  EXPECT_EQ(valueOf(frame, "touchscreen", controls::Part::X), 8191);
+  EXPECT_EQ(valueOf(frame, "touchscreen", controls::Part::Y), 24575);
+  EXPECT_EQ(valueOf(frame, "touch"), 1);
+  EXPECT_EQ(valueOf(frame, "a"), 1);
+}
+
+TEST_F(ControllerInputTest, TheOldPointerPathStillSeesTheMouse) {
+  m_portSetup.set(portsOf({ZAPPER}));
+
+  m_service.updateMouseState(0.5, -0.25, true);
+  m_service.poll();
+
+  EXPECT_EQ(m_service.getPointerPosition(), (std::pair<int16_t, int16_t>{16383, -8191}));
+  EXPECT_TRUE(m_service.isPressed());
+}
+
 } // namespace firelight::input
+
