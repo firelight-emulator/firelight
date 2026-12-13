@@ -19,6 +19,7 @@ struct GamePausedChangedEvent {
 struct EmulationStartedEvent {
   std::string contentHash;
   int saveSlotNumber;
+  int platformId = -1;
 };
 
 struct EmulationStoppedEvent {};
