@@ -110,6 +110,7 @@ add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/controls)
 add_subdirectory(libs/firelight/cores)
 add_subdirectory(libs/firelight/input)
+add_subdirectory(libs/firelight/libretro)
 add_subdirectory(libs/firelight/monitoring)
 add_subdirectory(libs/firelight/patching)
 add_subdirectory(libs/firelight/platforms)
@@ -157,11 +158,7 @@ set_source_files_properties(qml/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_
 set_source_files_properties(qml/AppearanceSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 add_library(firelight_lib
-        src/app/libretro/core.cpp
-        src/app/libretro/game.cpp
-        src/app/libretro/core_input_adapter.cpp
         src/app/input/session_input.cpp
-        src/app/libretro/gambatte_input_profile.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
         src/app/db/sqlite_userdata_database.cpp
@@ -272,6 +269,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_cores
         firelight_controls
         firelight_input
+        firelight_libretro
         firelight_patching
         firelight_platforms
         firelight_saves
@@ -404,7 +402,6 @@ add_executable(fl_test
         tests/app/library/library_entry_test.cpp
         tests/app/rcheevos/rcheevos_offline_client_test.cpp
         tests/app/libretro/core_configuration_test.cpp
-        tests/app/libretro/core_input_adapter_test.cpp
         tests/gui/models/emulation_settings_model_test.cpp
         src/gui/models/emulation_settings_model.cpp
         src/gui/models/emulation_settings_model.hpp
@@ -416,6 +413,7 @@ add_executable(fl_test
         tests/app/library/sqlite_user_library_test.cpp
         tests/app/emulation/emulation_service_test.cpp
         tests/app/emulation/emulator_instance_test.cpp
+        tests/app/emulation/emulator_instance_core_test.cpp
         tests/mocks/mock_library.hpp
         tests/app/achievements/sqlite_achievement_repository_test.cpp
         tests/app/achievements/achievement_service_test.cpp

@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include <firelight/libretro/game.hpp>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -33,7 +33,7 @@ namespace libretro {
 
   string Game::getPath() { return this->path; }
 
-  void *Game::getData() { return &this->data[0]; }
+void *Game::getData() { return data.empty() ? nullptr : data.data(); }
 
   size_t Game::getSize() {
     return this->data.size();

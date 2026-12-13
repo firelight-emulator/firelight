@@ -9,7 +9,7 @@
 #include <QFile>
 #include <audio/audio_manager.hpp>
 #include <library/rom_file.hpp>
-#include <libretro/core.hpp>
+#include <firelight/libretro/core.hpp>
 #include <libretro/core_configuration.hpp>
 #include <spdlog/spdlog.h>
 
@@ -148,9 +148,13 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
         m_currentEntry.contentHash.toStdString(), m_currentPlatform.id, catalog.settingsForCore(coreName),
         catalog.coreDefaults(coreName), m_settingsService);
 
-    auto m_core = std::make_unique<::libretro::Core>(m_currentEntry.platformId,
-                                                     corePath, coreConfig,
-                                                     getCoreSystemDirectory());
+    auto m_core = std::make_unique<::libretro::Core>(libretro::CoreRunConfig{
+        .platformId = static_cast<int>(m_currentEntry.platformId),
+        .corePath = corePath,
+        .configProvider = coreConfig,
+        .systemDirectory = getCoreSystemDirectory(),
+        .saveDirectory = getCoreSystemDirectory(),
+    });
 
     auto contentBytes = rom.getContentBytes();
 

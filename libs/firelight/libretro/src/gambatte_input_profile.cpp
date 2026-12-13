@@ -1,4 +1,4 @@
-#include "gambatte_input_profile.hpp"
+#include <firelight/libretro/gambatte_input_profile.hpp>
 
 #include <string>
 
