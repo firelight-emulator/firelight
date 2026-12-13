@@ -91,4 +91,62 @@ TEST(DefaultBindingsTest, KeyboardDefaultsGoThroughTheDefaultKeys) {
   EXPECT_EQ(left.front().source.code, static_cast<int>(Key::J));
 }
 
+namespace {
+bool hasSource(const BindingSet &set, const BindTarget &target, const InputSource &source) {
+  const auto it = set.find(target);
+  return it != set.end() &&
+         std::ranges::any_of(it->second, [&](const Binding &binding) { return binding.source == source; });
+}
+
+const InputSource LEFT_CLICK{.type = SourceType::MouseButton, .code = 0};
+} // namespace
+
+TEST(DefaultBindingsTest, EveryPointerAndMouseMotionFollowsTheMouse) {
+  for (const auto device : {DeviceType::Gamepad, DeviceType::Keyboard}) {
+    for (const auto &type : platforms::controllerTypes()) {
+      const auto set = defaultBindings(type.typeId, device);
+      for (const auto &control : type.controls) {
+        if (control.kind == platforms::ControlKind::Pointer) {
+          EXPECT_TRUE(hasSource(set, {control.id}, {.type = SourceType::Pointer}))
+              << type.typeId.value << "." << control.id.value;
+        }
+        if (control.kind == platforms::ControlKind::Relative) {
+          EXPECT_TRUE(hasSource(set, {control.id}, {.type = SourceType::MouseMotion}))
+              << type.typeId.value << "." << control.id.value;
+        }
+      }
+    }
+  }
+}
+
+TEST(DefaultBindingsTest, LeftClickFiresGunsAndTouchesTheScreen) {
+  const std::vector<std::pair<std::string, std::string>> shots = {{"nes.zapper", "trigger"},
+                                                                  {"snes.super_scope", "fire"},
+                                                                  {"sms.light_phaser", "trigger"},
+                                                                  {"md.menacer", "trigger"},
+                                                                  {"nds.pad", "touch"}};
+  for (const auto &[type, control] : shots) {
+    const auto set = defaultBindings(platforms::ControllerTypeId{type}, DeviceType::Gamepad);
+    EXPECT_TRUE(hasSource(set, {platforms::ControlId{control}}, LEFT_CLICK)) << type << "." << control;
+  }
+}
+
+TEST(DefaultBindingsTest, MiceUseTheMatchingMouseButtons) {
+  for (const auto type : {"snes.mouse", "md.mouse"}) {
+    const auto set = defaultBindings(platforms::ControllerTypeId{type}, DeviceType::Keyboard);
+    EXPECT_TRUE(hasSource(set, {platforms::ControlId{"left"}}, LEFT_CLICK)) << type;
+    EXPECT_TRUE(hasSource(set, {platforms::ControlId{"right"}}, {.type = SourceType::MouseButton, .code = 1}))
+        << type;
+  }
+  const auto megaDrive = defaultBindings(platforms::ControllerTypeId{"md.mouse"}, DeviceType::Gamepad);
+  EXPECT_TRUE(hasSource(megaDrive, {platforms::ControlId{"middle"}}, {.type = SourceType::MouseButton, .code = 2}));
+}
+
+TEST(DefaultBindingsTest, PadsStillFireWithTheirButtons) {
+  const auto set = defaultBindings(platforms::ControllerTypeId{"nes.zapper"}, DeviceType::Gamepad);
+
+  EXPECT_TRUE(hasSource(set, {platforms::ControlId{"trigger"}}, {.type = SourceType::Button, .code = SouthFace}));
+}
+
 } // namespace firelight::input
+

@@ -17,6 +17,13 @@ int sourceValue(const DeviceState &state, const InputSource &source) {
     }
     case SourceType::Key:
       return std::ranges::find(state.pressedKeys, static_cast<Key>(code)) != state.pressedKeys.end() ? FULL : 0;
+    case SourceType::MouseButton:
+      return state.mouse && code >= 0 && code < static_cast<int>(state.mouse->buttons.size()) &&
+                     state.mouse->buttons[code]
+                 ? FULL
+                 : 0;
+    case SourceType::Pointer:
+    case SourceType::MouseMotion:
     case SourceType::None:
       return 0;
     }
@@ -107,6 +114,49 @@ int16_t evaluateAxis(const DeviceState &state, const BindingSet &bindings, const
   return static_cast<int16_t>(std::clamp(positive - negative, -FULL, FULL));
 }
 
+bool hasSource(const BindingSet &bindings, const platforms::ControlId &control, const SourceType type) {
+  const auto list = find(bindings, BindTarget{control});
+  return list && std::ranges::any_of(*list, [type](const Binding &binding) { return binding.source.type == type; });
+}
+
+// A pointer or mouse binding is stored once on the control and drives all of its parts
+int16_t evaluatePointer(const DeviceState &state, const BindingSet &bindings, const controls::ControlValue &value) {
+  if (!state.mouse || !state.mouse->position || !hasSource(bindings, value.control, SourceType::Pointer)) {
+    return 0;
+  }
+
+  switch (value.part) {
+  case controls::Part::X:
+    return state.mouse->position->first;
+  case controls::Part::Y:
+    return state.mouse->position->second;
+  case controls::Part::OnScreen:
+    return 1;
+  case controls::Part::Value:
+    return 0;
+  }
+
+  return 0;
+}
+
+int16_t evaluateRelative(const DeviceState &state, const BindingSet &bindings, const controls::ControlValue &value) {
+  if (!state.mouse || !hasSource(bindings, value.control, SourceType::MouseMotion)) {
+    return 0;
+  }
+
+  switch (value.part) {
+  case controls::Part::X:
+    return state.mouse->motionX;
+  case controls::Part::Y:
+    return state.mouse->motionY;
+  case controls::Part::OnScreen:
+  case controls::Part::Value:
+    return 0;
+  }
+
+  return 0;
+}
+
 } // namespace
 
 int16_t evaluate(const int instanceId, const DeviceState &state, const BindingSet &bindings,
@@ -118,8 +168,9 @@ int16_t evaluate(const int instanceId, const DeviceState &state, const BindingSe
   case platforms::ControlKind::Stick:
     return evaluateAxis(state, bindings, value);
   case platforms::ControlKind::Pointer:
+    return evaluatePointer(state, bindings, value);
   case platforms::ControlKind::Relative:
-    return 0; // these need a mouse source
+    return evaluateRelative(state, bindings, value);
   }
 
   return 0;

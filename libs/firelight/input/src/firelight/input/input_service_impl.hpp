@@ -116,6 +116,7 @@ private:
   mutable std::mutex m_deviceStateMutex{};
   std::map<int, DeviceState> m_deviceStates{};
   DeviceState getDeviceState(int instanceId);
+  MouseState takeMouseState();
 
   BindingMemories m_bindingMemories; // only poll() uses these
 
@@ -164,7 +165,7 @@ private:
   std::atomic<bool> m_mouseMiddlePressed{false};
   std::atomic<int> m_mouseRelX{0}; // Relative motion since last consumed, consumed per frame
   std::atomic<int> m_mouseRelY{0}; // Relative motion since last consumed, consumed per frame
-  std::atomic<bool> m_mouseOffscreen{false};
+  std::atomic<bool> m_mouseOffscreen{true};
 };
 
 } // namespace firelight::input

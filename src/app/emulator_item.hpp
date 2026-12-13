@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "audio/audio_manager.hpp"
 #include "emulator_item_renderer.hpp"
 #include "libretro/core_configuration.hpp"
@@ -128,6 +130,8 @@ public:
 protected:
   void hoverMoveEvent(QHoverEvent *event) override;
 
+  void hoverLeaveEvent(QHoverEvent *event) override;
+
   void mousePressEvent(QMouseEvent *event) override;
 
   void mouseReleaseEvent(QMouseEvent *event) override;
@@ -187,7 +191,12 @@ private:
   QChronoTimer m_emulationTimer{};
   int64_t m_emulationTimingTargetNs = 16666667;
 
-  bool m_mousePressed = false;
+  Qt::MouseButtons m_mouseButtons;
+  std::optional<QPoint> m_lastGamePixel;
+
+  void mouseMovedTo(QPointF position);
+  void mouseLeft();
+  void mouseButtonsChanged(Qt::MouseButtons buttons);
 
   void updateGeometry(unsigned int width, unsigned int height,
                       float aspectRatio);

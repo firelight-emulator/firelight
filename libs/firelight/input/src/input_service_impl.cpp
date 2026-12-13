@@ -320,6 +320,7 @@ bool InputServiceImpl::isPressed() const { return m_mousePressed; }
 void InputServiceImpl::updateMouseState(double x, double y, bool mousePressed) {
   m_mouseX.store(static_cast<int16_t>(x * 32767));
   m_mouseY.store(static_cast<int16_t>(y * 32767));
+  m_mouseOffscreen.store(false);
   m_mousePressed = mousePressed;
 }
 
@@ -396,6 +397,7 @@ void InputServiceImpl::setInput(const int instanceId, const GamepadInput input, 
     if (wasPressed == pressed) {
       return;
     }
+
     wasPressed = pressed;
   }
 
@@ -550,6 +552,21 @@ void InputServiceImpl::applyFeedback() {
   }
 }
 
+namespace {
+constexpr int MOUSE_ONLY = -1; // instance id for a port only the mouse plays
+
+bool usesMouse(const controls::ControllerLayout &layout) {
+  for (std::size_t i = 0; i < layout.size(); ++i) {
+    const auto kind = layout.valueAt(i).kind;
+    if (kind == platforms::ControlKind::Pointer || kind == platforms::ControlKind::Relative) {
+      return true;
+    }
+  }
+
+  return false;
+}
+} // namespace
+
 void InputServiceImpl::poll() {
   m_polls++;
 
@@ -589,6 +606,10 @@ void InputServiceImpl::poll() {
     }
   }
 
+  // The one mouse drives the first port with something to aim or move
+  const auto mouse = takeMouseState();
+  bool mouseGiven = false;
+
   std::set<int> seen;
   m_portBuffers.resize(portCount);
   for (std::size_t port = 0; port < portCount; ++port) {
@@ -597,9 +618,22 @@ void InputServiceImpl::poll() {
 
     layout = controllerType ? m_layouts.find(controllerType.value()) : nullptr;
     values.assign(layout ? layout->size() : 0, 0);
+    if (!layout) {
+      continue;
+    }
 
-    const auto it = devices.find(port);
-    if (!layout || it == devices.end()) {
+    auto it = devices.find(port);
+    if (!mouseGiven && usesMouse(*layout)) {
+      mouseGiven = true;
+      if (it == devices.end()) {
+        const auto bindings = std::make_shared<const BindingSet>(defaultBindings(*controllerType, DeviceType::Gamepad));
+        it = devices.emplace(port, PortDevice{MOUSE_ONLY, {}, bindings}).first;
+      }
+
+      it->second.state.mouse = mouse;
+    }
+
+    if (it == devices.end()) {
       continue;
     }
 
@@ -622,9 +656,22 @@ controls::ControllerFrame InputServiceImpl::getFrame(const int port) const {
   return {m_portBuffers[port].layout, m_portBuffers[port].values};
 }
 
+MouseState InputServiceImpl::takeMouseState() {
+  MouseState mouse;
+  if (!m_mouseOffscreen) {
+    mouse.position = std::pair{m_mouseX.load(), m_mouseY.load()};
+  }
+
+  mouse.buttons = {m_mousePressed.load(), m_mouseRightPressed.load(), m_mouseMiddlePressed.load()};
+  std::tie(mouse.motionX, mouse.motionY) = getRelativeMotion();
+
+  return mouse;
+}
+
 DeviceState InputServiceImpl::getDeviceState(const int instanceId) {
   std::lock_guard lock(m_deviceStateMutex);
   const auto it = m_deviceStates.find(instanceId);
+
   return it != m_deviceStates.end() ? it->second : DeviceState{};
 }
 

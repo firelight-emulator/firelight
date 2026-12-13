@@ -5,19 +5,30 @@
 #include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/key.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace firelight::input {
+
+struct MouseState {
+  std::optional<std::pair<int16_t, int16_t>> position;
+  std::array<bool, 3> buttons{}; // left, right, middle
+  int16_t motionX = 0; // since the previous poll
+  int16_t motionY = 0;
+};
 
 /// What one device has held right now
 struct DeviceState {
   std::map<GamepadInput, int16_t> inputValues;
   std::map<GamepadInput, bool> pressed; // last pressed state seen by hotkeys and menu navigation
   std::vector<Key> pressedKeys;
+  std::optional<MouseState> mouse; // only on the port the mouse drives
 };
 
 /// What a toggle or turbo binding remembers between polls
