@@ -80,6 +80,8 @@ std::vector<Control> nintendoDs() {
                             button("mic", "Microphone"), button("lid", "Close Lid")});
   controls.push_back(pointer("touchscreen", "Touch Screen"));
   controls.push_back(button("touch", "Touch"));
+  controls.push_back(stick("touch_cursor", "Touch Cursor"));
+  controls.push_back(button("touch_cursor_press", "Touch at Cursor"));
   return controls;
 }
 

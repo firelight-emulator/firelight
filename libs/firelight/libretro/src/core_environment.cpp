@@ -1,5 +1,6 @@
 // TODO: NEEDS REVIEW
 #include "core_environment.hpp"
+#include <firelight/libretro/core_input_adapter.hpp>
 
 #include "SDL2/SDL.h"
 #include "libretro/libretro_vulkan.h"
@@ -184,6 +185,13 @@ void Core::buildEnvironmentHandlers() {
       }};
   m_envHandlers[RETRO_ENVIRONMENT_GET_VARIABLE] = {"RETRO_ENVIRONMENT_GET_VARIABLE", [this](void *data) -> bool {
                                                      auto ptr = static_cast<retro_variable *>(data);
+
+                                                     if (const auto *input = m_callbackContext.input) {
+                                                       if (const auto pinned = input->pinnedOption(ptr->key)) {
+                                                         ptr->value = strdup(pinned->c_str());
+                                                         return true;
+                                                       }
+                                                     }
 
                                                      auto configProvider = m_configurationProvider;
                                                      if (!configProvider) {

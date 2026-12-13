@@ -1,5 +1,7 @@
 #include <firelight/libretro/core_input_profiles.hpp>
 
+#include <algorithm>
+#include <iterator>
 #include <map>
 #include <string>
 #include <utility>
@@ -10,6 +12,11 @@ namespace {
 
 Encoding button(const std::string &control, const unsigned joypadId) {
   return {{control}, controls::Part::Value, {RETRO_DEVICE_JOYPAD, 0, joypadId}};
+}
+
+std::vector<Encoding> stick(const std::string &control, const unsigned analogIndex) {
+  return {{{control}, controls::Part::X, {RETRO_DEVICE_ANALOG, analogIndex, RETRO_DEVICE_ID_ANALOG_X}},
+          {{control}, controls::Part::Y, {RETRO_DEVICE_ANALOG, analogIndex, RETRO_DEVICE_ID_ANALOG_Y}}};
 }
 
 std::vector<Encoding> withDpad(std::vector<Encoding> encodings) {
@@ -104,6 +111,45 @@ CoreInputProfile pokemonMiniInputProfile() {
                                     button("power", RETRO_DEVICE_ID_JOYPAD_SELECT)}))}};
 }
 
+CoreInputProfile mupen64plusInputProfile() {
+  auto encodings = withDpad({button("a", RETRO_DEVICE_ID_JOYPAD_B), button("b", RETRO_DEVICE_ID_JOYPAD_Y),
+                             button("z", RETRO_DEVICE_ID_JOYPAD_L2), button("l", RETRO_DEVICE_ID_JOYPAD_SELECT),
+                             button("r", RETRO_DEVICE_ID_JOYPAD_R2), button("start", RETRO_DEVICE_ID_JOYPAD_START),
+                             button("c_up", RETRO_DEVICE_ID_JOYPAD_X), button("c_down", RETRO_DEVICE_ID_JOYPAD_A),
+                             button("c_left", RETRO_DEVICE_ID_JOYPAD_L), button("c_right", RETRO_DEVICE_ID_JOYPAD_R)});
+  std::ranges::move(stick("stick", RETRO_DEVICE_INDEX_ANALOG_LEFT), std::back_inserter(encodings));
+
+  return {.devices = {pad("n64.pad", {0, 1, 2, 3}, std::move(encodings))},
+          .pinnedOptions = {{"mupen64plus-alt-map", "True"},
+                            {"mupen64plus-astick-deadzone", "0"},
+                            {"mupen64plus-astick-sensitivity", "100"}}};
+}
+
+CoreInputProfile ppssppInputProfile() {
+  auto encodings =
+      withDpad({button("cross", RETRO_DEVICE_ID_JOYPAD_B), button("circle", RETRO_DEVICE_ID_JOYPAD_A),
+                button("triangle", RETRO_DEVICE_ID_JOYPAD_X), button("square", RETRO_DEVICE_ID_JOYPAD_Y),
+                button("l", RETRO_DEVICE_ID_JOYPAD_L), button("r", RETRO_DEVICE_ID_JOYPAD_R),
+                button("start", RETRO_DEVICE_ID_JOYPAD_START), button("select", RETRO_DEVICE_ID_JOYPAD_SELECT)});
+  std::ranges::move(stick("stick", RETRO_DEVICE_INDEX_ANALOG_LEFT), std::back_inserter(encodings));
+  return {.devices = {pad("psp.pad", {0}, std::move(encodings))}};
+}
+
+CoreInputProfile melonDsDsInputProfile() {
+  auto encodings = withDpad(
+      {button("a", RETRO_DEVICE_ID_JOYPAD_A), button("b", RETRO_DEVICE_ID_JOYPAD_B),
+       button("x", RETRO_DEVICE_ID_JOYPAD_X), button("y", RETRO_DEVICE_ID_JOYPAD_Y),
+       button("l", RETRO_DEVICE_ID_JOYPAD_L), button("r", RETRO_DEVICE_ID_JOYPAD_R),
+       button("start", RETRO_DEVICE_ID_JOYPAD_START), button("select", RETRO_DEVICE_ID_JOYPAD_SELECT),
+       button("mic", RETRO_DEVICE_ID_JOYPAD_L3), button("lid", RETRO_DEVICE_ID_JOYPAD_L2),
+       button("lid", RETRO_DEVICE_ID_JOYPAD_Y), button("touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R2),
+       {{"touchscreen"}, controls::Part::X, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X}},
+       {{"touchscreen"}, controls::Part::Y, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y}},
+       {{"touch"}, controls::Part::Value, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED}}});
+  std::ranges::move(stick("touch_cursor", RETRO_DEVICE_INDEX_ANALOG_RIGHT), std::back_inserter(encodings));
+  return {.devices = {pad("nds.pad", {0}, std::move(encodings))}};
+}
+
 } // namespace
 
 CoreInputProfile gambatteInputProfile() {
@@ -121,6 +167,9 @@ std::optional<CoreInputProfile> inputProfileForCore(const std::string_view coreN
       {"mednafen_wswan_libretro", wonderSwanInputProfile},
       {"mednafen_ngp_libretro", neoGeoPocketInputProfile},
       {"pokemini_libretro", pokemonMiniInputProfile},
+      {"mupen64plus_next_libretro", mupen64plusInputProfile},
+      {"ppsspp_libretro", ppssppInputProfile},
+      {"melondsds_libretro", melonDsDsInputProfile},
   };
 
   const auto it = PROFILES.find(coreName);

@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -20,7 +21,8 @@ namespace {
 constexpr std::array CORES_WITH_PROFILES = {
     "gambatte_libretro",           "mgba_libretro",           "fceumm_libretro",
     "snes9x_libretro",             "genesis_plus_gx_libretro", "mednafen_supergrafx_libretro",
-    "mednafen_wswan_libretro",     "mednafen_ngp_libretro",   "pokemini_libretro"};
+    "mednafen_wswan_libretro",     "mednafen_ngp_libretro",   "pokemini_libretro",
+    "mupen64plus_next_libretro",   "ppsspp_libretro",         "melondsds_libretro"};
 
 class NoCore final : public ICoreControl {
 public:
@@ -42,6 +44,18 @@ public:
     m_adapter.beginFrame(m_core);
     return m_adapter.getState(port, RETRO_DEVICE_JOYPAD, 0, id);
   }
+
+  void hold(const std::string &control, const int16_t value = 1,
+            const controls::Part part = controls::Part::Value) {
+    m_input.hold(0, control, value, part);
+  }
+
+  int16_t read(const unsigned device, const unsigned index, const unsigned id) {
+    m_adapter.beginFrame(m_core);
+    return m_adapter.getState(0, device, index, id);
+  }
+
+  [[nodiscard]] std::optional<std::string> pinned(const std::string &key) const { return m_adapter.pinnedOption(key); }
 
   NoCore m_core;
 
@@ -67,7 +81,7 @@ TEST(CoreInputProfilesTest, EachCoreWithAProfileIsFound) {
 }
 
 TEST(CoreInputProfilesTest, ACoreWithoutAProfileHasNone) {
-  EXPECT_FALSE(inputProfileForCore("mupen64plus_next_libretro").has_value());
+  EXPECT_FALSE(inputProfileForCore("made_up_libretro").has_value());
 }
 
 TEST(CoreInputProfilesTest, EveryControlOfEveryDeviceIsMapped) {
@@ -98,6 +112,9 @@ TEST(CoreInputProfilesTest, NoTwoControlsOfADeviceShareARetroPadQuestion) {
     for (const auto &device : profile->devices) {
       std::set<std::tuple<unsigned, unsigned, unsigned>> queries;
       for (const auto &[control, part, query] : device.encodings) {
+        if (device.type.value == "nds.pad" && control.value == "lid" && query.id == RETRO_DEVICE_ID_JOYPAD_Y) {
+          continue;
+        }
         EXPECT_TRUE(queries.insert({query.device, query.index, query.id}).second)
             << core << " " << device.type.value << " " << control.value;
       }
@@ -161,8 +178,79 @@ TEST(CoreInputProfilesTest, ButtonsReachTheRetroPadButtonTheCoreReads) {
            {"mednafen_ngp_libretro", "ngp.pad", "option", RETRO_DEVICE_ID_JOYPAD_START},
            {"pokemini_libretro", "pkmn.pad", "shake", RETRO_DEVICE_ID_JOYPAD_L},
            {"pokemini_libretro", "pkmn.pad", "power", RETRO_DEVICE_ID_JOYPAD_SELECT},
+           {"mupen64plus_next_libretro", "n64.pad", "c_up", RETRO_DEVICE_ID_JOYPAD_X},
+           {"mupen64plus_next_libretro", "n64.pad", "c_down", RETRO_DEVICE_ID_JOYPAD_A},
+           {"mupen64plus_next_libretro", "n64.pad", "z", RETRO_DEVICE_ID_JOYPAD_L2},
+           {"mupen64plus_next_libretro", "n64.pad", "l", RETRO_DEVICE_ID_JOYPAD_SELECT},
+           {"mupen64plus_next_libretro", "n64.pad", "a", RETRO_DEVICE_ID_JOYPAD_B},
+           {"ppsspp_libretro", "psp.pad", "circle", RETRO_DEVICE_ID_JOYPAD_A},
+           {"ppsspp_libretro", "psp.pad", "square", RETRO_DEVICE_ID_JOYPAD_Y},
+           {"melondsds_libretro", "nds.pad", "mic", RETRO_DEVICE_ID_JOYPAD_L3},
+           {"melondsds_libretro", "nds.pad", "touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R2},
        }) {
     ProfileReader reader(core, type);
     EXPECT_EQ(reader.joypadWhenHeld(control, retroId), 1) << core << " " << type << " " << control;
   }
+}
+
+TEST(CoreInputProfilesTest, TheN64StickIsTheLeftAnalogStick) {
+  ProfileReader n64("mupen64plus_next_libretro", "n64.pad");
+  n64.hold("stick", 32767, controls::Part::X);
+  n64.hold("stick", -32767, controls::Part::Y);
+
+  EXPECT_EQ(n64.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X), 32767);
+  EXPECT_EQ(n64.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y), -32767);
+  EXPECT_EQ(n64.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X), 0);
+}
+
+TEST(CoreInputProfilesTest, ThePspNubIsTheLeftAnalogStick) {
+  ProfileReader psp("ppsspp_libretro", "psp.pad");
+  psp.hold("stick", -20000, controls::Part::X);
+
+  EXPECT_EQ(psp.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X), -20000);
+}
+
+TEST(CoreInputProfilesTest, MupenIsPinnedToTheOptionsItsTableAssumes) {
+  const ProfileReader n64("mupen64plus_next_libretro", "n64.pad");
+
+  EXPECT_EQ(n64.pinned("mupen64plus-alt-map"), "True");
+  EXPECT_EQ(n64.pinned("mupen64plus-astick-deadzone"), "0");
+  EXPECT_EQ(n64.pinned("mupen64plus-astick-sensitivity"), "100");
+  EXPECT_EQ(n64.pinned("mupen64plus-rdp-plugin"), std::nullopt);
+}
+
+TEST(CoreInputProfilesTest, TouchingTheDsScreenSendsThePointer) {
+  ProfileReader ds("melondsds_libretro", "nds.pad");
+  ds.hold("touchscreen", 1200, controls::Part::X);
+  ds.hold("touchscreen", -800, controls::Part::Y);
+  ds.hold("touch");
+
+  EXPECT_EQ(ds.read(RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X), 1200);
+  EXPECT_EQ(ds.read(RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y), -800);
+  EXPECT_EQ(ds.read(RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED), 1);
+}
+
+TEST(CoreInputProfilesTest, TheDsTouchCursorIsTheRightAnalogStick) {
+  ProfileReader ds("melondsds_libretro", "nds.pad");
+  ds.hold("touch_cursor", 32767, controls::Part::X);
+
+  EXPECT_EQ(ds.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X), 32767);
+}
+
+TEST(CoreInputProfilesTest, ClosingTheDsLidHoldsL2AndY) {
+  ProfileReader ds("melondsds_libretro", "nds.pad");
+  ds.hold("lid");
+
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2), 1);
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y), 1);
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK),
+            (1 << RETRO_DEVICE_ID_JOYPAD_L2) | (1 << RETRO_DEVICE_ID_JOYPAD_Y));
+}
+
+TEST(CoreInputProfilesTest, TheDsYButtonAloneDoesNotHoldL2) {
+  ProfileReader ds("melondsds_libretro", "nds.pad");
+  ds.hold("y");
+
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y), 1);
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2), 0);
 }

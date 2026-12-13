@@ -65,10 +65,12 @@ std::map<std::string, std::vector<DefaultBinding>> buildTable() {
   addStick(n64, "stick", true);
   table["n64.pad"] = n64;
 
-  table["nds.pad"] = withDpad({button("a", EastFace), button("b", SouthFace), button("x", NorthFace),
-                               button("y", WestFace), button("l", LeftBumper), button("r", RightBumper),
-                               button("start", Start), button("select", Select), button("mic", LeftTrigger),
-                               button("lid", L3), button("touch", R3)});
+  auto nds = withDpad({button("a", EastFace), button("b", SouthFace), button("x", NorthFace),
+                       button("y", WestFace), button("l", LeftBumper), button("r", RightBumper),
+                       button("start", Start), button("select", Select), button("mic", LeftTrigger),
+                       button("lid", L3), button("touch", R3), button("touch_cursor_press", RightTrigger)});
+  addStick(nds, "touch_cursor", false);
+  table["nds.pad"] = nds;
 
   const auto segaEightBit = withDpad({button("1", SouthFace), button("2", EastFace), button("pause", Start)});
   table["sg.pad"] = segaEightBit;

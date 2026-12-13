@@ -1,5 +1,6 @@
 #include <firelight/libretro/core_input_adapter.hpp>
 
+#include <algorithm>
 #include <spdlog/spdlog.h>
 #include <utility>
 
@@ -28,7 +29,7 @@ void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl
     m_ports[port].layout = layout;
     for (const auto &[control, part, query] : device->encodings) {
       if (const auto slot = layout->indexOf(control, part)) {
-        m_ports[port].slots[{query.device, query.index, query.id}] = *slot;
+        m_ports[port].slots[{query.device, query.index, query.id}].push_back(*slot);
       } else {
         spdlog::warn("{} has no control {}", type->value, control.value);
       }
@@ -70,21 +71,32 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
 
   if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK) {
     uint16_t mask = 0;
-    for (const auto &[query, slot] : slots) {
+    for (const auto &[query, querySlots] : slots) {
       const auto &[queryDevice, queryIndex, queryId] = query;
-      if (queryDevice == RETRO_DEVICE_JOYPAD && queryIndex == 0 && queryId < 16 && frame.values[slot] != 0) {
+      if (queryDevice == RETRO_DEVICE_JOYPAD && queryIndex == 0 && queryId < 16 &&
+          std::ranges::any_of(querySlots, [&](const uint16_t slot) { return frame.values[slot] != 0; })) {
         mask |= static_cast<uint16_t>(1u << queryId);
       }
     }
     return static_cast<int16_t>(mask);
   }
 
-  const auto slot = slots.find({device & RETRO_DEVICE_MASK, index, id});
-  if (slot == slots.end()) {
+  const auto found = slots.find({device & RETRO_DEVICE_MASK, index, id});
+  if (found == slots.end()) {
     return 0;
   }
 
-  return frame.values[slot->second];
+  for (const auto slot : found->second) {
+    if (frame.values[slot] != 0) {
+      return frame.values[slot];
+    }
+  }
+  return 0;
+}
+
+std::optional<std::string> CoreInputAdapter::pinnedOption(const std::string &key) const {
+  const auto it = m_profile.pinnedOptions.find(key);
+  return it == m_profile.pinnedOptions.end() ? std::nullopt : std::optional(it->second);
 }
 
 } // namespace firelight::libretro

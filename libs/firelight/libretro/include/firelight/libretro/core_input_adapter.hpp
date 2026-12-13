@@ -10,6 +10,8 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -27,6 +29,8 @@ public:
 
   [[nodiscard]] int16_t getState(unsigned port, unsigned device, unsigned index, unsigned id);
 
+  [[nodiscard]] std::optional<std::string> pinnedOption(const std::string &key) const;
+
 private:
   void applyPorts(const controls::PortSetup &setup, ICoreControl &core);
 
@@ -34,7 +38,7 @@ private:
 
   struct Port {
     const controls::ControllerLayout *layout = nullptr;
-    std::map<RetropadInputQueryValues, uint16_t> slots; // which value in the frame answers each question
+    std::map<RetropadInputQueryValues, std::vector<uint16_t>> slots; // the frame values that answer each question
   };
 
   CoreInputProfile m_profile;

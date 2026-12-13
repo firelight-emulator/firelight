@@ -17,9 +17,10 @@ public:
     m_pending[port] = {layout, std::vector<int16_t>(layout->size())};
   }
 
-  void hold(const int port, const std::string &control, const int16_t value = 1) {
+  void hold(const int port, const std::string &control, const int16_t value = 1,
+            const controls::Part part = controls::Part::Value) {
     auto &pad = m_pending.at(port);
-    pad.values[pad.layout->indexOf({control}).value()] = value;
+    pad.values[pad.layout->indexOf({control}, part).value()] = value;
   }
 
   void poll() override {

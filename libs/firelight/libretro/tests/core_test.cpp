@@ -340,3 +340,17 @@ TEST_F(CoreWithAdapterTest, TwoPollsInOneFramePollTheInputOnce) {
   EXPECT_EQ(m_report->polls, 2);
   EXPECT_EQ(m_input.polls, 1);
 }
+
+TEST_F(CoreWithAdapterTest, AnOptionTheInputProfilePinsWinsOverTheConfiguration) {
+  auto profile = firelight::libretro::gambatteInputProfile();
+  profile.pinnedOptions = {{"test_option", "pinned"}};
+  firelight::libretro::CoreInputAdapter adapter{profile, m_layouts, m_input, m_ports};
+  const auto core = makeCore();
+  core->setInputAdapter(&adapter);
+  core->init();
+  core->loadGame(&m_game);
+
+  core->run(0);
+
+  EXPECT_STREQ(m_report->option_value, "pinned");
+}
