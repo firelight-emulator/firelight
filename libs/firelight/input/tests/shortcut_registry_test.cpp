@@ -1,6 +1,6 @@
+#include <firelight/input/key.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 
-#include <QtCore/qnamespace.h>
 #include <gtest/gtest.h>
 
 namespace firelight::input {
@@ -63,14 +63,14 @@ TEST_F(ShortcutRegistryTest, ParsesBareInputAndCombo) {
   ASSERT_EQ(combo->modifiers.size(), 1u);
   EXPECT_EQ(combo->modifiers[0], GamepadInput::Select);
 
-  const auto key = parseInputSource("Key_F1", DeviceType::Keyboard);
+  const auto key = parseInputSource("F1", DeviceType::Keyboard);
   ASSERT_TRUE(key.has_value());
   EXPECT_EQ(key->type, SourceType::Key);
-  EXPECT_EQ(key->code, Qt::Key_F1);
+  EXPECT_EQ(key->code, static_cast<int>(Key::F1));
 }
 
 TEST_F(ShortcutRegistryTest, RejectsNamesTheDeviceDoesNotHave) {
-  EXPECT_FALSE(parseInputSource("Key_F1", DeviceType::Gamepad).has_value());
+  EXPECT_FALSE(parseInputSource("F1", DeviceType::Gamepad).has_value());
   EXPECT_FALSE(parseInputSource("R3", DeviceType::Keyboard).has_value());
   EXPECT_FALSE(parseInputSource("Nonsense", DeviceType::Gamepad).has_value());
   EXPECT_FALSE(parseInputSource("", DeviceType::Gamepad).has_value());
@@ -90,7 +90,7 @@ TEST_F(ShortcutRegistryTest, LoadsActionsAndPresets) {
     "presets": [
       {"id": "mine", "label": "Mine",
        "gamepad": {"fast_forward": ["Select+RightTrigger", "Select+R3"]},
-       "keyboard": {"screenshot": ["Key_F12"]}}
+       "keyboard": {"screenshot": ["F12"]}}
     ]
   })"));
 
@@ -123,7 +123,7 @@ TEST_F(ShortcutRegistryTest, RefusesAFileItCannotHonor) {
   EXPECT_FALSE(registry.loadFromString(R"({"actions": [{"label": "no id"}]})"));
   EXPECT_FALSE(registry.loadFromString(R"({
     "actions": [{"id": "a"}],
-    "presets": [{"id": "p", "gamepad": {"a": ["Key_F1"]}}]
+    "presets": [{"id": "p", "gamepad": {"a": ["F1"]}}]
   })"));
 }
 
@@ -142,7 +142,7 @@ TEST_F(ShortcutRegistryTest, ValidateReportsWhatWouldSilentlyNotFire) {
   ASSERT_TRUE(registry.loadFromString(R"({
     "defaultPreset": "p",
     "actions": [{"id": "real"}],
-    "presets": [{"id": "p", "keyboard": {"real": ["Key_Z"]}}]
+    "presets": [{"id": "p", "keyboard": {"real": ["Z"]}}]
   })"));
   problems = registry.validate();
   ASSERT_EQ(problems.size(), 1u);

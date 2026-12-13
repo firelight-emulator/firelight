@@ -1,5 +1,4 @@
 #include <firelight/input/default_bindings.hpp>
-#include <firelight/input/keyboard_input_handler.hpp>
 
 #include <map>
 #include <string>
@@ -131,16 +130,52 @@ const std::vector<DefaultBinding> &defaultPadBindings(const platforms::Controlle
   return it == TABLE.end() ? NONE : it->second;
 }
 
+const std::map<GamepadInput, Key> &defaultKeys() {
+  static const std::map<GamepadInput, Key> KEYS = {
+      {DpadUp, Key::Up},
+      {DpadDown, Key::Down},
+      {DpadLeft, Key::Left},
+      {DpadRight, Key::Right},
+      {LeftStickUp, Key::I},
+      {LeftStickDown, Key::K},
+      {LeftStickLeft, Key::J},
+      {LeftStickRight, Key::L},
+      {RightStickUp, Key::T},
+      {RightStickDown, Key::G},
+      {RightStickLeft, Key::F},
+      {RightStickRight, Key::H},
+      {L3, Key::M},
+      {R3, Key::B},
+      {WestFace, Key::A},
+      {SouthFace, Key::Z},
+      {EastFace, Key::X},
+      {NorthFace, Key::S},
+      {LeftBumper, Key::Q},
+      {RightBumper, Key::W},
+      {LeftTrigger, Key::E},
+      {RightTrigger, Key::R},
+      {Start, Key::Return},
+      {Select, Key::LeftShift},
+  };
+  return KEYS;
+}
+
+std::optional<Key> defaultKey(const GamepadInput input) {
+  const auto &keys = defaultKeys();
+  const auto it = keys.find(input);
+  return it == keys.end() ? std::nullopt : std::optional(it->second);
+}
+
 BindingSet defaultBindings(const platforms::ControllerTypeId &type, const DeviceType device) {
   BindingSet set;
   for (const auto &[target, input] : defaultPadBindings(type)) {
     Binding binding;
     if (device == DeviceType::Keyboard) {
-      const auto key = KeyboardInputHandler::getDefaultKey(input);
-      if (key == Qt::Key_unknown) {
+      const auto key = defaultKey(input);
+      if (!key) {
         continue;
       }
-      binding.source = {.type = SourceType::Key, .code = key};
+      binding.source = {.type = SourceType::Key, .code = static_cast<int>(*key)};
     } else {
       binding.source = {.type = SourceType::Button, .code = input};
     }

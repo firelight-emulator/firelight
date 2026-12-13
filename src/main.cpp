@@ -39,7 +39,7 @@
 #include "network_cache.hpp"
 
 #include <firelight/activity/sqlite_activity_log.hpp>
-#include <firelight/controls/fixed_port_setup_source.hpp>
+#include <firelight/controls/session_port_setup_source.hpp>
 #include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sdl_devices.hpp>
@@ -64,6 +64,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <input/gui/input_mappings_model.hpp>
+#include <input/session_input.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
 #include <qstandardpaths.h>
 #include <saves/gui/save_files_item.hpp>
@@ -172,9 +173,10 @@ int main(int argc, char *argv[]) {
     spdlog::warn("Shortcut catalog: {}", problem);
   }
 
-  firelight::controls::FixedPortSetupSource portSetupSource(firelight::controls::PortSetup{});
+  firelight::controls::SessionPortSetupSource portSetupSource;
   firelight::controls::LayoutRegistry layoutRegistry(firelight::platforms::controllerTypes());
   firelight::input::InputServiceImpl inputService(layoutRegistry, portSetupSource, controllerRepository);
+  firelight::input::SessionInput sessionInput(portSetupSource, inputService);
   firelight::input::SdlDevices sdlDevices(inputService);
   firelight::ServiceAccessor::setInputService(&inputService);
 

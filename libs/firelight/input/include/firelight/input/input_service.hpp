@@ -2,6 +2,7 @@
 
 #include <firelight/input/binding.hpp>
 #include <firelight/input/igamepad.hpp>
+#include <firelight/input/key.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
 #include <firelight/libretro/retropad_provider.hpp>
 
@@ -37,7 +38,7 @@ struct GamepadInputEvent {
 
 struct KeyboardKeyEvent {
   int playerIndex;
-  int key; // Qt::Key
+  Key key;
   bool pressed;
 };
 
@@ -93,6 +94,14 @@ public:
   virtual void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
                            std::vector<Binding> bindings) = 0;
   virtual void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
+
+  [[nodiscard]] virtual BindingSet getGameChanges(int profileId, const std::string &contentHash,
+                                                  const platforms::ControllerTypeId &type) = 0;
+  [[nodiscard]] virtual std::vector<std::string> gamesWithChanges(int profileId) = 0;
+  virtual void setGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
+                              const BindTarget &target, std::vector<Binding> bindings) = 0;
+  virtual void resetGameBinding(int profileId, const std::string &contentHash,
+                                const platforms::ControllerTypeId &type, const BindTarget &target) = 0;
 };
 
 } // namespace firelight::input

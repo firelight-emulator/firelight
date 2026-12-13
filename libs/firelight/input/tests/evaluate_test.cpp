@@ -1,6 +1,5 @@
 #include <firelight/input/evaluate.hpp>
 
-#include <QtCore/qnamespace.h>
 #include <gtest/gtest.h>
 
 namespace firelight::input {
@@ -22,8 +21,12 @@ const BindTarget UP{ControlId{"stick"}, Part::Y, Sign::Negative};
 
 Binding pad(const GamepadInput input) { return Binding{.source = {.type = SourceType::Button, .code = input}}; }
 
-Binding key(const int code, std::vector<int> modifiers = {}) {
-  return Binding{.source = {.type = SourceType::Key, .code = code, .modifiers = std::move(modifiers)}};
+Binding key(const Key code, const std::vector<Key> &modifiers = {}) {
+  Binding binding{.source = {.type = SourceType::Key, .code = static_cast<int>(code)}};
+  for (const auto modifier : modifiers) {
+    binding.source.modifiers.push_back(static_cast<int>(modifier));
+  }
+  return binding;
 }
 
 class EvaluateTest : public testing::Test {
@@ -58,12 +61,12 @@ TEST_F(EvaluateTest, AHeldPadButtonPressesTheButtonItIsBoundTo) {
 }
 
 TEST_F(EvaluateTest, AKeyPressesTheButtonOnlyWithItsModifierHeld) {
-  m_bindings[A_TARGET] = {key(Qt::Key_X, {Qt::Key_Shift})};
+  m_bindings[A_TARGET] = {key(Key::X, {Key::LeftShift})};
 
-  m_state.pressedKeys = {Qt::Key_X};
+  m_state.pressedKeys = {Key::X};
   EXPECT_EQ(read(A), 0);
 
-  m_state.pressedKeys = {Qt::Key_X, Qt::Key_Shift};
+  m_state.pressedKeys = {Key::X, Key::LeftShift};
   EXPECT_EQ(read(A), 1);
 }
 
@@ -96,13 +99,13 @@ TEST_F(EvaluateTest, AStickReadsBothDirectionsOfItsBindings) {
 }
 
 TEST_F(EvaluateTest, OppositeKeysCancelOut) {
-  m_bindings[LEFT] = {key(Qt::Key_J)};
-  m_bindings[RIGHT] = {key(Qt::Key_L)};
+  m_bindings[LEFT] = {key(Key::J)};
+  m_bindings[RIGHT] = {key(Key::L)};
 
-  m_state.pressedKeys = {Qt::Key_J};
+  m_state.pressedKeys = {Key::J};
   EXPECT_EQ(read(STICK_X), -32767);
 
-  m_state.pressedKeys = {Qt::Key_J, Qt::Key_L};
+  m_state.pressedKeys = {Key::J, Key::L};
   EXPECT_EQ(read(STICK_X), 0);
 }
 
@@ -117,9 +120,9 @@ TEST_F(EvaluateTest, TheStrongestBindingOnATargetWins) {
 }
 
 TEST_F(EvaluateTest, AnyBindingOnAButtonPressesIt) {
-  m_bindings[A_TARGET] = {pad(SouthFace), key(Qt::Key_Z)};
+  m_bindings[A_TARGET] = {pad(SouthFace), key(Key::Z)};
 
-  m_state.pressedKeys = {Qt::Key_Z};
+  m_state.pressedKeys = {Key::Z};
   EXPECT_EQ(read(A), 1);
 }
 

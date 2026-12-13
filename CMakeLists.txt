@@ -160,6 +160,7 @@ add_library(firelight_lib
         src/app/libretro/core.cpp
         src/app/libretro/game.cpp
         src/app/libretro/core_input_adapter.cpp
+        src/app/input/session_input.cpp
         src/app/libretro/gambatte_input_profile.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
@@ -408,6 +409,8 @@ add_executable(fl_test
         src/gui/models/emulation_settings_model.cpp
         src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
+        tests/app/input/session_input_test.cpp
+        libs/firelight/input/tests/test_gamepad.cpp
 
         tests/main.cpp
         tests/app/library/sqlite_user_library_test.cpp

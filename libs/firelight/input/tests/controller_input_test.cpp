@@ -2,6 +2,7 @@
 
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/controls/layout.hpp>
+#include <firelight/event_dispatcher.hpp>
 #include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
@@ -163,6 +164,92 @@ TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {
   m_service.setInput(7, EastFace, 32767);
   m_service.poll();
   EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+}
+
+TEST_F(ControllerInputTest, AGamesChangesGoOnTopOfTheProfile) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.setGameBinding(pad->getProfile()->getId(), "zelda", N64_PAD, BindTarget{platforms::ControlId{"a"}},
+                           {Binding{.source = {.type = SourceType::Button, .code = EastFace}}});
+  m_service.applyGameContext("zelda", -1);
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.setInput(7, WestFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0); // the game moved A
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "b"), 1); // B is still the profile's
+
+  m_service.setInput(7, EastFace, 32767);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+
+  m_service.clearGameContext();
+  m_service.setInput(7, EastFace, 0);
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1); // back to south
+}
+
+TEST_F(ControllerInputTest, ChangingTheRunningGamesBindingsAppliesOnTheNextPoll) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.applyGameContext("zelda", -1);
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.poll();
+  ASSERT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+
+  m_service.setGameBinding(pad->getProfile()->getId(), "zelda", N64_PAD, BindTarget{platforms::ControlId{"a"}}, {});
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+}
+
+TEST_F(ControllerInputTest, AGamesChangesOnlyReachPadsUsingThatProfile) {
+  const auto first = std::make_shared<TestGamepad>(7, 1);
+  const auto second = std::make_shared<TestGamepad>(8, 2);
+  m_service.addGamepad(first);
+  m_service.addGamepad(second);
+  ASSERT_NE(first->getProfile()->getId(), second->getProfile()->getId());
+  m_portSetup.set(portsOf({N64_PAD, N64_PAD}));
+  const BindTarget a{platforms::ControlId{"a"}};
+  m_service.setGameBinding(first->getProfile()->getId(), "zelda", N64_PAD, a, {});
+  m_service.setGameBinding(second->getProfile()->getId(), "mario", N64_PAD, a, {});
+  m_service.applyGameContext("zelda", -1);
+
+  m_service.setInput(7, SouthFace, 32767);
+  m_service.setInput(8, SouthFace, 32767);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+  EXPECT_EQ(valueOf(m_service.getFrame(1), "a"), 1);
+}
+
+TEST_F(ControllerInputTest, AHeldKeyReachesTheFrame) {
+  const auto keyboard = std::make_shared<TestGamepad>(-2);
+  keyboard->setDeviceType(DeviceType::Keyboard);
+  m_service.setKeyboard(keyboard);
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  EventDispatcher::instance().publish(KeyboardKeyEvent{.playerIndex = 0, .key = Key::Z, .pressed = true});
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 1);
+
+  EventDispatcher::instance().publish(KeyboardKeyEvent{.playerIndex = 0, .key = Key::Z, .pressed = false});
+  m_service.poll();
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "a"), 0);
+}
+
+TEST_F(ControllerInputTest, HeldKeysDriveTheStick) {
+  const auto keyboard = std::make_shared<TestGamepad>(-2);
+  keyboard->setDeviceType(DeviceType::Keyboard);
+  m_service.setKeyboard(keyboard);
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setKey(-2, Key::J, true);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -32767);
 }
 
 TEST_F(ControllerInputTest, EachPadDrivesItsOwnPort) {

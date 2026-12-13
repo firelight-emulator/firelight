@@ -55,12 +55,5 @@ public:
   virtual void setPlatformPreferredType(int platformId, int gamepadType) = 0;
   virtual void clearPlatformPreferredType(int platformId) = 0;
   virtual std::optional<int> getPlatformPreferredType(int platformId) const = 0;
-
-  // --- Per-game profile overrides (keyed by library content hash) ---
-  virtual std::optional<int> getGameProfileOverride(const std::string &contentHash) const = 0;
-
-  virtual void setGameProfileOverride(const std::string &contentHash, int profileId) = 0;
-
-  virtual void clearGameProfileOverride(const std::string &contentHash) = 0;
 };
 } // namespace firelight::input

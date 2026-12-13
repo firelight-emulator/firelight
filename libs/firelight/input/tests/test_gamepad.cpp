@@ -45,14 +45,16 @@ GamepadType TestGamepad::getType() const { return m_type; }
 
 void TestGamepad::setType(const GamepadType type) { m_type = type; }
 
-DeviceType TestGamepad::getDeviceType() const { return DeviceType::Gamepad; }
+DeviceType TestGamepad::getDeviceType() const { return m_deviceType; }
+
+void TestGamepad::setDeviceType(const DeviceType device) { m_deviceType = device; }
 
 bool TestGamepad::disconnect() { return true; }
 
 DeviceIdentifier TestGamepad::getDeviceIdentifier() const {
   return DeviceIdentifier{
       .deviceName = "TestGamepad",
-      .type = DeviceType::Gamepad,
+      .type = m_deviceType,
       .vendorId = m_vendorId,
       .productId = m_productId,
       .productVersion = m_productVersion,

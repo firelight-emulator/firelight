@@ -214,23 +214,69 @@ TEST_F(InputServiceImplTest, ChangeGamepadOrderSwapsSlots) {
   EXPECT_EQ(inputService.getPlayerGamepad(1), padA);
 }
 
-TEST_F(InputServiceImplTest, GameContextOverrideSwapsProfileAndRestores) {
+TEST_F(InputServiceImplTest, AGameLeavesEachDevicesProfileAlone) {
   input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
-  const auto overrideProfile = m_repo.createProfile("GameOverride");
-  ASSERT_TRUE(overrideProfile);
-  m_repo.setGameProfileOverride("hashX", overrideProfile->getId());
-
   auto pad = std::make_shared<input::TestGamepad>(1);
   inputService.addGamepad(pad);
   ASSERT_TRUE(pad->getProfile());
-  const auto deviceDefaultId = pad->getProfile()->getId();
+  const auto profileId = pad->getProfile()->getId();
 
   inputService.applyGameContext("hashX", -1);
-  ASSERT_TRUE(pad->getProfile());
-  EXPECT_EQ(pad->getProfile()->getId(), overrideProfile->getId());
+  EXPECT_EQ(pad->getProfile()->getId(), profileId);
 
   inputService.clearGameContext();
-  EXPECT_EQ(pad->getProfile()->getId(), deviceDefaultId);
+  EXPECT_EQ(pad->getProfile()->getId(), profileId);
+}
+
+TEST_F(InputServiceImplTest, AKeyboardSetToAPadProfileGetsItsOwnAndLeavesThePadProfileAlone) {
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  const auto padProfile = m_repo.createProfile("Pad");
+  ASSERT_TRUE(padProfile);
+
+  auto keyboard = std::make_shared<input::TestGamepad>(-2);
+  keyboard->setDeviceType(DeviceType::Keyboard);
+  m_repo.updateDeviceInfo(keyboard->getDeviceIdentifier(), input::DeviceInfo{"Keys", padProfile->getId()});
+
+  inputService.setKeyboard(keyboard);
+
+  ASSERT_TRUE(keyboard->getProfile());
+  EXPECT_NE(keyboard->getProfile()->getId(), padProfile->getId());
+  EXPECT_TRUE(keyboard->getProfile()->isKeyboardProfile());
+  EXPECT_FALSE(padProfile->isKeyboardProfile());
+  EXPECT_EQ(m_repo.getDeviceInfo(keyboard->getDeviceIdentifier())->profileId, keyboard->getProfile()->getId());
+}
+
+TEST_F(InputServiceImplTest, APadSetToAKeyboardProfileGetsItsOwn) {
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  const auto keyProfile = m_repo.createProfile("Keys", DeviceType::Keyboard);
+  ASSERT_TRUE(keyProfile);
+
+  auto pad = std::make_shared<input::TestGamepad>(1);
+  m_repo.updateDeviceInfo(pad->getDeviceIdentifier(), input::DeviceInfo{"Pad", keyProfile->getId()});
+  inputService.addGamepad(pad);
+
+  ASSERT_TRUE(pad->getProfile());
+  EXPECT_FALSE(pad->getProfile()->isKeyboardProfile());
+  EXPECT_TRUE(keyProfile->isKeyboardProfile());
+}
+
+TEST_F(InputServiceImplTest, AGamesChangesAreKeptOnTheProfile) {
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  const auto profile = m_repo.createProfile("Pad");
+  const auto other = m_repo.createProfile("Other");
+  ASSERT_TRUE(profile && other);
+  const platforms::ControllerTypeId n64{"n64.pad"};
+  const input::BindTarget a{platforms::ControlId{"a"}};
+  const input::Binding east{.source = {.type = input::SourceType::Button, .code = input::EastFace}};
+
+  inputService.setGameBinding(profile->getId(), "hashX", n64, a, {east});
+
+  EXPECT_EQ(inputService.getGameChanges(profile->getId(), "hashX", n64), (input::BindingSet{{a, {east}}}));
+  EXPECT_EQ(inputService.gamesWithChanges(profile->getId()), std::vector<std::string>{"hashX"});
+  EXPECT_TRUE(inputService.getGameChanges(other->getId(), "hashX", n64).empty());
+
+  inputService.resetGameBinding(profile->getId(), "hashX", n64, a);
+  EXPECT_TRUE(inputService.gamesWithChanges(profile->getId()).empty());
 }
 
 TEST_F(InputServiceImplTest, AddGamepadPublishesConnectedEvent) {
@@ -760,41 +806,6 @@ TEST_F(InputServiceImplTest, AProfileWithNoControllerTouchesNothing) {
 
   EXPECT_FALSE(pad->getLastRumbleScale().has_value());
   EXPECT_FALSE(pad->hasReceivedLightColor());
-}
-
-TEST_F(InputServiceImplTest, TheGameOverrideProfileIsTargetedWhileTheGameContextIsApplied) {
-  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
-  const auto overrideProfile = m_repo.createProfile("GameOverride");
-  ASSERT_TRUE(overrideProfile);
-  m_repo.setGameProfileOverride("hashX", overrideProfile->getId());
-
-  auto pad = std::make_shared<input::TestGamepad>(1);
-  inputService.addGamepad(pad);
-  ASSERT_TRUE(pad->getProfile());
-  const auto deviceDefaultId = pad->getProfile()->getId();
-  ASSERT_NE(deviceDefaultId, overrideProfile->getId());
-
-  inputService.applyGameContext("hashX", -1);
-  inputService.setRumbleScale(deviceDefaultId, 30);
-  inputService.setLightColor(deviceDefaultId, 0x00FF00);
-
-  EXPECT_FALSE(pad->getLastRumbleScale().has_value());
-  EXPECT_FALSE(pad->hasReceivedLightColor());
-
-  inputService.setRumbleScale(overrideProfile->getId(), 60);
-  inputService.setLightColor(overrideProfile->getId(), 0x0000FF);
-
-  EXPECT_EQ(pad->getLastRumbleScale(), 60);
-  EXPECT_EQ(pad->getLastLightColor(), 0x0000FFu);
-
-  inputService.clearGameContext();
-  inputService.setRumbleScale(overrideProfile->getId(), 10);
-
-  EXPECT_EQ(pad->getLastRumbleScale(), 60);
-
-  inputService.setRumbleScale(deviceDefaultId, 20);
-
-  EXPECT_EQ(pad->getLastRumbleScale(), 20);
 }
 
 TEST_F(InputServiceImplTest, TheKeyboardIsNotTargeted) {

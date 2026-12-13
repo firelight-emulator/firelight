@@ -46,6 +46,7 @@ public:
   /// The one entry point for a device's physical input. For a button, 0 is not pressed and 32767 (max value)
   /// is pressed
   void setInput(int instanceId, GamepadInput input, int16_t value);
+  void setKey(int instanceId, Key key, bool pressed);
 
   [[nodiscard]] bool hasGamepad(int instanceId) const;
 
@@ -78,6 +79,13 @@ public:
   void setBindings(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target,
                    std::vector<Binding> bindings) override;
   void resetBinding(int profileId, const platforms::ControllerTypeId &type, const BindTarget &target) override;
+  BindingSet getGameChanges(int profileId, const std::string &contentHash,
+                            const platforms::ControllerTypeId &type) override;
+  std::vector<std::string> gamesWithChanges(int profileId) override;
+  void setGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
+                      const BindTarget &target, std::vector<Binding> bindings) override;
+  void resetGameBinding(int profileId, const std::string &contentHash, const platforms::ControllerTypeId &type,
+                        const BindTarget &target) override;
 
   void setKeyboard(std::shared_ptr<IGamepad> keyboard);
 
@@ -114,15 +122,13 @@ private:
   void publishConnected(const std::shared_ptr<IGamepad> &gamepad);
   void publishDisconnected(int playerIndex);
 
-  void reapplyDeviceProfiles();
-
   void forEachGamepadUsingProfile(int profileId, const std::function<void(IGamepad &)> &apply);
 
   IControllerRepository &m_gamepadRepository;
 
   mutable std::shared_mutex m_devicesMutex;
 
-  std::optional<int> m_gameProfileOverride;
+  std::string m_gameHash;
   std::map<int, int> m_sessionPreferredTypes;
   PlayerSlots m_slots;
 

@@ -98,7 +98,7 @@ bool EmulatorInstance::initialize(
   m_initialized = true;
 
   EventDispatcher::instance().publish(EmulationStartedEvent{
-      .contentHash = m_contentHash, .saveSlotNumber = m_saveSlotNumber});
+      .contentHash = m_contentHash, .saveSlotNumber = m_saveSlotNumber, .platformId = m_platformId});
   return true;
 }
 bool EmulatorInstance::isInitialized() { return m_initialized; }

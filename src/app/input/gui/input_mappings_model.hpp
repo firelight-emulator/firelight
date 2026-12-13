@@ -34,8 +34,9 @@ public:
   int getControllerTypeId() const;
   void setControllerTypeId(int controllerTypeId);
 
-  /// @param mappedInput A GamepadInput for a pad profile, a Qt::Key for a keyboard profile
+  /// @param mappedInput A GamepadInput for a pad profile, a Key for a keyboard profile
   Q_INVOKABLE void setMapping(int row, int mappedInput);
+  Q_INVOKABLE void setKeyMapping(int row, quint32 nativeScanCode, quint32 nativeVirtualKey);
   Q_INVOKABLE void resetToDefault(int row);
   Q_INVOKABLE void resetAllToDefault();
   Q_INVOKABLE void clearMapping(int row);
