@@ -2,7 +2,6 @@
 
 #include <firelight/input/igamepad.hpp>
 #include <firelight/input/key.hpp>
-#include <firelight/libretro/retropad.hpp>
 
 #include <QObject>
 #include <mutex>
@@ -21,20 +20,6 @@ public:
   [[nodiscard]] int16_t evaluateRawInput(GamepadInput input) const override;
 
   [[nodiscard]] int16_t readPhysical(GamepadInput input) const override;
-
-  bool isButtonPressed(int platformId, int controllerTypeId, Input t_button) override;
-
-  int16_t getLeftStickXPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getLeftStickYPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getRightStickXPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getRightStickYPosition(int platformId, int controllerTypeId) override;
-
-  void setStrongRumble(int platformId, uint16_t t_strength) override;
-
-  void setWeakRumble(int platformId, uint16_t t_strength) override;
 
   [[nodiscard]] std::string getName() const override;
 
@@ -56,9 +41,6 @@ protected:
   bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
-  [[nodiscard]] bool isDefaultKeyHeld(GamepadInput input) const;
-  [[nodiscard]] int16_t defaultKeyAxis(GamepadInput negative, GamepadInput positive) const;
-
   void publish(Key key, bool pressed) const;
 
   std::set<Key> m_heldKeys;

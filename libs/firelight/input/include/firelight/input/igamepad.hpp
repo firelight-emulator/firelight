@@ -3,7 +3,6 @@
 #include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/gamepad_type.hpp>
 #include <firelight/input/input_suppressor.hpp>
-#include <firelight/libretro/retropad.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -13,8 +12,10 @@
 namespace firelight::input {
 class GamepadProfile;
 
-class IGamepad : public libretro::IRetroPad {
+class IGamepad {
 public:
+  virtual ~IGamepad() = default;
+
   // The inputs this device is withholding from the game because a shortcut is
   // using them
   void suppress(const int code) { m_suppressor.suppress(code); }

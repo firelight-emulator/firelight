@@ -8,8 +8,6 @@
 #include <firelight/libretro/configuration_provider.hpp>
 #include <firelight/libretro/core_run_config.hpp>
 #include <firelight/libretro/icore.hpp>
-#include <firelight/libretro/pointer_input_provider.hpp>
-#include <firelight/libretro/retropad_provider.hpp>
 #include <firelight/libretro/video_data_receiver.hpp>
 
 #include <array>
@@ -45,13 +43,11 @@ class LibretroDll;
 
 struct CoreCallbackContext {
   Core *core = nullptr;
-  firelight::libretro::IRetropadProvider *retropads = nullptr;
-  firelight::libretro::IPointerInputProvider *pointer = nullptr;
   firelight::controls::IControllerFeedback *feedback = nullptr;
+  firelight::libretro::CoreInputAdapter *input = nullptr;
   firelight::libretro::IVideoDataReceiver *video = nullptr;
   IAudioDataReceiver *audio = nullptr;
   firelight::libretro::IAudioInputProvider *audioInput = nullptr;
-  int platformId = -1;
 };
 
 class Core : public ICore {
@@ -64,11 +60,11 @@ public:
 
   void setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) override;
 
-  void setRetropadProvider(firelight::libretro::IRetropadProvider *provider) override;
 
-  void setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) override;
 
   void setControllerFeedback(firelight::controls::IControllerFeedback *feedback) override;
+
+  void setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) override;
 
   void setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) override;
 
@@ -129,7 +125,6 @@ public:
   std::function<void()> destroyContextFunction = nullptr;
 
   retro_system_av_info *retroSystemAVInfo;
-  int m_platformId = -1;
 
 private:
   std::function<void()> m_destroyContextFunction = nullptr;

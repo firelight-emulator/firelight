@@ -29,16 +29,6 @@ public:
 
   void setProfile(const std::shared_ptr<GamepadProfile> &profile) override;
 
-  bool isButtonPressed(int platformId, int controllerTypeId, Input t_button) override;
-
-  int16_t getLeftStickXPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getLeftStickYPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getRightStickXPosition(int platformId, int controllerTypeId) override;
-
-  int16_t getRightStickYPosition(int platformId, int controllerTypeId) override;
-
   [[nodiscard]] int32_t getInstanceId() const override;
 
   [[nodiscard]] std::string getName() const override;
@@ -46,10 +36,6 @@ public:
   void setPlayerIndex(int t_newPlayerIndex) override;
 
   [[nodiscard]] int getPlayerIndex() const override;
-
-  void setStrongRumble(int platformId, uint16_t t_strength) override;
-
-  void setWeakRumble(int platformId, uint16_t t_strength) override;
 
   [[nodiscard]] bool isWired() const override;
 
@@ -73,10 +59,6 @@ public:
 
 private:
   [[nodiscard]] int16_t evaluateMapping(GamepadInput input) const;
-
-  [[nodiscard]] int digitalThreshold(GamepadInput input) const;
-
-  [[nodiscard]] AnalogSettings analogSettings() const;
 
   void applyLightColor();
 

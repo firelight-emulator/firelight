@@ -5,6 +5,8 @@
 #include <firelight/controls/layout.hpp>
 
 #include <algorithm>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace firelight::libretro {
@@ -23,6 +25,7 @@ struct Encoding {
   platforms::ControlId control;
   controls::Part part;
   RetropadInputQueryValues queryValues;
+  bool inverted = false;
 };
 
 struct PortDevice {
@@ -36,6 +39,7 @@ struct PortDevice {
 struct CoreInputProfile {
   std::vector<PortDevice> devices;
   unsigned unpluggedDevice = RETRO_DEVICE_NONE;
+  std::map<std::string, std::string> pinnedOptions;
 
   [[nodiscard]] const PortDevice *findDevice(const platforms::ControllerTypeId &type) const {
     const auto it = std::ranges::find(devices, type, &PortDevice::type);

@@ -16,8 +16,10 @@ struct test_core_report {
   int game_had_data;
   char option_value[64];
 
+  int bitmasks_supported;
   int polls;
   int16_t joypad_a;
+  int16_t joypad_mask;
 
   int port_device_calls;
   unsigned last_port;

@@ -23,6 +23,9 @@ class InputService;
 }
 namespace controls {
 class IControllerFeedback;
+class IControllerInput;
+class IPortSetupSource;
+class LayoutRegistry;
 }
 
 class ServiceAccessor {
@@ -31,6 +34,9 @@ public:
   static void setSaveManager(saves::ISaveManager *manager);
   static void setInputService(input::InputService *service);
   static void setControllerFeedback(controls::IControllerFeedback *feedback);
+  static void setControllerInput(controls::IControllerInput *input);
+  static void setPortSetupSource(controls::IPortSetupSource *ports);
+  static void setLayoutRegistry(const controls::LayoutRegistry *layouts);
   static void setSettingsService(settings::SettingsService *service);
   static void setAchievementService(achievements::AchievementService *service);
   static void setLibraryService(library::IUserLibrary *service);
@@ -40,6 +46,9 @@ protected:
   static saves::ISaveManager *getSaveManager();
   static input::InputService *getInputService();
   static controls::IControllerFeedback *getControllerFeedback();
+  static controls::IControllerInput *getControllerInput();
+  static controls::IPortSetupSource *getPortSetupSource();
+  static const controls::LayoutRegistry *getLayoutRegistry();
   static settings::SettingsService *getSettingsService();
   static achievements::AchievementService *getAchievementService();
   static library::IUserLibrary *getLibraryService();
@@ -49,6 +58,9 @@ private:
   static saves::ISaveManager *s_saveManager;
   static input::InputService *s_inputService;
   static controls::IControllerFeedback *s_controllerFeedback;
+  static controls::IControllerInput *s_controllerInput;
+  static controls::IPortSetupSource *s_portSetupSource;
+  static const controls::LayoutRegistry *s_layoutRegistry;
   static settings::SettingsService *s_settingsService;
   static achievements::AchievementService *s_achievementService;
   static library::IUserLibrary *s_libraryService;

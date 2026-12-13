@@ -65,10 +65,12 @@ std::map<std::string, std::vector<DefaultBinding>> buildTable() {
   addStick(n64, "stick", true);
   table["n64.pad"] = n64;
 
-  table["nds.pad"] = withDpad({button("a", EastFace), button("b", SouthFace), button("x", NorthFace),
-                               button("y", WestFace), button("l", LeftBumper), button("r", RightBumper),
-                               button("start", Start), button("select", Select), button("mic", LeftTrigger),
-                               button("lid", L3), button("touch", R3)});
+  auto nds = withDpad({button("a", EastFace), button("b", SouthFace), button("x", NorthFace),
+                       button("y", WestFace), button("l", LeftBumper), button("r", RightBumper),
+                       button("start", Start), button("select", Select), button("mic", LeftTrigger),
+                       button("lid", L3), button("touch", R3), button("touch_cursor_press", RightTrigger)});
+  addStick(nds, "touch_cursor", false);
+  table["nds.pad"] = nds;
 
   const auto segaEightBit = withDpad({button("1", SouthFace), button("2", EastFace), button("pause", Start)});
   table["sg.pad"] = segaEightBit;
@@ -105,11 +107,11 @@ std::map<std::string, std::vector<DefaultBinding>> buildTable() {
   table["pkmn.pad"] = withDpad({button("a", EastFace), button("b", SouthFace), button("c", RightBumper),
                                 button("shake", LeftBumper), button("power", Select)});
 
-  // Held sideways the X buttons are the D-pad; the Y buttons are a second pad on the right
-  table["ws.pad"] = {button("x1", DpadUp),         button("x2", DpadRight),        button("x3", DpadDown),
-                     button("x4", DpadLeft),       button("y1", RightStickUp),     button("y2", RightStickRight),
-                     button("y3", RightStickDown), button("y4", RightStickLeft),   button("a", EastFace),
-                     button("b", SouthFace),       button("start", Start)};
+  table["ws.pad"] = {button("x1", DpadUp),           button("x2", DpadRight),          button("x3", DpadDown),
+                     button("x4", DpadLeft),         button("y1", RightTrigger),       button("y2", RightBumper),
+                     button("y3", LeftTrigger),      button("y4", LeftBumper),         button("a", EastFace),
+                     button("b", SouthFace),         button("vertical_x1", WestFace),  button("vertical_x2", NorthFace),
+                     button("start", Start),         button("rotate", Select)};
 
   table["ngp.pad"] = withDpad({button("a", SouthFace), button("b", EastFace), button("option", Start)});
 

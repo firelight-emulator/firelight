@@ -4,6 +4,7 @@
 #include <audio/audio_manager.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <future>
+#include <firelight/libretro/core_input_adapter.hpp>
 #include <firelight/libretro/icore.hpp>
 #include <manager_accessor.hpp>
 #include <memory>
@@ -17,7 +18,8 @@ public:
   EmulatorInstance(std::unique_ptr<::libretro::ICore>, std::string contentPath,
                    std::string contentHash, int platformId, int saveSlotNumber,
                    std::vector<uint8_t> gameData,
-                   std::vector<uint8_t> saveData);
+                   std::vector<uint8_t> saveData,
+                   std::unique_ptr<libretro::CoreInputAdapter> input = nullptr);
   ~EmulatorInstance();
 
   // Must be called from the render thread (with active graphics context)
@@ -57,6 +59,7 @@ private:
   bool m_initialized = false;
   bool m_failedToStart = false;
 
+  std::unique_ptr<libretro::CoreInputAdapter> m_input;
   std::unique_ptr<::libretro::ICore> m_core;
   std::shared_ptr<AudioManager> m_audioManager;
   std::vector<uint8_t> m_gameData;

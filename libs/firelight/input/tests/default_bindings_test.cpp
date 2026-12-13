@@ -79,6 +79,15 @@ TEST(DefaultBindingsTest, PadDefaultsAreThePadButtons) {
   EXPECT_EQ(up.front().source.code, LeftStickUp);
 }
 
+TEST(DefaultBindingsTest, TheWonderSwanPadIsTheRetroPadTheCoreExpects) {
+  const auto set = defaultBindings(platforms::ControllerTypeId{"ws.pad"}, DeviceType::Gamepad);
+
+  EXPECT_EQ(set.at(BindTarget{platforms::ControlId{"y4"}}).front().source.code, LeftBumper);
+  EXPECT_EQ(set.at(BindTarget{platforms::ControlId{"y2"}}).front().source.code, RightBumper);
+  EXPECT_EQ(set.at(BindTarget{platforms::ControlId{"vertical_x1"}}).front().source.code, WestFace);
+  EXPECT_EQ(set.at(BindTarget{platforms::ControlId{"rotate"}}).front().source.code, Select);
+}
+
 TEST(DefaultBindingsTest, KeyboardDefaultsGoThroughTheDefaultKeys) {
   const auto set = defaultBindings(platforms::ControllerTypeId{"n64.pad"}, DeviceType::Keyboard);
 

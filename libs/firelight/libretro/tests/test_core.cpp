@@ -97,6 +97,8 @@ void retro_init(void) {
   environment(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard);
 
   environment(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble);
+
+  report.bitmasks_supported = environment(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL);
 }
 
 void retro_deinit(void) { report.deinit_calls++; }
@@ -132,9 +134,12 @@ void retro_reset(void) {}
 void retro_run(void) {
   report.run_calls++;
 
+  // Some cores poll more than once a frame
   input_poll();
-  report.polls++;
+  input_poll();
+  report.polls += 2;
   report.joypad_a = input_state(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
+  report.joypad_mask = input_state(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK);
 
   if (rumble.set_rumble_state) {
     report.rumble_answered = rumble.set_rumble_state(0, RETRO_RUMBLE_STRONG, 40000);

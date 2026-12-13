@@ -573,7 +573,6 @@ TEST_F(InputServiceImplTest, ConcurrentReadsDuringConnectDisconnectAreSafe) {
     while (!stop.load(std::memory_order_relaxed)) {
       for (int i = 0; i < SLOTS; ++i) {
         (void)(inputService.getPlayerGamepad(i) != nullptr);
-        (void)inputService.getRetropadForPlayerIndex(i);
       }
       const auto all = inputService.listGamepads();
       for (const auto &g : all) {

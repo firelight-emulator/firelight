@@ -11,7 +11,7 @@ add_library(firelight_libretro STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/libretro_dll.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/game.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/core_input_adapter.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/src/gambatte_input_profile.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/core_input_profiles.cpp
 )
 
 target_include_directories(firelight_libretro
@@ -40,9 +40,11 @@ add_executable(firelight_libretro_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/core_input_adapter_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/core_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/core_input_profiles_test.cpp
 )
 target_link_libraries(firelight_libretro_test
         PRIVATE firelight_libretro
+        PRIVATE firelight_cores
         PRIVATE GTest::gtest
 )
 target_compile_definitions(firelight_libretro_test PRIVATE TEST_CORE_PATH="$<TARGET_FILE:firelight_test_core>")

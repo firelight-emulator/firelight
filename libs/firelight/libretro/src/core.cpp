@@ -2,6 +2,7 @@
 
 #include "SDL2/SDL.h"
 #include "core_environment.hpp"
+#include <firelight/libretro/core_input_adapter.hpp>
 #include "libretro/libretro_vulkan.h"
 #include "libretro_dll.hpp"
 #include "virtual_filesystem.hpp"
@@ -43,57 +44,12 @@ void log(enum retro_log_level level, const char *fmt, ...) {
   }
 }
 
-// The old input path, until each core reads the controller frames through CoreInputAdapter
 static int16_t inputStateCallback(const unsigned port, const unsigned device, const unsigned index,
                                   const unsigned id) {
-  if (g_ctx == nullptr) {
+  if (g_ctx == nullptr || g_ctx->input == nullptr) {
     return 0;
   }
-
-  if (device == RETRO_DEVICE_POINTER) {
-    const auto pointer = g_ctx->pointer;
-    if (pointer == nullptr) {
-      return 0;
-    }
-
-    if (id == RETRO_DEVICE_ID_POINTER_X) {
-      return pointer->getPointerPosition().first;
-    }
-    if (id == RETRO_DEVICE_ID_POINTER_Y) {
-      return pointer->getPointerPosition().second;
-    }
-    if (id == RETRO_DEVICE_ID_POINTER_PRESSED) {
-      return pointer->isPressed();
-    }
-  }
-
-  const auto pad = g_ctx->retropads ? g_ctx->retropads->getRetropadForPlayerIndex(static_cast<int>(port)) : nullptr;
-  if (!pad) {
-    return 0;
-  }
-
-  const auto platformId = g_ctx->platformId;
-  if (device == RETRO_DEVICE_ANALOG) {
-    if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) {
-      if (id == RETRO_DEVICE_ID_ANALOG_X) {
-        return pad->getLeftStickXPosition(platformId, 1);
-      }
-      if (id == RETRO_DEVICE_ID_ANALOG_Y) {
-        return pad->getLeftStickYPosition(platformId, 1);
-      }
-    } else if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
-      if (id == RETRO_DEVICE_ID_ANALOG_X) {
-        return pad->getRightStickXPosition(platformId, 1);
-      }
-      if (id == RETRO_DEVICE_ID_ANALOG_Y) {
-        return pad->getRightStickYPosition(platformId, 1);
-      }
-    }
-  } else if (device == RETRO_DEVICE_JOYPAD) {
-    return pad->isButtonPressed(platformId, 1, static_cast<firelight::libretro::IRetroPad::Input>(id));
-  }
-
-  return 0;
+  return g_ctx->input->getState(port, device, index, id);
 }
 
 static void videoCallback(const void *data, unsigned width, unsigned height, size_t pitch) {
@@ -120,7 +76,7 @@ template <typename T> static T loadRetroFunc(void *dll, const char *name) {
 }
 
 Core::Core(firelight::libretro::CoreRunConfig config)
-    : m_platformId(config.platformId), m_configurationProvider(std::move(config.configProvider)),
+    : m_configurationProvider(std::move(config.configProvider)),
       systemDirectory(std::move(config.systemDirectory)), m_saveDirectory(std::move(config.saveDirectory)) {
   m_dll = std::make_unique<LibretroDll>(config.corePath);
 
@@ -128,7 +84,6 @@ Core::Core(firelight::libretro::CoreRunConfig config)
   retroSystemAVInfo = new retro_system_av_info;
 
   m_callbackContext.core = this;
-  m_callbackContext.platformId = m_platformId;
   g_ctx = &m_callbackContext;
 
   m_dll->setEnvironment(envCallback);
@@ -144,7 +99,11 @@ Core::Core(firelight::libretro::CoreRunConfig config)
   };
 
   m_dll->setAudioSampleBatch(processAudioLambda);
-  m_dll->setInputPoll([] {});
+  m_dll->setInputPoll([] {
+    if (g_ctx && g_ctx->input) {
+      g_ctx->input->poll();
+    }
+  });
   m_dll->setInputState(inputStateCallback);
 }
 
@@ -248,7 +207,12 @@ void Core::deinit() { m_dll->deinit(); }
 
 void Core::reset() { m_dll->reset(); }
 
-void Core::run(double deltaTime) { m_dll->run(); }
+void Core::run(double deltaTime) {
+  if (m_callbackContext.input) {
+    m_callbackContext.input->beginFrame(*this);
+  }
+  m_dll->run();
+}
 
 void Core::setSystemDirectory(const string &frontendSystemDirectory) { systemDirectory = frontendSystemDirectory; }
 
@@ -343,17 +307,11 @@ void Core::setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) {
   m_callbackContext.video = receiver;
 }
 
-void Core::setRetropadProvider(firelight::libretro::IRetropadProvider *provider) {
-  m_callbackContext.retropads = provider;
-}
-
-void Core::setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) {
-  m_callbackContext.pointer = provider;
-}
-
 void Core::setControllerFeedback(firelight::controls::IControllerFeedback *feedback) {
   m_callbackContext.feedback = feedback;
 }
+
+void Core::setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) { m_callbackContext.input = adapter; }
 
 void Core::setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) {
   m_audioInputProvider = provider;

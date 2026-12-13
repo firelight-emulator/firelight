@@ -1,11 +1,15 @@
+#include "fake_controller_input.hpp"
 #include "test_core_report.h"
 
+#include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/libretro/core.hpp>
+#include <firelight/libretro/core_input_adapter.hpp>
+#include <firelight/libretro/core_input_profiles.hpp>
+#include <firelight/platforms/platform_catalog.hpp>
 
 #include <QLibrary>
 #include <filesystem>
 #include <gtest/gtest.h>
-#include <set>
 
 namespace {
 
@@ -27,28 +31,6 @@ class FakeAudio final : public IAudioDataReceiver {
 public:
   size_t receive(const int16_t *, const size_t numFrames) override { return numFrames; }
   void initialize(double) override {}
-};
-
-class FakePad final : public firelight::libretro::IRetroPad {
-public:
-  bool isButtonPressed(int, int, const Input button) override { return held.contains(button); }
-  int16_t getLeftStickXPosition(int, int) override { return 0; }
-  int16_t getLeftStickYPosition(int, int) override { return 0; }
-  int16_t getRightStickXPosition(int, int) override { return 0; }
-  int16_t getRightStickYPosition(int, int) override { return 0; }
-  void setStrongRumble(int, uint16_t) override {}
-  void setWeakRumble(int, uint16_t) override {}
-
-  std::set<Input> held;
-};
-
-class FakePads final : public firelight::libretro::IRetropadProvider {
-public:
-  std::shared_ptr<firelight::libretro::IRetroPad> getRetropadForPlayerIndex(const int player) override {
-    return player == 0 ? pad : nullptr;
-  }
-
-  std::shared_ptr<FakePad> pad = std::make_shared<FakePad>();
 };
 
 struct Rumble {
@@ -78,14 +60,12 @@ protected:
 
   std::unique_ptr<libretro::Core> makeCore() {
     auto core = std::make_unique<libretro::Core>(firelight::libretro::CoreRunConfig{
-        .platformId = 1,
         .corePath = TEST_CORE_PATH,
         .configProvider = std::make_shared<FakeConfiguration>(),
         .systemDirectory = "C:/firelight/system",
         .saveDirectory = "C:/firelight/saves/game",
     });
     core->setAudioReceiver(m_audio);
-    core->setRetropadProvider(&m_pads);
     core->setControllerFeedback(&m_feedback);
     return core;
   }
@@ -100,7 +80,6 @@ protected:
   QLibrary m_testCore{TEST_CORE_PATH};
   const test_core_report *m_report = nullptr;
   std::shared_ptr<FakeAudio> m_audio = std::make_shared<FakeAudio>();
-  FakePads m_pads;
   FakeFeedback m_feedback;
   libretro::Game m_game{"C:/firelight/roms/Some Game.test", std::vector<unsigned char>(8, 0)};
 };
@@ -174,14 +153,13 @@ TEST_F(CoreTest, PluggingADeviceIntoAPortTellsTheCore) {
   EXPECT_EQ(m_report->last_device, static_cast<unsigned>(RETRO_DEVICE_MOUSE));
 }
 
-TEST_F(CoreTest, TheCoreReadsAHeldButton) {
+TEST_F(CoreTest, WithoutAnAdapterTheCoreReadsNothing) {
   const auto core = startedCore();
-  m_pads.pad->held.insert(firelight::libretro::IRetroPad::EastFace);
 
   core->run(0);
 
-  EXPECT_EQ(m_report->polls, 1);
-  EXPECT_EQ(m_report->joypad_a, 1);
+  EXPECT_EQ(m_report->joypad_a, 0);
+  EXPECT_EQ(m_report->joypad_mask, 0);
 }
 
 TEST_F(CoreTest, TheCoresRumbleReachesTheFeedback) {
@@ -272,4 +250,81 @@ TEST_F(CoreTest, DestroyingTheCoreUnloadsTheGameThenDeinitsOnce) {
 
   EXPECT_EQ(m_report->unload_calls, 1);
   EXPECT_EQ(m_report->deinit_calls, 1);
+}
+
+class CoreWithAdapterTest : public CoreTest {
+protected:
+  void SetUp() override {
+    CoreTest::SetUp();
+    m_input.plugIn(0, "gb.builtin");
+  }
+
+  std::unique_ptr<libretro::Core> startedCoreWithAdapter() {
+    auto core = makeCore();
+    core->setInputAdapter(&m_adapter);
+    core->init();
+    core->loadGame(&m_game);
+    return core;
+  }
+
+  firelight::controls::LayoutRegistry m_layouts{firelight::platforms::controllerTypes()};
+  firelight::libretro::FakeControllerInput m_input{m_layouts};
+  firelight::controls::FixedPortSetupSource m_ports{{.ports = {{firelight::platforms::ControllerTypeId{"gb.builtin"}}}}};
+  firelight::libretro::CoreInputAdapter m_adapter{firelight::libretro::gambatteInputProfile(), m_layouts, m_input,
+                                                  m_ports};
+};
+
+TEST_F(CoreTest, WithoutAnAdapterTheCoreIsToldButtonMasksArentSupported) {
+  const auto core = makeCore();
+  core->init();
+
+  EXPECT_EQ(m_report->bitmasks_supported, 0);
+}
+
+TEST_F(CoreWithAdapterTest, TheCoreIsToldButtonMasksAreSupported) {
+  const auto core = startedCoreWithAdapter();
+
+  EXPECT_EQ(m_report->bitmasks_supported, 1);
+}
+
+TEST_F(CoreWithAdapterTest, AHeldButtonInTheFrameReachesTheCore) {
+  const auto core = startedCoreWithAdapter();
+  m_input.hold(0, "a");
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->joypad_a, 1);
+  EXPECT_EQ(static_cast<uint16_t>(m_report->joypad_mask), 1u << RETRO_DEVICE_ID_JOYPAD_A);
+}
+
+TEST_F(CoreWithAdapterTest, ThePortSetupIsPluggedInOnTheFirstFrame) {
+  const auto core = startedCoreWithAdapter();
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->last_port, 0u);
+  EXPECT_EQ(m_report->last_device, static_cast<unsigned>(RETRO_DEVICE_JOYPAD));
+}
+
+TEST_F(CoreWithAdapterTest, TwoPollsInOneFramePollTheInputOnce) {
+  const auto core = startedCoreWithAdapter();
+
+  core->run(0);
+
+  EXPECT_EQ(m_report->polls, 2);
+  EXPECT_EQ(m_input.polls, 1);
+}
+
+TEST_F(CoreWithAdapterTest, AnOptionTheInputProfilePinsWinsOverTheConfiguration) {
+  auto profile = firelight::libretro::gambatteInputProfile();
+  profile.pinnedOptions = {{"test_option", "pinned"}};
+  firelight::libretro::CoreInputAdapter adapter{profile, m_layouts, m_input, m_ports};
+  const auto core = makeCore();
+  core->setInputAdapter(&adapter);
+  core->init();
+  core->loadGame(&m_game);
+
+  core->run(0);
+
+  EXPECT_STREQ(m_report->option_value, "pinned");
 }

@@ -3,8 +3,6 @@
 #include <firelight/input/binding.hpp>
 #include <firelight/input/igamepad.hpp>
 #include <firelight/input/key.hpp>
-#include <firelight/libretro/pointer_input_provider.hpp>
-#include <firelight/libretro/retropad_provider.hpp>
 
 #include <cstdint>
 #include <map>
@@ -42,9 +40,9 @@ struct KeyboardKeyEvent {
   bool pressed;
 };
 
-class InputService : public libretro::IRetropadProvider, public libretro::IPointerInputProvider {
+class InputService {
 public:
-  ~InputService() override = default;
+  virtual ~InputService() = default;
   virtual int addGamepad(std::shared_ptr<IGamepad> gamepad) = 0;
 
   virtual bool removeGamepadByInstanceId(int instanceId) = 0;

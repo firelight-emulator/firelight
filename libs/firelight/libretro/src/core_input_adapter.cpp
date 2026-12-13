@@ -1,13 +1,14 @@
 #include <firelight/libretro/core_input_adapter.hpp>
 
+#include <algorithm>
 #include <spdlog/spdlog.h>
 #include <utility>
 
 namespace firelight::libretro {
 
 CoreInputAdapter::CoreInputAdapter(CoreInputProfile profile, const controls::LayoutRegistry &layouts,
-                                   controls::IControllerInput &input)
-    : m_profile(std::move(profile)), m_layouts(layouts), m_input(input) {}
+                                   controls::IControllerInput &input, const controls::IPortSetupSource &ports)
+    : m_profile(std::move(profile)), m_layouts(layouts), m_input(input), m_portSource(ports) {}
 
 void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl &core) {
   m_ports.assign(setup.ports.size(), {});
@@ -26,9 +27,9 @@ void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl
     }
 
     m_ports[port].layout = layout;
-    for (const auto &[control, part, query] : device->encodings) {
+    for (const auto &[control, part, query, inverted] : device->encodings) {
       if (const auto slot = layout->indexOf(control, part)) {
-        m_ports[port].slots[{query.device, query.index, query.id}] = *slot;
+        m_ports[port].answers[{query.device, query.index, query.id}].push_back({*slot, inverted});
       } else {
         spdlog::warn("{} has no control {}", type->value, control.value);
       }
@@ -38,7 +39,13 @@ void CoreInputAdapter::applyPorts(const controls::PortSetup &setup, ICoreControl
   }
 }
 
-void CoreInputAdapter::beginFrame() { m_polled = false; }
+void CoreInputAdapter::beginFrame(ICoreControl &core) {
+  if (auto setup = m_portSource.getCurrent(); setup && setup != m_appliedSetup) {
+    applyPorts(*setup, core);
+    m_appliedSetup = std::move(setup);
+  }
+  m_polled = false;
+}
 
 void CoreInputAdapter::poll() {
   if (!m_polled) {
@@ -56,14 +63,45 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
     return 0;
   }
 
-  const auto &[layout, slots] = m_ports[port];
-  const auto slot = slots.find({device & RETRO_DEVICE_MASK, index, id});
-  if (slot == slots.end()) {
+  const auto &[layout, answers] = m_ports[port];
+  const auto frame = m_input.getFrame(static_cast<int>(port));
+  if (frame.layout != layout) {
     return 0;
   }
 
-  const auto frame = m_input.getFrame(static_cast<int>(port));
-  return frame.layout == layout ? frame.values[slot->second] : int16_t{0};
+  const auto valueOf = [&](const Slot &slot) -> int16_t {
+    const auto value = frame.values[slot.index];
+    return slot.inverted ? static_cast<int16_t>(value == 0) : value;
+  };
+
+  if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+    uint16_t mask = 0;
+    for (const auto &[query, querySlots] : answers) {
+      const auto &[queryDevice, queryIndex, queryId] = query;
+      if (queryDevice == RETRO_DEVICE_JOYPAD && queryIndex == 0 && queryId < 16 &&
+          std::ranges::any_of(querySlots, [&](const Slot &slot) { return valueOf(slot) != 0; })) {
+        mask |= static_cast<uint16_t>(1u << queryId);
+      }
+    }
+    return static_cast<int16_t>(mask);
+  }
+
+  const auto found = answers.find({device & RETRO_DEVICE_MASK, index, id});
+  if (found == answers.end()) {
+    return 0;
+  }
+
+  for (const auto &slot : found->second) {
+    if (const auto value = valueOf(slot); value != 0) {
+      return value;
+    }
+  }
+  return 0;
+}
+
+std::optional<std::string> CoreInputAdapter::pinnedOption(const std::string &key) const {
+  const auto it = m_profile.pinnedOptions.find(key);
+  return it == m_profile.pinnedOptions.end() ? std::nullopt : std::optional(it->second);
 }
 
 } // namespace firelight::libretro

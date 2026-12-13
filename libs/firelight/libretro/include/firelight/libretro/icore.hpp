@@ -2,9 +2,8 @@
 
 #include "firelight/libretro/audio_input_provider.hpp"
 #include "firelight/libretro/audio_data_receiver.hpp"
-#include "firelight/libretro/pointer_input_provider.hpp"
-#include "firelight/libretro/retropad_provider.hpp"
 #include "firelight/libretro/video_data_receiver.hpp"
+#include "core_control.hpp"
 #include "libretro/libretro.h"
 
 #include <firelight/controls/feedback.hpp>
@@ -14,6 +13,10 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace firelight::libretro {
+class CoreInputAdapter;
+}
 
 namespace libretro {
 
@@ -26,15 +29,14 @@ enum MemoryType {
   VIDEO_RAM = RETRO_MEMORY_VIDEO_RAM
 };
 
-class ICore {
+class ICore : public firelight::libretro::ICoreControl {
 public:
   virtual ~ICore() = default;
 
   virtual void setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) = 0;
   virtual void setAudioReceiver(std::shared_ptr<IAudioDataReceiver> receiver) = 0;
-  virtual void setRetropadProvider(firelight::libretro::IRetropadProvider *provider) = 0;
-  virtual void setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) = 0;
   virtual void setControllerFeedback(firelight::controls::IControllerFeedback *feedback) = 0;
+  virtual void setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) = 0;
   virtual void setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) = 0;
   virtual void setSystemDirectory(const std::string &dir) = 0;
   virtual void setSaveDirectory(const std::string &dir) = 0;
@@ -70,7 +72,7 @@ public:
   // The devices the core advertises, indexed by port. Empty (or a single entry)
   // means the port only has the default RetroPad
   [[nodiscard]] virtual std::vector<std::vector<ControllerDeviceOption>> getControllerDevices() const = 0;
-  virtual void setControllerPortDevice(unsigned port, unsigned device) = 0;
+  void setControllerPortDevice(unsigned port, unsigned device) override = 0;
 
   virtual void setCheat(unsigned index, bool enabled, const std::string &code) = 0;
   virtual void clearCheats() = 0;
