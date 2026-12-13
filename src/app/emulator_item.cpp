@@ -202,6 +202,7 @@ void EmulatorItem::setPaused(const bool paused) {
   if (m_paused != paused) {
     m_paused = paused;
     emit pausedChanged();
+    EventDispatcher::instance().publish(firelight::emulation::GamePausedChangedEvent{.paused = paused});
     update();
   }
 }

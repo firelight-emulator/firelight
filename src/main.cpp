@@ -176,9 +176,10 @@ int main(int argc, char *argv[]) {
   firelight::controls::SessionPortSetupSource portSetupSource;
   firelight::controls::LayoutRegistry layoutRegistry(firelight::platforms::controllerTypes());
   firelight::input::InputServiceImpl inputService(layoutRegistry, portSetupSource, controllerRepository);
-  firelight::input::SessionInput sessionInput(portSetupSource, inputService);
+  firelight::input::SessionInput sessionInput(portSetupSource, inputService, inputService);
   firelight::input::SdlDevices sdlDevices(inputService);
   firelight::ServiceAccessor::setInputService(&inputService);
+  firelight::ServiceAccessor::setControllerFeedback(&inputService);
 
   QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 

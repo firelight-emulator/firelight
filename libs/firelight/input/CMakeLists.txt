@@ -66,6 +66,7 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/default_bindings_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/key_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/shaping_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/feedback_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/evaluate_test.cpp
 )
 target_include_directories(firelight_input_test

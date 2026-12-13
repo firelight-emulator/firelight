@@ -187,10 +187,17 @@ std::shared_ptr<GamepadProfile> InputServiceImpl::resolveProfileForGamepad(const
 }
 
 void InputServiceImpl::publishConnected(const std::shared_ptr<IGamepad> &gamepad) {
+  applyFeedback();
   EventDispatcher::instance().publish(GamepadConnectedEvent{gamepad});
 }
 
+void InputServiceImpl::publishOrderChanged(const GamepadOrderChangedEvent &event) {
+  applyFeedback();
+  EventDispatcher::instance().publish(event);
+}
+
 void InputServiceImpl::publishDisconnected(const int playerIndex) {
+  applyFeedback();
   EventDispatcher::instance().publish(GamepadDisconnectedEvent{playerIndex});
 }
 
@@ -228,7 +235,7 @@ void InputServiceImpl::applyGameContext(std::optional<std::string> contentHash, 
   }
 
   if (orderChanged) {
-    EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+    publishOrderChanged(GamepadOrderChangedEvent{});
   }
 }
 
@@ -413,7 +420,7 @@ void InputServiceImpl::changeGamepadOrder(const std::map<int, int> &oldToNewInde
     m_slots.reorder(oldToNewIndex);
   }
 
-  EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+  publishOrderChanged(GamepadOrderChangedEvent{});
 }
 
 void InputServiceImpl::moveGamepad(const int from, const int to) {
@@ -424,7 +431,7 @@ void InputServiceImpl::moveGamepad(const int from, const int to) {
   }
 
   if (moved) {
-    EventDispatcher::instance().publish(GamepadOrderChangedEvent{.from = from, .to = to});
+    publishOrderChanged(GamepadOrderChangedEvent{.from = from, .to = to});
   }
 }
 
@@ -436,7 +443,7 @@ void InputServiceImpl::swapGamepads(const int firstIndex, const int secondIndex)
   }
 
   if (swapped) {
-    EventDispatcher::instance().publish(GamepadOrderChangedEvent{});
+    publishOrderChanged(GamepadOrderChangedEvent{});
   }
 }
 
@@ -463,16 +470,93 @@ void InputServiceImpl::setKeyboard(std::shared_ptr<IGamepad> keyboard) {
   publishConnected(assigned);
 }
 
-void InputServiceImpl::setRumble(int port, controls::Motor motor, uint16_t strength) {
-  // TODO
+void InputServiceImpl::setRumble(const int port, const controls::Motor motor, const uint16_t strength) {
+  {
+    std::lock_guard lock(m_feedbackMutex);
+    auto &rumble = m_portRumble[port];
+    auto &level = motor == controls::Motor::Strong ? rumble.strong : rumble.weak;
+    if (level == strength) {
+      return;
+    }
+    level = strength;
+  }
+
+  applyFeedback();
 }
 
 void InputServiceImpl::stopAllFeedback() {
-  // TODO
+  {
+    std::lock_guard lock(m_feedbackMutex);
+    m_portRumble.clear();
+  }
+
+  applyFeedback();
+}
+
+void InputServiceImpl::resendRumble() {
+  std::shared_lock devicesLock(m_devicesMutex);
+  std::lock_guard sentLock(m_sentRumbleMutex);
+  for (const auto &[instanceId, rumble] : m_sentRumble) {
+    if (const auto gamepad = m_slots.find(instanceId)) {
+      gamepad->setRumble(rumble.strong, rumble.weak);
+    }
+  }
+}
+
+void InputServiceImpl::applyFeedback() {
+  std::map<int, Rumble> portRumble;
+  {
+    std::lock_guard lock(m_feedbackMutex);
+    portRumble = m_portRumble;
+  }
+
+  // Held while calling pads, because removing a pad closes it under the exclusive lock
+  std::shared_lock devicesLock(m_devicesMutex);
+
+  std::map<int, std::shared_ptr<IGamepad>> pads;
+  for (const auto &gamepad : m_slots.gamepads()) {
+    pads[gamepad->getInstanceId()] = gamepad;
+  }
+
+  if (m_slots.keyboard()) {
+    pads[m_slots.keyboard()->getInstanceId()] = m_slots.keyboard();
+  }
+
+  std::map<int, Rumble> wanted;
+  for (const auto &[slot, gamepad] : m_slots.occupiedSlots()) {
+    if (const auto it = portRumble.find(slot); gamepad && it != portRumble.end()) {
+      wanted[gamepad->getInstanceId()] = it->second;
+    }
+  }
+
+  std::lock_guard sentLock(m_sentRumbleMutex);
+  std::erase_if(m_sentRumble, [&pads](const auto &entry) { return !pads.contains(entry.first); });
+
+  for (const auto &[instanceId, gamepad] : pads) {
+    const auto it = wanted.find(instanceId);
+    const Rumble want = it != wanted.end() ? it->second : Rumble{};
+    const auto sentIt = m_sentRumble.find(instanceId);
+    const Rumble sent = sentIt != m_sentRumble.end() ? sentIt->second : Rumble{};
+    if (want == sent) {
+      continue;
+    }
+
+    gamepad->setRumble(want.strong, want.weak);
+    if (want == Rumble{}) {
+      m_sentRumble.erase(instanceId);
+    } else {
+      m_sentRumble[instanceId] = want;
+    }
+  }
 }
 
 void InputServiceImpl::poll() {
   m_polls++;
+
+  if (const auto now = std::chrono::steady_clock::now(); now - m_lastRumbleResend >= RUMBLE_RESEND_INTERVAL) {
+    m_lastRumbleResend = now;
+    resendRumble();
+  }
 
   const auto setup = m_portSetupSource.getCurrent();
   const std::size_t portCount = setup ? setup->ports.size() : 0;

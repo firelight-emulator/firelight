@@ -8,6 +8,7 @@
 #include "libretro/libretro.h"
 
 #include <filesystem>
+#include <firelight/controls/feedback.hpp>
 #include <firelight/libretro/pointer_input_provider.hpp>
 #include <functional>
 #include <qlibrary.h>
@@ -53,6 +54,8 @@ public:
   void setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver);
 
   void setRetropadProvider(firelight::libretro::IRetropadProvider *provider);
+
+  void setControllerFeedback(firelight::controls::IControllerFeedback *feedback);
 
   void
   setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider);
@@ -113,6 +116,7 @@ private:
   Game *game;
 
   firelight::libretro::IRetropadProvider *m_retropadProvider;
+  firelight::controls::IControllerFeedback *m_controllerFeedback = nullptr;
   std::shared_ptr<IAudioDataReceiver> audioReceiver;
   std::shared_ptr<firelight::libretro::IConfigurationProvider>
       m_configurationProvider;

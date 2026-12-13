@@ -11,6 +11,7 @@
 #include <firelight/input/shortcut_engine.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <mutex>
 #include <shared_mutex>
@@ -93,6 +94,10 @@ public:
 
   void setRumble(int port, controls::Motor motor, uint16_t strength) override;
   void stopAllFeedback() override;
+
+  /// Sends every rumbling pad its level again. SDL stops a rumble after about 65 seconds, so poll() calls this
+  /// every 30 seconds
+  void resendRumble();
   void poll() override;
   [[nodiscard]] controls::ControllerFrame getFrame(int port) const override;
 
@@ -121,6 +126,8 @@ private:
 
   void publishConnected(const std::shared_ptr<IGamepad> &gamepad);
   void publishDisconnected(int playerIndex);
+  void publishOrderChanged(const GamepadOrderChangedEvent &event);
+  void applyFeedback();
 
   void forEachGamepadUsingProfile(int profileId, const std::function<void(IGamepad &)> &apply);
 
@@ -129,6 +136,20 @@ private:
   mutable std::shared_mutex m_devicesMutex;
 
   std::string m_gameHash;
+
+  struct Rumble {
+    uint16_t strong = 0;
+    uint16_t weak = 0;
+    bool operator==(const Rumble &) const = default;
+  };
+
+  std::mutex m_feedbackMutex;
+  std::map<int, Rumble> m_portRumble;
+  std::mutex m_sentRumbleMutex;
+  std::map<int, Rumble> m_sentRumble; // by instance id
+  static constexpr auto RUMBLE_RESEND_INTERVAL = std::chrono::seconds(30);
+  std::chrono::steady_clock::time_point m_lastRumbleResend = std::chrono::steady_clock::now();
+
   std::map<int, int> m_sessionPreferredTypes;
   PlayerSlots m_slots;
 

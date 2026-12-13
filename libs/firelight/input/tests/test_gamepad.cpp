@@ -63,6 +63,8 @@ DeviceIdentifier TestGamepad::getDeviceIdentifier() const {
 
 void TestGamepad::setRumbleScale(const int percent) { m_lastRumbleScale = percent; }
 
+void TestGamepad::setRumble(const uint16_t strong, const uint16_t weak) { m_rumbleSent.emplace_back(strong, weak); }
+
 void TestGamepad::setLightColor(const std::optional<uint32_t> rgb) {
   m_hasReceivedLightColor = true;
   m_lastLightColor = rgb;
