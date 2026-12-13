@@ -309,10 +309,6 @@ std::shared_ptr<IGamepad> InputServiceImpl::findGamepadByInstanceId(const int in
 
 bool InputServiceImpl::hasGamepad(const int instanceId) const { return findGamepadByInstanceId(instanceId) != nullptr; }
 
-std::shared_ptr<libretro::IRetroPad> InputServiceImpl::getRetropadForPlayerIndex(const int t_player) {
-  return getPlayerGamepad(t_player);
-}
-
 std::pair<int16_t, int16_t> InputServiceImpl::getPointerPosition() const { return {m_mouseX.load(), m_mouseY.load()}; }
 
 bool InputServiceImpl::isPressed() const { return m_mousePressed; }
@@ -346,19 +342,6 @@ std::pair<int16_t, int16_t> InputServiceImpl::getRelativeMotion() {
   const int dx = m_mouseRelX.exchange(0);
   const int dy = m_mouseRelY.exchange(0);
   return {static_cast<int16_t>(std::clamp(dx, -32768, 32767)), static_cast<int16_t>(std::clamp(dy, -32768, 32767))};
-}
-
-bool InputServiceImpl::isMouseButtonPressed(const int retroMouseButtonId) const {
-  switch (retroMouseButtonId) {
-  case RETRO_DEVICE_ID_MOUSE_LEFT:
-    return m_mousePressed;
-  case RETRO_DEVICE_ID_MOUSE_RIGHT:
-    return m_mouseRightPressed.load();
-  case RETRO_DEVICE_ID_MOUSE_MIDDLE:
-    return m_mouseMiddlePressed.load();
-  default:
-    return false;
-  }
 }
 
 bool InputServiceImpl::isPointerOffscreen() const { return m_mouseOffscreen.load(); }

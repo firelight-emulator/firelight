@@ -10,8 +10,6 @@ class FakeCore final : public ::libretro::ICore {
 public:
   void setVideoReceiver(libretro::IVideoDataReceiver *) override {}
   void setAudioReceiver(std::shared_ptr<IAudioDataReceiver>) override {}
-  void setRetropadProvider(libretro::IRetropadProvider *) override {}
-  void setPointerInputProvider(libretro::IPointerInputProvider *) override {}
   void setControllerFeedback(controls::IControllerFeedback *) override {}
   void setInputAdapter(libretro::CoreInputAdapter *adapter) override {
     inputAdapter = adapter;

@@ -43,7 +43,7 @@ private:
 
   struct Port {
     const controls::ControllerLayout *layout = nullptr;
-    std::map<RetropadInputQueryValues, std::vector<Slot>> slots; // the frame values that answer each question
+    std::map<RetropadInputQueryValues, std::vector<Slot>> answers; // the frame values that answer each question
   };
 
   CoreInputProfile m_profile;

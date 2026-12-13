@@ -10,7 +10,6 @@
 #include <QLibrary>
 #include <filesystem>
 #include <gtest/gtest.h>
-#include <set>
 
 namespace {
 
@@ -32,28 +31,6 @@ class FakeAudio final : public IAudioDataReceiver {
 public:
   size_t receive(const int16_t *, const size_t numFrames) override { return numFrames; }
   void initialize(double) override {}
-};
-
-class FakePad final : public firelight::libretro::IRetroPad {
-public:
-  bool isButtonPressed(int, int, const Input button) override { return held.contains(button); }
-  int16_t getLeftStickXPosition(int, int) override { return 0; }
-  int16_t getLeftStickYPosition(int, int) override { return 0; }
-  int16_t getRightStickXPosition(int, int) override { return 0; }
-  int16_t getRightStickYPosition(int, int) override { return 0; }
-  void setStrongRumble(int, uint16_t) override {}
-  void setWeakRumble(int, uint16_t) override {}
-
-  std::set<Input> held;
-};
-
-class FakePads final : public firelight::libretro::IRetropadProvider {
-public:
-  std::shared_ptr<firelight::libretro::IRetroPad> getRetropadForPlayerIndex(const int player) override {
-    return player == 0 ? pad : nullptr;
-  }
-
-  std::shared_ptr<FakePad> pad = std::make_shared<FakePad>();
 };
 
 struct Rumble {
@@ -83,14 +60,12 @@ protected:
 
   std::unique_ptr<libretro::Core> makeCore() {
     auto core = std::make_unique<libretro::Core>(firelight::libretro::CoreRunConfig{
-        .platformId = 1,
         .corePath = TEST_CORE_PATH,
         .configProvider = std::make_shared<FakeConfiguration>(),
         .systemDirectory = "C:/firelight/system",
         .saveDirectory = "C:/firelight/saves/game",
     });
     core->setAudioReceiver(m_audio);
-    core->setRetropadProvider(&m_pads);
     core->setControllerFeedback(&m_feedback);
     return core;
   }
@@ -105,7 +80,6 @@ protected:
   QLibrary m_testCore{TEST_CORE_PATH};
   const test_core_report *m_report = nullptr;
   std::shared_ptr<FakeAudio> m_audio = std::make_shared<FakeAudio>();
-  FakePads m_pads;
   FakeFeedback m_feedback;
   libretro::Game m_game{"C:/firelight/roms/Some Game.test", std::vector<unsigned char>(8, 0)};
 };
@@ -179,13 +153,13 @@ TEST_F(CoreTest, PluggingADeviceIntoAPortTellsTheCore) {
   EXPECT_EQ(m_report->last_device, static_cast<unsigned>(RETRO_DEVICE_MOUSE));
 }
 
-TEST_F(CoreTest, TheCoreReadsAHeldButton) {
+TEST_F(CoreTest, WithoutAnAdapterTheCoreReadsNothing) {
   const auto core = startedCore();
-  m_pads.pad->held.insert(firelight::libretro::IRetroPad::EastFace);
 
   core->run(0);
 
-  EXPECT_EQ(m_report->joypad_a, 1);
+  EXPECT_EQ(m_report->joypad_a, 0);
+  EXPECT_EQ(m_report->joypad_mask, 0);
 }
 
 TEST_F(CoreTest, TheCoresRumbleReachesTheFeedback) {

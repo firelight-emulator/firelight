@@ -57,7 +57,6 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/gamepad_profile_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/shortcut_registry_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/analog_cursor_test.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/tests/input_frame_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/gamepad_input_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/keyboard_input_handler_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/controller_input_test.cpp

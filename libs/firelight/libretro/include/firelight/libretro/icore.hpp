@@ -2,8 +2,6 @@
 
 #include "firelight/libretro/audio_input_provider.hpp"
 #include "firelight/libretro/audio_data_receiver.hpp"
-#include "firelight/libretro/pointer_input_provider.hpp"
-#include "firelight/libretro/retropad_provider.hpp"
 #include "firelight/libretro/video_data_receiver.hpp"
 #include "core_control.hpp"
 #include "libretro/libretro.h"
@@ -37,8 +35,6 @@ public:
 
   virtual void setVideoReceiver(firelight::libretro::IVideoDataReceiver *receiver) = 0;
   virtual void setAudioReceiver(std::shared_ptr<IAudioDataReceiver> receiver) = 0;
-  virtual void setRetropadProvider(firelight::libretro::IRetropadProvider *provider) = 0;
-  virtual void setPointerInputProvider(firelight::libretro::IPointerInputProvider *provider) = 0;
   virtual void setControllerFeedback(firelight::controls::IControllerFeedback *feedback) = 0;
   virtual void setInputAdapter(firelight::libretro::CoreInputAdapter *adapter) = 0;
   virtual void setAudioInputProvider(firelight::libretro::IAudioInputProvider *provider) = 0;

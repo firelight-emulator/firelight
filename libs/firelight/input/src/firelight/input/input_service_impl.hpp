@@ -30,14 +30,11 @@ public:
   std::vector<std::shared_ptr<IGamepad>> listGamepads() override;
   std::shared_ptr<IGamepad> getPlayerGamepad(int playerIndex) override;
 
-  std::shared_ptr<libretro::IRetroPad> getRetropadForPlayerIndex(int t_player) override;
-
-  [[nodiscard]] std::pair<int16_t, int16_t> getPointerPosition() const override;
-  [[nodiscard]] bool isPressed() const override;
-  [[nodiscard]] std::pair<int16_t, int16_t> getRelativeMotion() override;
-  [[nodiscard]] bool isMouseButtonPressed(int retroMouseButtonId) const override;
-  [[nodiscard]] bool isPointerOffscreen() const override;
-  void nudgeCursor(int dx, int dy) override;
+  [[nodiscard]] std::pair<int16_t, int16_t> getPointerPosition() const;
+  [[nodiscard]] bool isPressed() const;
+  [[nodiscard]] std::pair<int16_t, int16_t> getRelativeMotion();
+  [[nodiscard]] bool isPointerOffscreen() const;
+  void nudgeCursor(int dx, int dy);
   void updateMouseState(double x, double y, bool mousePressed) override;
   void updateMousePressed(bool mousePressed) override;
   void updateMouseButtons(bool left, bool right, bool middle) override;

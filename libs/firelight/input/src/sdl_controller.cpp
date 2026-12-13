@@ -95,41 +95,6 @@ SdlController::SdlController(SDL_GameController *t_controller) : m_SDLController
   m_productVersion = SDL_JoystickGetProductVersion(m_SDLJoystick);
 }
 
-bool SdlController::isButtonPressed(const int platformId, int controllerTypeId, const Input t_button) {
-  const auto input = static_cast<GamepadInput>(t_button);
-  return std::abs(evaluateMapping(input)) > digitalThreshold(input);
-}
-
-int SdlController::digitalThreshold(const GamepadInput input) const {
-  if (input != GamepadInput::LeftTrigger && input != GamepadInput::RightTrigger) {
-    return 16383;
-  }
-
-  const auto settings = analogSettings();
-  const auto &trigger = input == GamepadInput::LeftTrigger ? settings.leftTrigger : settings.rightTrigger;
-  return static_cast<int>(trigger.threshold * 32767.0f);
-}
-
-AnalogSettings SdlController::analogSettings() const {
-  return m_profile ? m_profile->getDefaultAnalogSettings() : AnalogSettings{};
-}
-
-int16_t SdlController::getLeftStickXPosition(const int platformId, int controllerTypeId) {
-  return analogSettings().leftStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTX));
-}
-
-int16_t SdlController::getLeftStickYPosition(const int platformId, int controllerTypeId) {
-  return analogSettings().leftStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_LEFTY));
-}
-
-int16_t SdlController::getRightStickXPosition(const int platformId, int controllerTypeId) {
-  return analogSettings().rightStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTX));
-}
-
-int16_t SdlController::getRightStickYPosition(const int platformId, int controllerTypeId) {
-  return analogSettings().rightStick.apply(SDL_GameControllerGetAxis(m_SDLController, SDL_CONTROLLER_AXIS_RIGHTY));
-}
-
 int32_t SdlController::getInstanceId() const { return m_SDLJoystickInstanceId; }
 
 std::string SdlController::getName() const { return {SDL_GameControllerName(m_SDLController)}; }
@@ -141,14 +106,6 @@ void SdlController::setPlayerIndex(const int t_newPlayerIndex) {
 }
 
 int SdlController::getPlayerIndex() const { return m_playerIndex; }
-
-void SdlController::setStrongRumble(int platformId, const uint16_t t_strength) {
-  SDL_JoystickRumble(m_SDLJoystick, 0, scaleRumble(t_strength, m_rumblePercent), 2000);
-}
-
-void SdlController::setWeakRumble(int platformId, const uint16_t t_strength) {
-  SDL_JoystickRumble(m_SDLJoystick, scaleRumble(t_strength, m_rumblePercent), 0, 2000);
-}
 
 void SdlController::setRumbleScale(const int percent) { m_rumblePercent = percent; }
 

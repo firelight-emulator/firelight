@@ -150,7 +150,6 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
         catalog.coreDefaults(coreName), m_settingsService);
 
     auto m_core = std::make_unique<::libretro::Core>(libretro::CoreRunConfig{
-        .platformId = static_cast<int>(m_currentEntry.platformId),
         .corePath = corePath,
         .configProvider = coreConfig,
         .systemDirectory = getCoreSystemDirectory(),
@@ -162,6 +161,9 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
                                                                 getControllerInput() && getPortSetupSource()) {
       input = std::make_unique<libretro::CoreInputAdapter>(std::move(*profile), *getLayoutRegistry(),
                                                            *getControllerInput(), *getPortSetupSource());
+    }
+    if (!input) {
+      spdlog::warn("[EmulationService] No input profile for {}: the game won't get any input", coreName);
     }
 
     auto contentBytes = rom.getContentBytes();

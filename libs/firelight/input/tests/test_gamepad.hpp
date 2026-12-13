@@ -11,13 +11,6 @@ namespace firelight::input {
 class TestGamepad final : public IGamepad {
 public:
   explicit TestGamepad(int instanceId = 0, int vendorId = 0, int productId = 0, int productVersion = 0);
-  bool isButtonPressed(int platformId, int controllerTypeId, Input t_button) override;
-  int16_t getLeftStickXPosition(int platformId, int controllerTypeId) override;
-  int16_t getLeftStickYPosition(int platformId, int controllerTypeId) override;
-  int16_t getRightStickXPosition(int platformId, int controllerTypeId) override;
-  int16_t getRightStickYPosition(int platformId, int controllerTypeId) override;
-  void setStrongRumble(int platformId, uint16_t t_strength) override;
-  void setWeakRumble(int platformId, uint16_t t_strength) override;
   std::shared_ptr<GamepadProfile> getProfile() const override;
   void setProfile(const std::shared_ptr<GamepadProfile> &profile) override;
   int16_t evaluateRawInput(const GamepadInput input) const override;

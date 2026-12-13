@@ -12,39 +12,6 @@
 namespace firelight::input {
 KeyboardInputHandler::KeyboardInputHandler() = default;
 
-bool KeyboardInputHandler::isButtonPressed(int platformId, int controllerTypeId, Input t_button) {
-  std::lock_guard lock(m_heldKeysMutex);
-  return isDefaultKeyHeld(static_cast<GamepadInput>(t_button));
-}
-
-bool KeyboardInputHandler::isDefaultKeyHeld(const GamepadInput input) const {
-  const auto key = defaultKey(input);
-  return key && !isSuppressed(static_cast<int>(*key)) && m_heldKeys.contains(*key);
-}
-
-int16_t KeyboardInputHandler::defaultKeyAxis(const GamepadInput negative, const GamepadInput positive) const {
-  const int value = (isDefaultKeyHeld(positive) ? 32767 : 0) - (isDefaultKeyHeld(negative) ? 32767 : 0);
-  return static_cast<int16_t>(value);
-}
-
-int16_t KeyboardInputHandler::getLeftStickXPosition(int platformId, int controllerTypeId) {
-  std::lock_guard lock(m_heldKeysMutex);
-  return defaultKeyAxis(GamepadInput::LeftStickLeft, GamepadInput::LeftStickRight);
-}
-
-int16_t KeyboardInputHandler::getLeftStickYPosition(int platformId, int controllerTypeId) {
-  std::lock_guard lock(m_heldKeysMutex);
-  return defaultKeyAxis(GamepadInput::LeftStickUp, GamepadInput::LeftStickDown);
-}
-
-int16_t KeyboardInputHandler::getRightStickXPosition(int platformId, int controllerTypeId) { return 0; }
-
-int16_t KeyboardInputHandler::getRightStickYPosition(int platformId, int controllerTypeId) { return 0; }
-
-void KeyboardInputHandler::setStrongRumble(int platformId, uint16_t t_strength) {}
-
-void KeyboardInputHandler::setWeakRumble(int platformId, uint16_t t_strength) {}
-
 std::string KeyboardInputHandler::getName() const { return "Keyboard"; }
 
 int KeyboardInputHandler::getPlayerIndex() const { return m_playerIndex; }

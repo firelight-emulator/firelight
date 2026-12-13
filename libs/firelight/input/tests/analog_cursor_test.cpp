@@ -3,29 +3,29 @@
 #include <firelight/input/gamepad_input.hpp>
 #include <firelight/input/input_service_impl.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
-#include <firelight/libretro/pointer_input_provider.hpp>
+#include <firelight/input/cursor_glide.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <gtest/gtest.h>
 
 namespace firelight::input {
 
-TEST(AnalogCursorTest, GlideDeltaIsZeroWhenStickCentered) { EXPECT_EQ(libretro::cursorGlideDelta(0, 0.025), 0); }
+TEST(AnalogCursorTest, GlideDeltaIsZeroWhenStickCentered) { EXPECT_EQ(cursorGlideDelta(0, 0.025), 0); }
 
 TEST(AnalogCursorTest, GlideDeltaScalesWithDeflection) {
-  const int full = libretro::cursorGlideDelta(32767, 0.025);
-  const int half = libretro::cursorGlideDelta(16384, 0.025);
+  const int full = cursorGlideDelta(32767, 0.025);
+  const int half = cursorGlideDelta(16384, 0.025);
   EXPECT_GT(full, 0);
   EXPECT_NEAR(half, full / 2, 2);
 }
 
 TEST(AnalogCursorTest, GlideDeltaSignFollowsStick) {
-  EXPECT_LT(libretro::cursorGlideDelta(-32767, 0.025), 0);
-  EXPECT_GT(libretro::cursorGlideDelta(32767, 0.025), 0);
+  EXPECT_LT(cursorGlideDelta(-32767, 0.025), 0);
+  EXPECT_GT(cursorGlideDelta(32767, 0.025), 0);
 }
 
 TEST(AnalogCursorTest, GlideDeltaFasterSpeedMovesFarther) {
-  EXPECT_GT(libretro::cursorGlideDelta(32767, 0.040), libretro::cursorGlideDelta(32767, 0.015));
+  EXPECT_GT(cursorGlideDelta(32767, 0.040), cursorGlideDelta(32767, 0.015));
 }
 
 class NudgeCursorTest : public testing::Test {
