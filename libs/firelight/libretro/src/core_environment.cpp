@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 #include "core_environment.hpp"
 #include <firelight/libretro/core_input_adapter.hpp>
 
