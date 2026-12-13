@@ -55,6 +55,7 @@ public:
 
 private:
   bool m_initialized = false;
+  bool m_failedToStart = false;
 
   std::unique_ptr<::libretro::ICore> m_core;
   std::shared_ptr<AudioManager> m_audioManager;

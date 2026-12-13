@@ -30,4 +30,25 @@ TEST_F(EmulatorInstanceCoreTest, ASaveStateComesFromTheCoreAndGoesBackToIt) {
   EXPECT_EQ(fake.frames, 5);
 }
 
+TEST_F(EmulatorInstanceCoreTest, AGameTheCoreWontLoadLeavesTheInstanceStopped) {
+  auto core = std::make_unique<FakeCore>();
+  core->loads = false;
+  EmulatorInstance instance(std::move(core), "game.z64", "hash", 4, 1, {}, {});
+
+  EXPECT_FALSE(instance.initialize(nullptr));
+  EXPECT_FALSE(instance.isInitialized());
+}
+
+TEST_F(EmulatorInstanceCoreTest, AFailedStartIsNotRetried) {
+  auto core = std::make_unique<FakeCore>();
+  core->loads = false;
+  auto &fake = *core;
+  EmulatorInstance instance(std::move(core), "game.z64", "hash", 4, 1, {}, {});
+  instance.initialize(nullptr);
+
+  instance.initialize(nullptr);
+
+  EXPECT_EQ(fake.inits, 1);
+}
+
 } // namespace firelight::emulation

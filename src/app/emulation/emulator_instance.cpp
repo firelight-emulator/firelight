@@ -75,6 +75,10 @@ EmulatorInstance::~EmulatorInstance() {
 
 bool EmulatorInstance::initialize(
     libretro::IVideoDataReceiver *videoDataReceiver) {
+  if (m_failedToStart) {
+    return false;
+  }
+
   m_audioManager = std::make_unique<AudioManager>([] {});
 
   m_core->setVideoReceiver(videoDataReceiver);
@@ -86,7 +90,11 @@ bool EmulatorInstance::initialize(
   m_core->init();
 
   ::libretro::Game game(m_contentPath, m_gameData);
-  m_core->loadGame(&game);
+  if (!m_core->loadGame(&game)) {
+    spdlog::error("[EmulatorInstance] The core refused to load {}", m_contentPath);
+    m_failedToStart = true;
+    return false;
+  }
 
   if (m_saveData.size() > 0) {
     m_core->writeMemoryData(

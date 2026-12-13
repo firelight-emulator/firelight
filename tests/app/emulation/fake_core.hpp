@@ -17,8 +17,8 @@ public:
   void setSystemDirectory(const std::string &) override {}
   void setSaveDirectory(const std::string &) override {}
 
-  void init() override {}
-  bool loadGame(::libretro::Game *) override { return true; }
+  void init() override { ++inits; }
+  bool loadGame(::libretro::Game *) override { return loads; }
   void run(double) override { ++frames; }
   void reset() override { frames = 0; }
 
@@ -62,6 +62,8 @@ public:
   void sendKeyboardEvent(bool, unsigned, uint32_t, uint16_t) override {}
   [[nodiscard]] bool wantsKeyboard() const override { return false; }
 
+  int inits = 0;
+  bool loads = true;
   mutable int frames = 0;
   std::vector<char> saveRam;
 };

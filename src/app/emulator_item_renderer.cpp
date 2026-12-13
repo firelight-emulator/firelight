@@ -62,8 +62,10 @@ EmulatorItemRenderer::~EmulatorItemRenderer() {
     }
   }
 
-  m_playSession.endedAt = QDateTime::currentMSecsSinceEpoch();
-  getActivityLog()->createPlaySession(m_playSession);
+  if (m_playSession.startedAt != 0) {
+    m_playSession.endedAt = QDateTime::currentMSecsSinceEpoch();
+    getActivityLog()->createPlaySession(m_playSession);
+  }
 
   getAchievementManager()->unloadGame();
 
@@ -704,13 +706,17 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
                   QRhiCommandBuffer::ExternalContent);
     cb->beginExternal();
 
-    m_emulatorInstance->initialize(this);
+    const auto started = m_emulatorInstance->initialize(this);
 
     // m_encoder = new firelight::av::VideoEncoder(640, 480, 60);
     // m_decoder = new firelight::av::VideoDecoder();
     // m_recorder.record();
     cb->endExternal();
     cb->endPass(resourceUpdates);
+
+    if (!started) {
+      return;
+    }
 
     m_playSession.contentHash = m_contentHash.toStdString();
     m_playSession.startedAt = QDateTime::currentMSecsSinceEpoch();
