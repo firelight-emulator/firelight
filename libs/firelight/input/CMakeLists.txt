@@ -8,6 +8,7 @@ find_package(nlohmann_json REQUIRED)
 add_library(firelight_input STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/default_bindings.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/key.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/shaping.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/evaluate.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_mapping.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_registry.cpp
@@ -64,6 +65,7 @@ add_executable(firelight_input_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/player_slots_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/default_bindings_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/key_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/shaping_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/evaluate_test.cpp
 )
 target_include_directories(firelight_input_test

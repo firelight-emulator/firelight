@@ -43,9 +43,15 @@ void GamepadProfile::setShortcutMapping(std::shared_ptr<ShortcutMapping> mapping
 
 std::shared_ptr<ShortcutMapping> GamepadProfile::getShortcutMapping() const { return m_shortcutMapping; }
 
-const AnalogSettings &GamepadProfile::getDefaultAnalogSettings() const { return m_defaultAnalogSettings; }
+AnalogSettings GamepadProfile::getDefaultAnalogSettings() const {
+  std::lock_guard lock(m_bindingsMutex);
+  return m_defaultAnalogSettings;
+}
 
-void GamepadProfile::setDefaultAnalogSettings(const AnalogSettings &settings) { m_defaultAnalogSettings = settings; }
+void GamepadProfile::setDefaultAnalogSettings(const AnalogSettings &settings) {
+  std::lock_guard lock(m_bindingsMutex);
+  m_defaultAnalogSettings = settings;
+}
 
 BindingSet GamepadProfile::getOverrides(const platforms::ControllerTypeId &type) const {
   std::lock_guard lock(m_bindingsMutex);

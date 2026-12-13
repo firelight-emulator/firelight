@@ -143,10 +143,36 @@ TEST_F(ControllerInputTest, AHeldStickReachesTheFrame) {
   m_service.addGamepad(std::make_shared<TestGamepad>(7));
   m_portSetup.set(portsOf({N64_PAD}));
 
-  m_service.setInput(7, LeftStickLeft, 20000);
+  m_service.setInput(7, LeftStickLeft, 32767);
   m_service.poll();
 
-  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -20000);
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -32767);
+}
+
+TEST_F(ControllerInputTest, StickDriftDoesNotReachTheFrame) {
+  m_service.addGamepad(std::make_shared<TestGamepad>(7));
+  m_portSetup.set(portsOf({N64_PAD}));
+
+  m_service.setInput(7, LeftStickLeft, 3000);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), 0);
+}
+
+TEST_F(ControllerInputTest, ChangingTheProfilesDeadzoneAppliesOnTheNextPoll) {
+  const auto pad = std::make_shared<TestGamepad>(7);
+  m_service.addGamepad(pad);
+  m_portSetup.set(portsOf({N64_PAD}));
+  m_service.setInput(7, LeftStickLeft, 3000);
+  m_service.poll();
+  ASSERT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), 0);
+
+  AnalogSettings settings;
+  settings.leftStick.innerDeadzone = 0.0f;
+  pad->getProfile()->setDefaultAnalogSettings(settings);
+  m_service.poll();
+
+  EXPECT_EQ(valueOf(m_service.getFrame(0), "stick", controls::Part::X), -3000);
 }
 
 TEST_F(ControllerInputTest, TheProfilesBindingsAreUsed) {

@@ -26,18 +26,14 @@ struct AxisSettings {
            antiDeadzone == o.antiDeadzone && curve == o.curve && curveExponent == o.curveExponent;
   }
 
-  [[nodiscard]] int16_t apply(const int rawValue) const {
-    constexpr float AXIS_MAX = 32767.0f;
+  /// Takes a distance from the centre, 0 to 1, and returns it with the deadzones, curve and sensitivity applied
+  [[nodiscard]] float shapeMagnitude(float magnitude) const {
     constexpr float MIN_DEADZONE_SPAN = 1e-4f;
-
-    const float normalized = std::clamp(rawValue / AXIS_MAX, -1.0f, 1.0f);
-    const float sign = normalized < 0.0f ? -1.0f : 1.0f;
-    float magnitude = std::fabs(normalized);
 
     const float innerBound = std::clamp(innerDeadzone, 0.0f, 1.0f);
     const float outerBound = std::clamp(1.0f - outerDeadzone, innerBound + MIN_DEADZONE_SPAN, 1.0f);
     if (magnitude <= innerBound) {
-      return 0;
+      return 0.0f;
     }
 
     magnitude = std::clamp((magnitude - innerBound) / (outerBound - innerBound), 0.0f, 1.0f);
@@ -50,9 +46,16 @@ struct AxisSettings {
       magnitude = antiDeadzone + magnitude * (1.0f - antiDeadzone);
     }
 
-    magnitude = std::clamp(magnitude * sensitivity, 0.0f, 1.0f);
+    return std::clamp(magnitude * sensitivity, 0.0f, 1.0f);
+  }
 
-    return static_cast<int16_t>(sign * magnitude * AXIS_MAX);
+  [[nodiscard]] int16_t apply(const int rawValue) const {
+    constexpr float AXIS_MAX = 32767.0f;
+
+    const float normalized = std::clamp(rawValue / AXIS_MAX, -1.0f, 1.0f);
+    const float sign = normalized < 0.0f ? -1.0f : 1.0f;
+
+    return static_cast<int16_t>(sign * shapeMagnitude(std::fabs(normalized)) * AXIS_MAX);
   }
 };
 

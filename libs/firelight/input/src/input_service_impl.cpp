@@ -2,6 +2,7 @@
 
 #include <firelight/input/default_bindings.hpp>
 #include <firelight/input/input_service_impl.hpp>
+#include <firelight/input/shaping.hpp>
 
 #include <algorithm>
 #include <set>
@@ -498,7 +499,9 @@ void InputServiceImpl::poll() {
       const auto profile = gamepad->getProfile();
       auto bindings = profile ? profile->effectiveBindings(*type, m_gameHash)
                               : std::make_shared<const BindingSet>(defaultBindings(*type, gamepad->getDeviceType()));
-      devices[index] = {gamepad->getInstanceId(), getDeviceState(gamepad->getInstanceId()), std::move(bindings)};
+      auto state = getDeviceState(gamepad->getInstanceId());
+      shapeSticks(state, profile ? profile->getDefaultAnalogSettings() : AnalogSettings{});
+      devices[index] = {gamepad->getInstanceId(), std::move(state), std::move(bindings)};
     }
   }
 
