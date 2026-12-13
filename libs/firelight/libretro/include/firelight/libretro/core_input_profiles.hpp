@@ -7,6 +7,8 @@
 
 namespace firelight::libretro {
 
+[[nodiscard]] CoreInputProfile gambatteInputProfile();
+
 [[nodiscard]] std::optional<CoreInputProfile> inputProfileForCore(std::string_view coreName);
 
 } // namespace firelight::libretro

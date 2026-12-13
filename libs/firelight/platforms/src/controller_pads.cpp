@@ -143,9 +143,20 @@ std::vector<Control> pcEngine6Button() {
 }
 
 std::vector<Control> wonderSwan() {
-  return {button("x1", "X1"), button("x2", "X2"), button("x3", "X3"),      button("x4", "X4"),
-          button("y1", "Y1"), button("y2", "Y2"), button("y3", "Y3"),      button("y4", "Y4"),
-          button("a", "A"),   button("b", "B"),   button("start", "Start")};
+  return {button("x1", "X1 (Horizontal), Y2 (Vertical)"),
+          button("x2", "X2 (Horizontal), Y3 (Vertical)"),
+          button("x3", "X3 (Horizontal), Y4 (Vertical)"),
+          button("x4", "X4 (Horizontal), Y1 (Vertical)"),
+          button("y1", "Y1 (Horizontal)"),
+          button("y2", "Y2 (Horizontal), B (Vertical)"),
+          button("y3", "Y3 (Horizontal)"),
+          button("y4", "Y4 (Horizontal), A (Vertical)"),
+          button("a", "A (Horizontal), X3 (Vertical)"),
+          button("b", "B (Horizontal), X4 (Vertical)"),
+          button("vertical_x1", "X1 (Vertical)"),
+          button("vertical_x2", "X2 (Vertical)"),
+          button("start", "Start"),
+          button("rotate", "Rotate screen")};
 }
 
 std::vector<Control> neoGeoPocket() {

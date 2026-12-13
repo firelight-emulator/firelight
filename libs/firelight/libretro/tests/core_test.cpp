@@ -4,7 +4,7 @@
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/libretro/core.hpp>
 #include <firelight/libretro/core_input_adapter.hpp>
-#include <firelight/libretro/gambatte_input_profile.hpp>
+#include <firelight/libretro/core_input_profiles.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <QLibrary>

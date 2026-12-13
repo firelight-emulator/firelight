@@ -105,11 +105,11 @@ std::map<std::string, std::vector<DefaultBinding>> buildTable() {
   table["pkmn.pad"] = withDpad({button("a", EastFace), button("b", SouthFace), button("c", RightBumper),
                                 button("shake", LeftBumper), button("power", Select)});
 
-  // Held sideways the X buttons are the D-pad; the Y buttons are a second pad on the right
-  table["ws.pad"] = {button("x1", DpadUp),         button("x2", DpadRight),        button("x3", DpadDown),
-                     button("x4", DpadLeft),       button("y1", RightStickUp),     button("y2", RightStickRight),
-                     button("y3", RightStickDown), button("y4", RightStickLeft),   button("a", EastFace),
-                     button("b", SouthFace),       button("start", Start)};
+  table["ws.pad"] = {button("x1", DpadUp),           button("x2", DpadRight),          button("x3", DpadDown),
+                     button("x4", DpadLeft),         button("y1", RightTrigger),       button("y2", RightBumper),
+                     button("y3", LeftTrigger),      button("y4", LeftBumper),         button("a", EastFace),
+                     button("b", SouthFace),         button("vertical_x1", WestFace),  button("vertical_x2", NorthFace),
+                     button("start", Start),         button("rotate", Select)};
 
   table["ngp.pad"] = withDpad({button("a", SouthFace), button("b", EastFace), button("option", Start)});
 

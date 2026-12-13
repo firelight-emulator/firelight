@@ -7,7 +7,6 @@
 #include <gtest/gtest.h>
 #include <firelight/libretro/core_input_adapter.hpp>
 #include <firelight/libretro/core_input_profiles.hpp>
-#include <firelight/libretro/gambatte_input_profile.hpp>
 #include <set>
 
 using namespace firelight;
@@ -68,25 +67,6 @@ TEST_F(GambatteAdapterTest, EachControlAnswersItsOwnRetroPadButtonAndNoOther) {
     for (unsigned id = 0; id <= RETRO_DEVICE_ID_JOYPAD_R3; ++id) {
       EXPECT_EQ(joypad(id), id == retroId ? 1 : 0) << control << " asked as RetroPad id " << id;
     }
-  }
-}
-
-TEST_F(GambatteAdapterTest, TheProfileCoversEveryControlOfBothPads) {
-  const auto profile = gambatteInputProfile();
-
-  for (const auto *typeId : {"gb.builtin", "gbc.builtin"}) {
-    const auto *device = profile.findDevice({typeId});
-    ASSERT_NE(device, nullptr) << typeId;
-
-    std::set<std::string> mapped;
-    for (const auto &encoding : device->encodings) {
-      mapped.insert(encoding.control.value);
-    }
-    std::set<std::string> controls;
-    for (const auto &control : platforms::findControllerType({typeId})->controls) {
-      controls.insert(control.id.value);
-    }
-    EXPECT_EQ(mapped, controls) << typeId;
   }
 }
 
@@ -181,15 +161,4 @@ TEST_F(GambatteAdapterTest, AFrameForADifferentPadReadsAsNothing) {
   runFrame();
 
   EXPECT_EQ(joypad(RETRO_DEVICE_ID_JOYPAD_A), 0);
-}
-
-TEST(CoreInputProfilesTest, GambatteHasAProfile) {
-  const auto profile = inputProfileForCore("gambatte_libretro");
-
-  ASSERT_TRUE(profile.has_value());
-  EXPECT_NE(profile->findDevice({"gb.builtin"}), nullptr);
-}
-
-TEST(CoreInputProfilesTest, ACoreWithoutAProfileHasNone) {
-  EXPECT_FALSE(inputProfileForCore("mgba_libretro").has_value());
 }

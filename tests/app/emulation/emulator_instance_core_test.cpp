@@ -3,7 +3,7 @@
 #include <emulation/emulator_instance.hpp>
 #include <firelight/controls/fixed_port_setup_source.hpp>
 #include <firelight/libretro/core_input_adapter.hpp>
-#include <firelight/libretro/gambatte_input_profile.hpp>
+#include <firelight/libretro/core_input_profiles.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
