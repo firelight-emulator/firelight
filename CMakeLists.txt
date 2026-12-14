@@ -159,6 +159,8 @@ set_source_files_properties(qml/AppearanceSettings.qml PROPERTIES QT_QML_SINGLET
 
 add_library(firelight_lib
         src/app/input/session_input.cpp
+        src/app/input/input_settings_applier.cpp
+        src/app/input/controller_settings_applier.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
         src/app/db/sqlite_userdata_database.cpp
@@ -407,6 +409,8 @@ add_executable(fl_test
         src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
         tests/app/input/session_input_test.cpp
+        tests/app/input/input_settings_applier_test.cpp
+        tests/app/input/controller_settings_applier_test.cpp
         libs/firelight/input/tests/test_gamepad.cpp
 
         tests/main.cpp
