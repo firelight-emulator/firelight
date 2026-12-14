@@ -6,6 +6,7 @@
 #include <db/sqlite_userdata_database.hpp>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <gui/focus_info.hpp>
 #include <manager_accessor.hpp>
 #include <service_accessor.hpp>
 #include <firelight/settings/settings_catalog.hpp>
@@ -31,6 +32,9 @@ int main(int argc, char **argv) {
   if (!firelight::settings::SettingsCatalog::instance().loadFromDirectory(FL_SETTINGS_CATALOG_DIR)) {
     return 1;
   }
+
+  qmlRegisterType<firelight::gui::FocusAction>("Firelight", 1, 0, "FLAction");
+  qmlRegisterType<firelight::gui::FocusInfo>("Firelight", 1, 0, "FLFocus");
 
   ::testing::InitGoogleTest(&argc, argv);
   const auto result = RUN_ALL_TESTS();

@@ -26,6 +26,8 @@
 #include "gui/eventhandlers/input_method_detection_handler.hpp"
 #include "gui/eventhandlers/window_resize_handler.hpp"
 #include "gui/filesystem_utils.hpp"
+#include "gui/focus/focus_navigator.hpp"
+#include "gui/focus_info.hpp"
 #include "gui/game_image_provider.hpp"
 #include "gui/gamepad_profile_item.hpp"
 #include "gui/image_utils.hpp"
@@ -336,6 +338,9 @@ int main(int argc, char *argv[]) {
   qmlRegisterType<firelight::activity::GameActivityListModel>(
       "Firelight", 1, 0, "GameActivityModel");
   qmlRegisterType<firelight::settings::SettingBinding>("Firelight", 1, 0, "SettingBinding");
+  qmlRegisterType<firelight::gui::FocusAction>("Firelight", 1, 0, "FLAction");
+  qmlRegisterType<firelight::gui::FocusInfo>("Firelight", 1, 0, "FLFocus");
+  qmlRegisterSingletonInstance("Firelight", 1, 0, "FocusNavigator", new firelight::gui::FocusNavigator(&app));
 
   QNetworkInformation::loadDefaultBackend();
   if (QNetworkInformation::instance()->reachability() ==
