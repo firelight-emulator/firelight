@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 pragma Singleton
 
 import QtQuick
@@ -89,13 +88,11 @@ QtObject {
     readonly property real themeIntensity: parseFloat(tintBinding.value)
     readonly property real glassOpacity: parseFloat(glassBinding.value) || 0.55
 
-    // TODO
     // A tile size being previewed while a control is dragged, or -1 when none is. Following it
     // rather than the stored value is what lets a preview cost no database write
     property int libraryIconGridTileSizePreview: -1
     property real libraryIconGridTileSpacingPreview: -1
 
-    // TODO
     // Zero is a value a stored setting is allowed to hold, so a not-yet-loaded binding is told apart
     // by failing to parse rather than by being falsy
     function storedInt(value: string, fallback: int): int {
@@ -108,7 +105,6 @@ QtObject {
     readonly property bool libraryIconGridShowTitleBox: libraryIconGridShowTitleBoxBinding.value === "true"
     readonly property bool libraryIconGridShowFavoriteIcon: libraryIconGridShowFavoriteIconBinding.value === "true"
 
-    // TODO
     // Anything but the two known values reads as the grid, so a setting that has never been written
     // cannot leave the library with no view at all
     readonly property string libraryViewMode: libraryViewModeBinding.value === "list" ? "list" : "grid"

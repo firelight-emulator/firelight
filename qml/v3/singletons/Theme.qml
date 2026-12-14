@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 pragma Singleton
 
 import QtQuick
@@ -31,7 +30,6 @@ QtObject {
     readonly property color _slate11: "#b0b4ba"
     readonly property color _slate12: "#edeef0"
 
-    // TODO
     // Fixed brand primitives (not the user accent) — consumed only through the
     // semantic tokens below, never referenced at a call site
     readonly property color _ember400: "#ff9f38"
@@ -98,12 +96,12 @@ QtObject {
     readonly property color accent: AppearanceSettings.accentColor
     readonly property color onAccent: onColor(accent)
 
-    // TODO
+
     // Focus ring is a fixed ember step, never the user's accent — so the
     // controller-focus highlight stays high-contrast whatever the accent is set to
     readonly property color focusRing: _ember400
 
-    // TODO
+
     // The colors that rotate around the controller-focus ring
     readonly property color focusRingBlue: _focusBlue
     readonly property color focusRingPurple: _focusPurple
@@ -115,7 +113,7 @@ QtObject {
     readonly property color warning: _statusYellow
     readonly property color danger: _statusRed
 
-    // TODO
+
     // Achievement mastery / 100%-complete gold — its own token, not warning
     readonly property color gold: _gold
 
@@ -123,7 +121,7 @@ QtObject {
 
     readonly property color favorite: _pink
 
-    // TODO
+
     // Decouple to a translucent dark in a later pass
     readonly property color shadow: background
 
@@ -131,7 +129,7 @@ QtObject {
     readonly property real buttonBgOpacityInactive: 0.15
     readonly property real buttonBgOpacityHovered: 0.3
     readonly property real buttonBgOpacityPressed: 0.2
-    // TODO
+
     // Faint fill behind a button the controller cursor is on, under the ring
     readonly property real buttonBgOpacityFocused: 0.1
     readonly property color buttonTextDisabled: textMuted
@@ -152,11 +150,9 @@ QtObject {
     readonly property color glassElevated: Qt.rgba(_slate1.r, _slate1.g, _slate1.b, Math.min(1, glassAlpha + 0.12))
     readonly property color glassBorder: Qt.rgba(1, 1, 1, 0.08)
 
-    // TODO
     // Pickable folder / label swatch colors (data values, not theme roles)
     readonly property var folderColors: ["#e5484d", "#f76b15", "#f5d90a", "#46a758", "#0091ff", "#8e4ec6", "#e93d82"]
 
-    // TODO
     // Chart series colors, by index (data values, not theme roles)
     readonly property var chartSeries: ["#0091ff", "#46a758", "#f76b15", "#e5484d", "#8e4ec6", "#f5d90a", "#e93d82", "#12a594", "#a0a0a0"]
 

@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 pragma Singleton
 import QtQuick
 

@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 pragma Singleton
 import QtQuick
 
@@ -25,7 +24,6 @@ Item {
     readonly property string fontFamily: notoSansFont.name
     readonly property string symbolFontFamily: symbolsFont.name
 
-    // TODO
     // For dense readouts. None is bundled
     readonly property string monoFontFamily: {
         const installed = Qt.fontFamilies();
@@ -66,7 +64,6 @@ Item {
     readonly property int iconSizeMd: Math.round(24 * scale)
     readonly property int iconSizeLg: Math.round(32 * scale)
 
-    // TODO
     // Rounded tile behind a list-row icon (sidebar folder/platform chips)
     readonly property int iconChipSize: Math.round(26 * scale)
 
@@ -89,7 +86,6 @@ Item {
 
     readonly property int textEntryFieldHeight: Math.max(minTarget, Math.round(46 * scale))
 
-    // TODO
     // Comfortable default width for value inputs (slider/combobox) so they don't
     // collapse to their content width in a right-aligned settings slot
     readonly property int inputWidth: Math.round(280 * scale)
@@ -109,12 +105,11 @@ Item {
     readonly property int chartPadding: spacingSm
     readonly property int chartAxisWidth: Math.round(52 * scale)
 
-    // TODO
     // One row style, read by every row wherever it is shown, so a settings page and a menu cannot drift
     readonly property int rowLabelSize: fontSizeMedium
     readonly property var rowLabelWeight: Font.Medium
     readonly property int rowHighlightDuration: durationSnap
-    // TODO
+
     // Breathing room under a row on a settings page; a menu row does without it
     readonly property int rowSpacerPage: Math.round(13 * scale * density)
 
@@ -124,7 +119,7 @@ Item {
     // Title Bar
     //*************************************************************
     readonly property int titleBarHeight: Math.round(60 * scale)
-    // TODO
+
     // Banner height for the in-game quick menu
     readonly property int standardTitleBarHeight: Math.round(60 * scale)
     readonly property int titleBarPadding: Math.round(4 * scale)
@@ -134,7 +129,6 @@ Item {
     readonly property int defaultPopupMinimumWidth: Math.round(240 * scale)
     readonly property int defaultDialogMinimumWidth: Math.round(500 * scale)
 
-    // TODO
     // The dialog's scrollable content area, floored so a one-line dialog is not a sliver and
     // capped as a fraction of the window so a long one scrolls instead of growing off screen
     readonly property int dialogContentMinHeight: Math.round(100 * scale * density)
@@ -144,7 +138,6 @@ Item {
     // On-screen keyboard
     //*************************************************************
 
-    // TODO
     // A key cap is sized so the grid stays legible at any scale; width comes from the
     // available row width, height does not
     readonly property int keyboardKeyHeight: Math.max(minTarget, Math.round(46 * scale * density))
@@ -152,7 +145,6 @@ Item {
 
     readonly property real keyboardHeightFraction: 0.55
 
-    // TODO
     // The entered-text area above the panel
     readonly property int keyboardPreviewMinHeight: Math.round(120 * scale * density)
     readonly property int keyboardPreviewFontSize: Math.round(28 * scale)
@@ -182,23 +174,23 @@ Item {
     readonly property int durationSlow: 200
 
     readonly property int durationDimmer: 240
-    // TODO
+
     // Near-instant crossfade for the focus cursor's tile-to-tile handoff
     readonly property int durationSnap: 40
-    // TODO
+
     // Beat between a menu choice showing as selected and the menu closing, so
     // the selection is seen before the surface goes away
     readonly property int confirmPause: 180
 
     readonly property real focusBumpPeak: 5
-    // TODO
+
     // Time a held arrow takes to carry a slider's handle across its whole track, whatever its range
     // or step
     readonly property int sliderTraverse: 1400
-    // TODO
+
     // How long an arrow is held before a slider slides rather than stepping
     readonly property int sliderHoldDelay: 20
-    // TODO
+
     // One full revolution of the focus ring's rotating gradient
     readonly property int durationSpin: 6600
     readonly property int easingStandard: Easing.InOutCubic
@@ -212,7 +204,6 @@ Item {
     readonly property real elevationBlur: 1.0
     readonly property int elevationOffset: 4
 
-    // TODO
     // Game-tile bevel lighting: rim brighten on top-facing edges, rim darken on
     // bottom-facing edges, and how far the bevel reaches in (fraction of the tile)
     readonly property real tileTopLight: 0.12
