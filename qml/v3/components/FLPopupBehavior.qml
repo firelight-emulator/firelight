@@ -43,7 +43,6 @@ QtObject {
             function onAboutToShow() {
                 behavior.active = true;
 
-                // TODO
                 behavior.isDimming = behavior.popup.modal;
 
                 if (behavior.isDimming) {

@@ -57,7 +57,6 @@ FLPopup {
     // A scope rather than the flickable itself, so focus arriving here is handed on to the row
     // adoptRows named rather than stopping on something that only scrolls
     contentItem: FocusScope {
-        // TODO
         // The menu's surface: the arbiter lands here when it opens
         implicitWidth: contentFlickable.implicitWidth
         implicitHeight: contentFlickable.implicitHeight
