@@ -225,10 +225,14 @@ add_library(firelight_lib
         src/gui/qt_achievement_service_proxy.hpp
         src/gui/qt_save_manager_proxy.cpp
         src/gui/qt_settings_catalog_proxy.cpp
+        src/cli/cli_app.cpp
+        src/cli/data_dirs.cpp
 )
 
-target_include_directories(firelight_lib PUBLIC ${SDL2_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS} include ${CMAKE_SOURCE_DIR}/src/app)
-target_include_directories(firelight_lib PRIVATE ${CMAKE_SOURCE_DIR}/libs/firelight/input/src)
+target_compile_definitions(firelight_lib PUBLIC FL_VERSION="${FL_VER_FULL}")
+
+target_include_directories(firelight_lib PUBLIC ${SDL2_INCLUDE_DIRS} ${FFMPEG_INCLUDE_DIRS} include ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(firelight_lib PRIVATE ${CMAKE_SOURCE_DIR}/libs/firelight/input/src ${CMAKE_SOURCE_DIR}/thirdparty/CLI11)
 target_link_directories(firelight_lib PUBLIC ${FFMPEG_LIBRARY_DIRS} ${CMAKE_SOURCE_DIR}/lib/discord_social_sdk/lib/debug)
 
 if (WIN32)
@@ -421,6 +425,8 @@ add_executable(fl_test
         tests/mocks/mock_library.hpp
         tests/app/achievements/sqlite_achievement_repository_test.cpp
         tests/app/achievements/achievement_service_test.cpp
+        tests/app/cli/cli_app_test.cpp
+        tests/app/cli/data_dirs_test.cpp
 )
 
 file(GLOB QML_TEST_FILES
