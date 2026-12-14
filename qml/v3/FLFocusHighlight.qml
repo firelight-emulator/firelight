@@ -82,6 +82,7 @@ Item {
         _bumpDirY = dy;
         _bumpPeak = Bump.peakFor(cursorItem.width, cursorItem.height, AppStyle.focusBumpPeak);
         _bumpVel = Bump.kickFor(_bumpPeak);
+        SoundEffects.cursorBump.play();
         return true;
     }
 
@@ -308,7 +309,6 @@ Item {
 
         return Qt.rect(left, top, Math.round(r.x + r.width) - left, Math.round(r.y + r.height) - top);
     }
-
 
     // Settled geometry lands on whole pixels so the band isn't split across pixels and softened; motion stays
     // fractional for smoothness

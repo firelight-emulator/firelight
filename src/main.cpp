@@ -4,8 +4,10 @@
 #include "achievements/sqlite_achievement_repository.hpp"
 #include "app/achievements/gui/AchievementSetItem.hpp"
 #include "app/audio/SfxPlayer.hpp"
+#include "app/audio/ui_sound_player.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
 #include "app/emulator_item.hpp"
+#include "app/firelight_application.hpp"
 #include "app/input/gui/controller_list_model.hpp"
 #include "app/input/gui/gamepad_status_item.hpp"
 #include "app/library/gui/content_directory_model.hpp"
@@ -120,7 +122,7 @@ int main(int argc, char *argv[]) {
   format.setSwapInterval(0);
   QSurfaceFormat::setDefaultFormat(format);
 
-  QApplication app(argc, argv);
+  firelight::FirelightApplication app(argc, argv);
 
   std::signal(SIGINT, [](int signal) { QApplication::quit(); });
 
@@ -384,6 +386,9 @@ int main(int argc, char *argv[]) {
 
   auto cache = new CachingNetworkAccessManagerFactory();
 
+  firelight::audio::UiSoundPlayer uiSoundPlayer(settingsService);
+  app.setSoundPlayer(&uiSoundPlayer);
+
   QQmlApplicationEngine engine;
   engine.setNetworkAccessManagerFactory(cache);
   // engine.networkAccessManager()->setCache(diskCache);
@@ -393,6 +398,7 @@ int main(int argc, char *argv[]) {
 
   engine.rootContext()->setContextProperty(
       "FilesystemUtils", new firelight::gui::FilesystemUtils());
+  engine.rootContext()->setContextProperty("UiSoundPlayer", &uiSoundPlayer);
   engine.rootContext()->setContextProperty("ImageUtils", new firelight::gui::ImageUtils());
   engine.rootContext()->setContextProperty("EventEmitter",
                                            new firelight::gui::EventEmitter());

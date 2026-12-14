@@ -230,7 +230,7 @@ TestCase {
         compare(testCase.groupNamed(whollyDisabled, "Menu").enabled, false);
     }
 
-    function test_an_unlabelled_action_is_not_a_group() {
+    function test_an_unlabeled_action_is_not_a_group() {
         compare(testCase.FLFocus.collectActionGroups(barrier).length, 0);
     }
 }

@@ -49,7 +49,7 @@ TEST(SpatialResolverTest, MovesToTheTileDirectlyAbove) {
   EXPECT_EQ(pick(tile(5), Direction::Up, rects), 1);
 }
 
-TEST(SpatialResolverTest, MovesToTheNeighbouringColumns) {
+TEST(SpatialResolverTest, MovesToTheNeighboringColumns) {
   const auto rects = grid(12);
   EXPECT_EQ(pick(tile(5), Direction::Right, rects), 6);
   EXPECT_EQ(pick(tile(5), Direction::Left, rects), 4);
@@ -119,7 +119,7 @@ TEST(SpatialResolverTest, ThePressAtTheEndOfARailDoesNotEnterTheGridBesideIt) {
   EXPECT_EQ(pick(bottomButton, Direction::Down, tiles), SpatialResolver::NONE);
 }
 
-TEST(SpatialResolverTest, ASmallItemEnteringALargeColumnLandsNearestItsCentre) {
+TEST(SpatialResolverTest, ASmallItemEnteringALargeColumnLandsNearestItsCenter) {
   const std::vector<QRectF> rects = {
       {200.0, 0.0, 200.0, 200.0},
       {200.0, 210.0, 200.0, 200.0},
@@ -129,8 +129,8 @@ TEST(SpatialResolverTest, ASmallItemEnteringALargeColumnLandsNearestItsCentre) {
   EXPECT_EQ(pick({0.0, 250.0, 72.0, 36.0}, Direction::Right, rects), 1);
 }
 
-// The buttons are centred at y 18, 64 and 110, so the answer is whichever is nearest the origin's own center
-TEST(SpatialResolverTest, LeavingLandsOnTheButtonNearestTheOriginsCentre) {
+// The buttons are centered at y 18, 64 and 110, so the answer is whichever is nearest the origin's own center
+TEST(SpatialResolverTest, LeavingLandsOnTheButtonNearestTheOriginsCenter) {
   const std::vector<QRectF> rects = {
       {0.0, 0.0, 72.0, 36.0},
       {0.0, 46.0, 72.0, 36.0},
@@ -140,7 +140,7 @@ TEST(SpatialResolverTest, LeavingLandsOnTheButtonNearestTheOriginsCentre) {
   // A button at the same height as the middle one
   EXPECT_EQ(pick({200.0, 50.0, 72.0, 36.0}, Direction::Left, rects), 1);
 
-  // A tall tile centred at y 160, which is nearest the lowest button
+  // A tall tile centered at y 160, which is nearest the lowest button
   EXPECT_EQ(pick({200.0, 60.0, 200.0, 200.0}, Direction::Left, rects), 2);
 }
 
@@ -164,8 +164,8 @@ TEST(SpatialResolverTest, AnExactTieGoesToWhicheverCameFirst) {
 TEST(SpatialResolverTest, AnEnclosingItemCountsOnlyWhenItIsMostlyAhead) {
   constexpr QRectF origin = {100.0, 100.0, 50.0, 50.0};
 
-  const std::vector<QRectF> centred = {{0.0, 0.0, 400.0, 400.0}};
-  EXPECT_EQ(pick(origin, Direction::Down, centred), 0);
+  const std::vector<QRectF> centered = {{0.0, 0.0, 400.0, 400.0}};
+  EXPECT_EQ(pick(origin, Direction::Down, centered), 0);
 
   const std::vector<QRectF> above = {{0.0, 0.0, 400.0, 160.0}};
   EXPECT_EQ(pick(origin, Direction::Down, above), SpatialResolver::NONE);
