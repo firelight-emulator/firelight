@@ -179,6 +179,7 @@ file(GLOB QML_FILES
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_nav.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_bump.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/slider_slide.js)
+list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/routing/routing.js)
 
 foreach (QML_FILE ${QML_FILES})
     get_filename_component(QML_FILE_NAME ${QML_FILE} NAME)
@@ -195,6 +196,8 @@ set_source_files_properties(qml/v3/singletons/FLUtil.qml PROPERTIES QT_QML_SINGL
 set_source_files_properties(qml/v3/FocusCursor.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/v3/singletons/SoundEffects.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/v3/singletons/FLDimmer.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/routing/Router.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/routing/PageTransitions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 add_library(firelight_lib
         src/app/input/session_input.cpp
@@ -518,11 +521,13 @@ file(GLOB QML_TEST_FILES
         qml_tests/tst_click_blocking.qml
         qml_tests/tst_focus_bump.qml
         qml_tests/tst_slider_keys.qml
+        qml_tests/tst_routing.qml
         qml_tests/FocusBase.qml
         qml_tests/FocusDerived.qml
         qml/v3/focus_nav.js
         qml/v3/focus_bump.js
         qml/v3/slider_slide.js
+        qml/v3/routing/routing.js
         qml/v3/FocusCursor.qml
 )
 
