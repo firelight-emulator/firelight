@@ -189,8 +189,6 @@ add_library(firelight_lib
         src/app/mods/gui/ModInfoItem.cpp
         src/app/mods/SqliteModRepository.cpp
         src/app/saves/gui/suspend_points_item.cpp
-        src/app/activity/gui/game_activity_item.cpp
-        src/app/activity/gui/play_session_list_model.cpp
         src/app/discord/discord_manager.cpp
         src/app/library/gui/playlist_item_model.cpp
         src/app/library/gui/entry_sort_filter_list_model.cpp

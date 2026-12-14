@@ -2,7 +2,6 @@
 
 #include "achievements/achievement_service.hpp"
 #include "achievements/sqlite_achievement_repository.hpp"
-#include "activity/gui/game_activity_item.hpp"
 #include "app/achievements/gui/AchievementSetItem.hpp"
 #include "app/audio/SfxPlayer.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
@@ -319,8 +318,6 @@ int main(int argc, char *argv[]) {
                                                "LibraryEntry");
   qmlRegisterType<firelight::saves::SuspendPointsItem>("Firelight", 1, 0,
                                                        "SuspendPoints");
-  qmlRegisterType<firelight::activity::GameActivityItem>("Firelight", 1, 0,
-                                                         "GameActivity");
 
   qmlRegisterType<firelight::saves::SaveFilesItem>("Firelight", 1, 0,
                                                    "SaveDataInformation");
@@ -394,7 +391,6 @@ int main(int argc, char *argv[]) {
                                            &platformListModel);
   engine.rootContext()->setContextProperty("shop_item_model", &shopItemModel);
   engine.rootContext()->setContextProperty("SaveManager", &saveManagerProxy);
-  engine.rootContext()->setContextProperty("UserLibrary", &userLibrary);
   engine.rootContext()->setContextProperty("ContentDirectoryModel",
                                            &contentDirectoryModel);
   engine.rootContext()->setContextProperty("LibraryEntryModel",
@@ -412,7 +408,6 @@ int main(int argc, char *argv[]) {
 
   engine.rootContext()->setContextProperty("LibraryFolderModel",
                                            &libraryFolderListModel);
-  engine.rootContext()->setContextProperty("LibraryScanner", &libScanner2);
 
   auto resizeHandler = new firelight::gui::WindowResizeHandler();
   engine.rootContext()->setContextProperty("window_resize_handler",

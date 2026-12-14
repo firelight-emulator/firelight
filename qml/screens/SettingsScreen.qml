@@ -50,27 +50,9 @@ Pane {
         }
     }
     Component {
-        id: soundSettings
-
-        SoundSettings {
-        }
-    }
-    Component {
         id: controllerSettings
 
         ControllerSettings {
-        }
-    }
-    Component {
-        id: librarySettings
-
-        LibrarySettings {
-        }
-    }
-    Component {
-        id: notificationSettings
-
-        NotificationSettings {
         }
     }
     Component {
@@ -84,13 +66,6 @@ Pane {
 
         RetroAchievementSettings {
             gameRunning: root.gameRunning
-        }
-    }
-
-    Component {
-        id: debugSettings
-
-        DebugPage {
         }
     }
 }
