@@ -4,14 +4,8 @@ pragma Singleton
 import QtQuick
 import Firelight 1.0
 
-// Typed read path for the appearance settings declared in the settings catalog
-// The settings page writes them through SettingsModel; Theme and everything else
-// bind to the named properties here. Both go to the same store, so there's one
-// source of truth and one place each key's name is spelled
-//
-// Read-only by design: assigning to one of these would break its binding and
-// silently stop tracking the stored value. Anything that needs to write a
-// setting outside the settings page should use its own SettingBinding
+// The settings page writes these through SettingsModel, and anything else that writes one uses its own
+// SettingBinding. Both go to the same store, so each key's name is spelled in one place
 QtObject {
     id: root
 
@@ -93,7 +87,6 @@ QtObject {
     readonly property real backgroundDim: parseFloat(dimBinding.value)
     // How strongly solid surfaces are tinted toward backgroundColor
     readonly property real themeIntensity: parseFloat(tintBinding.value)
-    // Opacity of translucent "glass" surfaces over the background
     readonly property real glassOpacity: parseFloat(glassBinding.value) || 0.55
 
     // TODO
@@ -116,8 +109,8 @@ QtObject {
     readonly property bool libraryIconGridShowFavoriteIcon: libraryIconGridShowFavoriteIconBinding.value === "true"
 
     // TODO
-    // Which view the library renders in. Anything but the two known values reads as the grid, so a
-    // setting that has never been written cannot leave the library with no view at all
+    // Anything but the two known values reads as the grid, so a setting that has never been written
+    // cannot leave the library with no view at all
     readonly property string libraryViewMode: libraryViewModeBinding.value === "list" ? "list" : "grid"
 
     // Accessibility scaling. AppStyle multiplies its metric tokens by these:

@@ -68,7 +68,6 @@ TEST(InputMethodDetectionHandlerTest, ReleasingTheHoldStopsRepeating) {
   EXPECT_FALSE(filtered.handler.isKeyRepeating());
 }
 
-// TODO
 // A held key delivers its own releases between repeats; those are not the end
 TEST(InputMethodDetectionHandlerTest, ARepeatedReleaseDoesNotEndTheHold) {
   Filtered filtered;

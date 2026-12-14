@@ -3,15 +3,9 @@ pragma Singleton
 import QtQuick
 
 Item {
-    // The metrics half of the design system: sizes only (fonts, spacing,
-    // dimensions). Color lives in Theme — read color from Theme, size from here,
-    // and never a literal at a call site
-    //
-    // Two user-facing multipliers feed every token, from the Interface scale /
-    // Density settings. `scale` zooms everything (text and metrics); `density`
-    // tightens/loosens spacing and row heights without touching font size
-    // Tokens round to whole px so text stays crisp. This depends on
-    // AppearanceSettings, which depends only on SettingBinding — no cycle
+    // Sizes only: color comes from Theme, and a call site never uses a literal. Tokens round to whole
+    // px so text stays crisp. AppearanceSettings depends only on SettingBinding, so reading it here
+    // makes no cycle
     readonly property real scale: AppearanceSettings.uiScale
     readonly property real density: AppearanceSettings.uiDensity
 
@@ -19,7 +13,6 @@ Item {
     // scale/density do
     readonly property int minTarget: 24
 
-    // Font size scale
     readonly property int fontSizeXSmall: Math.round(12 * scale)  // section labels, overlines
     readonly property int fontSizeSmall: Math.round(14 * scale)  // captions, muted/secondary labels
     readonly property int fontSizeMedium: Math.round(16 * scale)  // body / default
@@ -27,13 +20,13 @@ Item {
     readonly property int fontSizeXLarge: Math.round(32 * scale)  // page / hero titles
 
     //*************************************************************
-    // Fonts - one UI font plus the Material Symbols icon font
+    // Fonts
     //*************************************************************
     readonly property string fontFamily: notoSansFont.name
     readonly property string symbolFontFamily: symbolsFont.name
 
     // TODO
-    // Monospace face for dense readouts: the first installed of these, since none is bundled
+    // For dense readouts. None is bundled
     readonly property string monoFontFamily: {
         const installed = Qt.fontFamilies();
         const candidates = ["Consolas", "Cascadia Mono", "Menlo", "DejaVu Sans Mono", "Courier New"];
@@ -60,18 +53,15 @@ Item {
         source: "qrc:/fonts/symbols"
     }
 
-    // Spacing / gaps / padding
     readonly property int spacingXs: Math.round(4 * scale * density)
     readonly property int spacingSm: Math.round(8 * scale * density)
     readonly property int spacingMd: Math.round(12 * scale * density)
     readonly property int spacingLg: Math.round(16 * scale * density)
     readonly property int spacingXl: Math.round(24 * scale * density)
 
-    // Interactive heights
     readonly property int controlHeight: Math.max(minTarget, Math.round(36 * scale * density))
     readonly property int rowHeight: Math.max(minTarget, Math.round(36 * scale * density))
 
-    // Icon glyph sizes
     readonly property int iconSizeSm: Math.round(16 * scale)
     readonly property int iconSizeMd: Math.round(24 * scale)
     readonly property int iconSizeLg: Math.round(32 * scale)
@@ -80,17 +70,14 @@ Item {
     // Rounded tile behind a list-row icon (sidebar folder/platform chips)
     readonly property int iconChipSize: Math.round(26 * scale)
 
-    // Corner radii
     readonly property int radiusSm: Math.round(4 * scale)
     readonly property int radiusMd: Math.round(8 * scale)
     readonly property int radiusLg: Math.round(12 * scale)
 
-    // Border thickness of the focus ring
     readonly property int focusRingWidth: Math.round(3 * scale)
 
     readonly property int windowPadding: Math.round(36 * scale)
 
-    // v2 button metrics: one height + a compact option, one fixed icon size
     readonly property int buttonHeight: Math.max(minTarget, Math.round(42 * scale * density))
     readonly property int buttonHeightCompact: Math.max(minTarget, Math.round(28 * scale * density))
     readonly property int buttonHeightJumbo: Math.max(minTarget, Math.round(46 * scale * density))
@@ -107,7 +94,6 @@ Item {
     // collapse to their content width in a right-aligned settings slot
     readonly property int inputWidth: Math.round(280 * scale)
 
-    // Button metrics (color/opacity moved to Theme)
     readonly property int buttonStandardWidth: Math.round(200 * scale)
     readonly property int buttonStandardHeight: Math.max(minTarget, Math.round(42 * scale * density))
     readonly property int buttonTextFontSize: fontSizeMedium
@@ -117,8 +103,6 @@ Item {
 
     readonly property int listRowHeight: Math.max(minTarget, Math.round(54 * scale * density))
 
-    // TODO
-    // Chart metrics
     readonly property int chartHeight: Math.round(120 * scale)
     readonly property int chartBarWidth: Math.max(2, Math.round(6 * scale))
     readonly property int chartBarGap: Math.max(1, Math.round(1 * scale))
@@ -166,8 +150,6 @@ Item {
     readonly property int keyboardKeyHeight: Math.max(minTarget, Math.round(46 * scale * density))
     readonly property int keyboardKeyGap: Math.round(5 * scale * density)
 
-    // TODO
-    // How much of the window the keyboard panel takes, leaving the rest for the entered text
     readonly property real keyboardHeightFraction: 0.55
 
     // TODO
@@ -175,13 +157,12 @@ Item {
     readonly property int keyboardPreviewMinHeight: Math.round(120 * scale * density)
     readonly property int keyboardPreviewFontSize: Math.round(28 * scale)
 
-    // TODO
     //*************************************************************
-    // Library layout — sidebar full width, its collapsed icon rail, the width
-    // below which sidebar item labels hide, and the right-side detail dock
+    // Library layout
     //*************************************************************
     readonly property int sidebarWidth: Math.round(280 * scale)
     readonly property int sidebarRailWidth: Math.round(56 * scale)
+    // The sidebar width below which its item labels hide
     readonly property int sidebarLabelThreshold: Math.round(64 * scale)
     readonly property int detailPanelWidth: Math.round(320 * scale)
     readonly property int readableContentWidth: Math.round(720 * scale)
@@ -209,7 +190,6 @@ Item {
     // the selection is seen before the surface goes away
     readonly property int confirmPause: 180
 
-    // Largest distance the focus ring overshoots in a bump
     readonly property real focusBumpPeak: 5
     // TODO
     // Time a held arrow takes to carry a slider's handle across its whole track, whatever its range
@@ -223,11 +203,12 @@ Item {
     readonly property int durationSpin: 6600
     readonly property int easingStandard: Easing.InOutCubic
 
-    // TODO
     //*************************************************************
-    // Elevation — MultiEffect drop-shadow preset: normalised blur (0..1) and
-    // offset (px). Shadow colour is Theme.shadow
+    // Elevation
     //*************************************************************
+
+    // A MultiEffect drop-shadow preset: normalized blur (0..1) and offset (px). Its color is
+    // Theme.shadow
     readonly property real elevationBlur: 1.0
     readonly property int elevationOffset: 4
 
@@ -238,9 +219,8 @@ Item {
     readonly property real tileBottomShade: 0.16
     readonly property real tileBevelDepth: 0.06
 
-    // TODO
     //*************************************************************
-    // Stacking layers — one z scale, replacing ad-hoc z values
+    // Stacking layers
     //*************************************************************
     readonly property int zBase: 0
     readonly property int zDropdown: 100

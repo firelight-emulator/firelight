@@ -2,10 +2,8 @@
 pragma Singleton
 import QtQuick
 
-// Material Symbols Rounded codepoint map. Keyed by the app's existing icon names
-// (the qrc:/icons/* aliases) plus canonical names for the button glyphs. Generated
-// from assets/fonts/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf via its cmap
-// Used by Icon.qml: Icon { name: "settings" }
+// Keyed by the qrc:/icons/* alias names plus canonical names for the button glyphs. Generated from
+// assets/fonts/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf via its cmap
 QtObject {
     readonly property var codepoints: ({
             "add": "\ue145",

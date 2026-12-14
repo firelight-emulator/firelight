@@ -2,13 +2,7 @@ pragma Singleton
 
 import QtQuick
 
-// TODO
-// App-wide, stateless QML helper functions. Add small pure utilities here instead
-// of copy-pasting them into components
 QtObject {
-    // A remote/qrc/file url passes through unchanged; a bare local path (e.g.
-    // user-imported art) becomes a file:// url with backslashes normalized, so
-    // Image/VectorImage can load it. Empty in, empty out
     function toUrl(pathOrUrl: string): string {
         if (!pathOrUrl) {
             return "";

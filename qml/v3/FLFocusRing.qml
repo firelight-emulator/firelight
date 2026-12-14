@@ -1,6 +1,6 @@
 import QtQuick
 
-// `phase` (0 to 1) turns the colours once around the ring
+// `phase` (0 to 1) turns the colors once around the ring
 ShaderEffect {
     id: control
 

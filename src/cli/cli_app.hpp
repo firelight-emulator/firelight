@@ -11,10 +11,8 @@ enum class CliAction {
   Exit,
 };
 
-// TODO
 struct CliOptions {
   CliAction action = CliAction::RunGui;
-  /// The process exit code when action is Exit
   int exitCode = 0;
 
   bool verbose = false;
@@ -24,7 +22,6 @@ struct CliOptions {
   std::string configDir;
 };
 
-// TODO
 CliOptions parseCli(int argc, char **argv);
 
 } // namespace firelight::cli
