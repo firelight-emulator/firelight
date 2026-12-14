@@ -113,11 +113,5 @@ FocusScope {
             // }
         }
     }
-
-    Component {
-        id: shopItemPage
-        ShopItemPage {
-        }
-    }
 }
 

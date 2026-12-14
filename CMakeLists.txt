@@ -132,7 +132,7 @@ set(WITH_SYSTEM_ZSTD OFF CACHE BOOL "" FORCE)
 set(INSTALL_STATIC_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/libchdr EXCLUDE_FROM_ALL)
 
-file(GLOB QML_FILES
+file(GLOB OLD_QML_FILES
         qml/*.qml
         qml/components/achievements/*.qml
         qml/components/activity/*.qml
@@ -145,8 +145,9 @@ file(GLOB QML_FILES
         qml/components/controllers/*.qml
         qml/**/*.qml
 )
+list(FILTER OLD_QML_FILES EXCLUDE REGEX "/qml/v3/")
 
-foreach (QML_FILE ${QML_FILES})
+foreach (QML_FILE ${OLD_QML_FILES})
     get_filename_component(QML_FILE_NAME ${QML_FILE} NAME)
     set_property(SOURCE ${QML_FILE} PROPERTY QT_RESOURCE_ALIAS "${QML_FILE_NAME}")
 endforeach ()
@@ -156,6 +157,41 @@ set_source_files_properties(qml/ColorPalette.qml PROPERTIES QT_QML_SINGLETON_TYP
 set_source_files_properties(qml/AppStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/AppearanceSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_library(firelight_old_qml STATIC)
+
+qt_add_qml_module(firelight_old_qml
+        URI QMLFirelightOld
+        VERSION 1.0
+        OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/QMLFirelightOld
+        QML_FILES
+        ${OLD_QML_FILES}
+)
+
+target_link_libraries(firelight_old_qml PRIVATE Qt6::Quick)
+
+file(GLOB QML_FILES
+        qml/v3/*.qml
+        qml/v3/*/*.qml
+        qml/v3/*/*/*.qml
+)
+
+list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_nav.js)
+list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_bump.js)
+
+foreach (QML_FILE ${QML_FILES})
+    get_filename_component(QML_FILE_NAME ${QML_FILE} NAME)
+    set_property(SOURCE ${QML_FILE} PROPERTY QT_RESOURCE_ALIAS "${QML_FILE_NAME}")
+endforeach ()
+
+set_source_files_properties(qml/v3/singletons/AppStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/WindowGeometry.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/AppearanceSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/MaterialSymbols.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/FLUtil.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/FocusCursor.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 add_library(firelight_lib
         src/app/input/session_input.cpp
@@ -189,8 +225,6 @@ add_library(firelight_lib
         src/app/mods/gui/ModInfoItem.cpp
         src/app/mods/SqliteModRepository.cpp
         src/app/saves/gui/suspend_points_item.cpp
-        src/app/activity/gui/game_activity_item.cpp
-        src/app/activity/gui/play_session_list_model.cpp
         src/app/discord/discord_manager.cpp
         src/app/library/gui/playlist_item_model.cpp
         src/app/library/gui/entry_sort_filter_list_model.cpp
@@ -227,6 +261,18 @@ add_library(firelight_lib
         src/gui/qt_settings_catalog_proxy.cpp
         src/cli/cli_app.cpp
         src/cli/data_dirs.cpp
+        src/gui/image_utils.cpp
+        src/gui/models/setting_binding.cpp
+        src/gui/focus_action.hpp
+        src/gui/focus_info.hpp
+        src/gui/focus/candidate_collector.cpp
+        src/gui/focus/candidate_collector.hpp
+        src/gui/focus/focus_arbiter.cpp
+        src/gui/focus/focus_arbiter.hpp
+        src/gui/focus/focus_navigator.cpp
+        src/gui/focus/focus_navigator.hpp
+        src/gui/focus/spatial_resolver.cpp
+        src/gui/focus/spatial_resolver.hpp
 )
 
 target_compile_definitions(firelight_lib PUBLIC FL_VERSION="${FL_VER_FULL}")
@@ -316,11 +362,18 @@ qt6_add_qml_module(firelight
         ${QML_FILES}
 )
 
+qt6_add_shaders(firelight "firelight_shaders"
+        PREFIX "/qt/qml/QMLFirelight"
+        BASE "${CMAKE_SOURCE_DIR}/qml"
+        FILES qml/shaders/focus_ring.frag
+)
+
 #target_include_directories(firelight PRIVATE ${SDL2_INCLUDE_DIRS})
 #target_link_libraries(firelight PRIVATE firelight_lib)
 target_link_libraries(firelight PUBLIC
         discord
-        firelight_lib)
+        firelight_lib
+        firelight_old_qmlplugin)
 
 #if (CMAKE_BUILD_TYPE STREQUAL "Release")
 #    set_property(TARGET firelight PROPERTY WIN32_EXECUTABLE true)
@@ -427,6 +480,14 @@ add_executable(fl_test
         tests/app/achievements/achievement_service_test.cpp
         tests/app/cli/cli_app_test.cpp
         tests/app/cli/data_dirs_test.cpp
+        tests/app/gui/focus_info_test.cpp
+        tests/app/gui/focus/candidate_collector_test.cpp
+        tests/app/gui/focus/focus_arbiter_test.cpp
+        tests/app/gui/focus/focus_navigator_test.cpp
+        tests/app/gui/focus/root_key_filter_test.cpp
+        tests/app/gui/focus/spatial_resolver_test.cpp
+        tests/app/gui/input_method_detection_handler_test.cpp
+        tests/app/gui/qt_input_service_proxy_test.cpp
 )
 
 file(GLOB QML_TEST_FILES
@@ -437,6 +498,21 @@ file(GLOB QML_TEST_FILES
         qml/components/FLFocusHighlight.qml
         qml_tests/components/tst_FLFocusHighlight.qml
         #        qml_tests/components/tst_IconButton.qml
+        qml_tests/tst_focus_info.qml
+        qml_tests/tst_focus_action_lookup.qml
+        qml_tests/tst_action_modifiers.qml
+        qml_tests/tst_focus_nav.qml
+        qml_tests/tst_focus_navigator.qml
+        qml_tests/tst_focus_return.qml
+        qml_tests/tst_focus_cursor.qml
+        qml_tests/tst_root_keys.qml
+        qml_tests/tst_click_blocking.qml
+        qml_tests/tst_focus_bump.qml
+        qml_tests/FocusBase.qml
+        qml_tests/FocusDerived.qml
+        qml/v3/focus_nav.js
+        qml/v3/focus_bump.js
+        qml/v3/FocusCursor.qml
 )
 
 foreach (QML_FILE ${QML_TEST_FILES})
@@ -462,7 +538,7 @@ set_target_properties(fl_qml_test PROPERTIES
 )
 
 target_link_libraries(fl_qml_test PUBLIC firelight_lib)
-add_definitions(-DQUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(fl_qml_test PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml_tests")
 
 add_test(NAME QMLTests COMMAND fl_qml_test)
 

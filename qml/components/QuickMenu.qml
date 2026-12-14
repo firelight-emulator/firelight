@@ -583,17 +583,6 @@ Pane {
     }
 
     Component {
-        id: rewindMenu
-        RewindMenu {
-            onRewindPointSelected: function(point) {
-                emulatorLoader.item.loadRewindPoint(point)
-                root.currentItem.close()
-                // root.popCurrentItem(StackView.Immediate)
-            }
-        }
-    }
-
-    Component {
         id: suspendPointMenu
         Item {
             SuspendPoints {

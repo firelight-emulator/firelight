@@ -2,7 +2,6 @@
 
 #include "achievements/achievement_service.hpp"
 #include "achievements/sqlite_achievement_repository.hpp"
-#include "activity/gui/game_activity_item.hpp"
 #include "app/achievements/gui/AchievementSetItem.hpp"
 #include "app/audio/SfxPlayer.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
@@ -27,10 +26,14 @@
 #include "gui/eventhandlers/input_method_detection_handler.hpp"
 #include "gui/eventhandlers/window_resize_handler.hpp"
 #include "gui/filesystem_utils.hpp"
+#include "gui/focus/focus_navigator.hpp"
+#include "gui/focus_info.hpp"
 #include "gui/game_image_provider.hpp"
 #include "gui/gamepad_profile_item.hpp"
+#include "gui/image_utils.hpp"
 #include "gui/models/emulation_settings_model.hpp"
 #include "gui/models/game_activity_list_model.hpp"
+#include "gui/models/setting_binding.hpp"
 #include "gui/models/shop/shop_item_model.hpp"
 #include "gui/platform_list_model.hpp"
 #include "gui/qt_achievement_service_proxy.hpp"
@@ -62,6 +65,7 @@
 #include <QQuickWindow>
 #include <QWindow>
 #include <QtConcurrent>
+#include <QtQml/QQmlExtensionPlugin>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -73,6 +77,8 @@
 #include <saves/gui/save_files_item.hpp>
 #include <spdlog/spdlog.h>
 #include <unistd.h>
+
+Q_IMPORT_QML_PLUGIN(QMLFirelightOldPlugin)
 
 int main(int argc, char *argv[]) {
   // SDL_setenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "5000", true);
@@ -319,8 +325,6 @@ int main(int argc, char *argv[]) {
                                                "LibraryEntry");
   qmlRegisterType<firelight::saves::SuspendPointsItem>("Firelight", 1, 0,
                                                        "SuspendPoints");
-  qmlRegisterType<firelight::activity::GameActivityItem>("Firelight", 1, 0,
-                                                         "GameActivity");
 
   qmlRegisterType<firelight::saves::SaveFilesItem>("Firelight", 1, 0,
                                                    "SaveDataInformation");
@@ -333,6 +337,10 @@ int main(int argc, char *argv[]) {
       "Firelight", 1, 0, "EmulationSettingsModel");
   qmlRegisterType<firelight::activity::GameActivityListModel>(
       "Firelight", 1, 0, "GameActivityModel");
+  qmlRegisterType<firelight::settings::SettingBinding>("Firelight", 1, 0, "SettingBinding");
+  qmlRegisterType<firelight::gui::FocusAction>("Firelight", 1, 0, "FLAction");
+  qmlRegisterType<firelight::gui::FocusInfo>("Firelight", 1, 0, "FLFocus");
+  qmlRegisterSingletonInstance("Firelight", 1, 0, "FocusNavigator", new firelight::gui::FocusNavigator(&app));
 
   QNetworkInformation::loadDefaultBackend();
   if (QNetworkInformation::instance()->reachability() ==
@@ -385,6 +393,7 @@ int main(int argc, char *argv[]) {
 
   engine.rootContext()->setContextProperty(
       "FilesystemUtils", new firelight::gui::FilesystemUtils());
+  engine.rootContext()->setContextProperty("ImageUtils", new firelight::gui::ImageUtils());
   engine.rootContext()->setContextProperty("EventEmitter",
                                            new firelight::gui::EventEmitter());
   engine.rootContext()->setContextProperty("Router",
@@ -394,7 +403,6 @@ int main(int argc, char *argv[]) {
                                            &platformListModel);
   engine.rootContext()->setContextProperty("shop_item_model", &shopItemModel);
   engine.rootContext()->setContextProperty("SaveManager", &saveManagerProxy);
-  engine.rootContext()->setContextProperty("UserLibrary", &userLibrary);
   engine.rootContext()->setContextProperty("ContentDirectoryModel",
                                            &contentDirectoryModel);
   engine.rootContext()->setContextProperty("LibraryEntryModel",
@@ -412,7 +420,6 @@ int main(int argc, char *argv[]) {
 
   engine.rootContext()->setContextProperty("LibraryFolderModel",
                                            &libraryFolderListModel);
-  engine.rootContext()->setContextProperty("LibraryScanner", &libScanner2);
 
   auto resizeHandler = new firelight::gui::WindowResizeHandler();
   engine.rootContext()->setContextProperty("window_resize_handler",
@@ -425,7 +432,7 @@ int main(int argc, char *argv[]) {
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
       []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
-  engine.loadFromModule("QMLFirelight", "Main3");
+  engine.loadFromModule("QMLFirelightOld", "Main3");
 
   QObject *rootObject = engine.rootObjects().value(0);
   auto window = qobject_cast<QQuickWindow *>(rootObject);

@@ -38,7 +38,7 @@ Item {
 
     FontLoader {
         id: localFont
-        source: "qrc:/fonts/lexend"
+        source: "qrc:/fonts/inter"
     }
 
     FontLoader {

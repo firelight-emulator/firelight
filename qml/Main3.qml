@@ -259,13 +259,6 @@ ApplicationWindow {
     }
 
     Component {
-        id: gameDetailsPage
-        FLGameDetailsPanel {
-
-        }
-    }
-
-    Component {
         id: shopPage
         ShopLandingPage {
             model: shop_item_model
@@ -290,32 +283,6 @@ ApplicationWindow {
         id: controllersPage
 
         ControllersPage {
-            onEditProfileButtonClicked: function (name, playerNumber) {
-                if (name === "Keyboard") {
-                    Router.navigateTo("/controllers/keyboard/" + playerNumber)
-                    // screenStack.pushItem(keyboardProfileEditor, {playerNumber: playerNumber}, StackView.PushTransition)
-                } else {
-                    Router.navigateTo("/controllers/profiles/" + playerNumber)
-                    // screenStack.pushItem(profileEditor, {playerNumber: playerNumber}, StackView.PushTransition)
-                }
-            }
-
-        }
-    }
-
-    Component {
-        id: controllerInputMappingPage
-
-        ControllerProfilePage {
-
-        }
-    }
-
-    Component {
-        id: keyboardInputMappingPage
-
-        KeyboardProfilePage {
-
         }
     }
 
@@ -347,13 +314,6 @@ ApplicationWindow {
                     content.goToContent("Mod Shop", shopPage, {}, StackView.ReplaceTransition)
                 } else if (route === "/library") {
                     content.goToContent("Library", allGamesPage, {}, StackView.ReplaceTransition)
-                } else if (route.startsWith("/library/entries/")) {
-                    let things = route.split("/")
-                    if (things.length === 4) {
-                        content.goToContent("Game Details", gameDetailsPage, {entryId: things[3]}, StackView.PushTransition)
-                    } else {
-                        content.goToContent("Not found", lol, {}, StackView.PushTransition)
-                    }
                 } else if (route.startsWith("/shop/mods/")) {
                     let things = route.split("/")
                     content.goToContent("Mod Details", shopItemPage, {modId: things[3]}, StackView.PushTransition)
@@ -361,20 +321,6 @@ ApplicationWindow {
                     content.goToContent("Settings", settingsScreen, {}, StackView.ReplaceTransition)
                 } else if (route === "/controllers") {
                     content.goToContent("Controllers", controllersPage, {}, StackView.ReplaceTransition)
-                } else if (route.startsWith("/controllers/keyboard/")) {
-                    let things = route.split("/")
-                    if (things.length === 4) {
-                        content.goToContent("Edit keyboard profile", keyboardInputMappingPage, {playerNumber: things[3]}, StackView.PushTransition)
-                    } else {
-                        content.goToContent("Not found", lol, {}, StackView.PushTransition)
-                    }
-                } else if (route.startsWith("/controllers/profiles/")) {
-                    let things = route.split("/")
-                    if (things.length === 4) {
-                        content.goToContent("Edit controller profile", controllerInputMappingPage, {playerNumber: things[3]}, StackView.PushTransition)
-                    } else {
-                        content.goToContent("Not found", lol, {}, StackView.PushTransition)
-                    }
                 } else if (route === "/quick-menu") {
                     content.goToContent("Quick Menu", quickMenuPage, {}, StackView.ReplaceTransition)
                 } else if (route === "/activity") {
