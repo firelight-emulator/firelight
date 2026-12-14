@@ -28,8 +28,10 @@
 #include "gui/filesystem_utils.hpp"
 #include "gui/game_image_provider.hpp"
 #include "gui/gamepad_profile_item.hpp"
+#include "gui/image_utils.hpp"
 #include "gui/models/emulation_settings_model.hpp"
 #include "gui/models/game_activity_list_model.hpp"
+#include "gui/models/setting_binding.hpp"
 #include "gui/models/shop/shop_item_model.hpp"
 #include "gui/platform_list_model.hpp"
 #include "gui/qt_achievement_service_proxy.hpp"
@@ -61,6 +63,7 @@
 #include <QQuickWindow>
 #include <QWindow>
 #include <QtConcurrent>
+#include <QtQml/QQmlExtensionPlugin>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -72,6 +75,8 @@
 #include <saves/gui/save_files_item.hpp>
 #include <spdlog/spdlog.h>
 #include <unistd.h>
+
+Q_IMPORT_QML_PLUGIN(QMLFirelightOldPlugin)
 
 int main(int argc, char *argv[]) {
   // SDL_setenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "5000", true);
@@ -330,6 +335,7 @@ int main(int argc, char *argv[]) {
       "Firelight", 1, 0, "EmulationSettingsModel");
   qmlRegisterType<firelight::activity::GameActivityListModel>(
       "Firelight", 1, 0, "GameActivityModel");
+  qmlRegisterType<firelight::settings::SettingBinding>("Firelight", 1, 0, "SettingBinding");
 
   QNetworkInformation::loadDefaultBackend();
   if (QNetworkInformation::instance()->reachability() ==
@@ -382,6 +388,7 @@ int main(int argc, char *argv[]) {
 
   engine.rootContext()->setContextProperty(
       "FilesystemUtils", new firelight::gui::FilesystemUtils());
+  engine.rootContext()->setContextProperty("ImageUtils", new firelight::gui::ImageUtils());
   engine.rootContext()->setContextProperty("EventEmitter",
                                            new firelight::gui::EventEmitter());
   engine.rootContext()->setContextProperty("Router",
@@ -420,7 +427,7 @@ int main(int argc, char *argv[]) {
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
       []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
-  engine.loadFromModule("QMLFirelight", "Main3");
+  engine.loadFromModule("QMLFirelightOld", "Main3");
 
   QObject *rootObject = engine.rootObjects().value(0);
   auto window = qobject_cast<QQuickWindow *>(rootObject);
