@@ -143,7 +143,6 @@ function subtreeOwner(path, routes) {
     var m = match(path, patterns(routes));
     for (var i = 0; i < routes.length; i++) {
         if (routes[i].ownsSubtree && isActive(path, routes[i].pattern)) {
-            // TODO
             // A path with a declared route of its own resolves to that route rather than the owner
             return (m.matched && m.pattern !== routes[i].pattern) ? "" : routes[i].pattern;
         }
@@ -211,7 +210,6 @@ function transitionSideRank(side, path) {
     return 2;
 }
 
-// TODO
 // The preset naming how a move should animate, or "" when no rule covers it. The most specific rule
 // wins rather than the first declared; a tie goes to the more specific destination, then to
 // declaration order
