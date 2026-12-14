@@ -64,6 +64,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <input/gui/input_mappings_model.hpp>
+#include <input/controller_settings_applier.hpp>
+#include <input/input_settings_applier.hpp>
 #include <input/session_input.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
 #include <qstandardpaths.h>
@@ -303,6 +305,9 @@ int main(int argc, char *argv[]) {
     spdlog::critical("Could not load the settings catalog from {}", catalogPath);
     return 1;
   }
+
+  firelight::input::InputSettingsApplier inputSettingsApplier(inputService, settingsService);
+  firelight::input::ControllerSettingsApplier controllerSettingsApplier(inputService, settingsService);
 
   qmlRegisterType<EmulatorItem>("Firelight", 1, 0, "EmulatorItem");
   qmlRegisterType<firelight::input::GamepadStatusItem>("Firelight", 1, 0,

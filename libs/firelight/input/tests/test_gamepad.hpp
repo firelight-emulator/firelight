@@ -39,6 +39,8 @@ public:
 
   [[nodiscard]] std::optional<int> getLastRumbleScale() const;
 
+  [[nodiscard]] const std::vector<int> &rumbleScalesSent() const { return m_rumbleScales; }
+
   [[nodiscard]] bool hasReceivedLightColor() const;
 
   [[nodiscard]] std::optional<uint32_t> getLastLightColor() const;
@@ -53,7 +55,7 @@ private:
   DeviceType m_deviceType = DeviceType::Gamepad;
   std::shared_ptr<GamepadProfile> m_profile;
   std::map<GamepadInput, int16_t> m_physical;
-  std::optional<int> m_lastRumbleScale;
+  std::vector<int> m_rumbleScales;
   std::vector<std::pair<uint16_t, uint16_t>> m_rumbleSent;
   bool m_hasReceivedLightColor = false;
   std::optional<uint32_t> m_lastLightColor;

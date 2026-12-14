@@ -47,7 +47,7 @@ DeviceIdentifier TestGamepad::getDeviceIdentifier() const {
   };
 }
 
-void TestGamepad::setRumbleScale(const int percent) { m_lastRumbleScale = percent; }
+void TestGamepad::setRumbleScale(const int percent) { m_rumbleScales.push_back(percent); }
 
 void TestGamepad::setRumble(const uint16_t strong, const uint16_t weak) { m_rumbleSent.emplace_back(strong, weak); }
 
@@ -56,7 +56,9 @@ void TestGamepad::setLightColor(const std::optional<uint32_t> rgb) {
   m_lastLightColor = rgb;
 }
 
-std::optional<int> TestGamepad::getLastRumbleScale() const { return m_lastRumbleScale; }
+std::optional<int> TestGamepad::getLastRumbleScale() const {
+  return m_rumbleScales.empty() ? std::nullopt : std::optional(m_rumbleScales.back());
+}
 
 bool TestGamepad::hasReceivedLightColor() const { return m_hasReceivedLightColor; }
 
