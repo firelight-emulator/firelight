@@ -10,7 +10,7 @@ namespace {
 constexpr qreal EDGE_EPSILON = 1.0;
 
 // How much being poorly lined up costs, as a fraction of the narrower of the two, and how much the remaining
-// centre offset costs on top
+// center offset costs on top
 constexpr qreal MISALIGN_WEIGHT = 0.5;
 constexpr qreal CENTER_WEIGHT = 0.25;
 

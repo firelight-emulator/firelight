@@ -25,7 +25,7 @@ layout(std140, binding = 0) uniform buf {
 
 const float HALF_PI = 1.57079632679;
 
-// Distance travelled clockwise through one quadrant: along the straight run it
+// Distance traveled clockwise through one quadrant: along the straight run it
 // entered by, around the corner, then out along the next run
 float quadrantAt(float first, float second, float firstRun, float secondRun, float r, float arc) {
     float a = first - firstRun;
@@ -44,8 +44,8 @@ float quadrantAt(float first, float second, float firstRun, float secondRun, flo
     return firstRun + r * (HALF_PI - atan(b, a));
 }
 
-// How far around the outline a point lies, 0..1, measured as distance travelled
-// rather than as an angle from the centre. Straight runs count their length and
+// How far around the outline a point lies, 0..1, measured as distance traveled
+// rather than as an angle from the center. Straight runs count their length and
 // corners their arc, so the sweep holds one speed the whole way round whatever
 // the shape: an angle races through the ends of a long thin rect, and a
 // rectangle's corners break the speed on a circle, which is all corner
@@ -94,7 +94,7 @@ float perimeterAt(vec2 p, vec2 ext, vec4 rr) {
 // A rounded-rect ring whose four colors travel around it. The band is inset by
 // padPx from the item bounds so it and its antialiasing never clip the edges.
 // fillColor paints the gap between the surrounded item and the band, which is
-// fillPx wide measured in from the band's centreline
+// fillPx wide measured in from the band's centerline
 void main() {
     vec2 sizePx = vec2(widthPx, heightPx);
     vec2 halfSize = sizePx * 0.5;
