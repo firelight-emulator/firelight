@@ -178,6 +178,7 @@ file(GLOB QML_FILES
 
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_nav.js)
 list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/focus_bump.js)
+list(APPEND QML_FILES ${CMAKE_CURRENT_SOURCE_DIR}/qml/v3/slider_slide.js)
 
 foreach (QML_FILE ${QML_FILES})
     get_filename_component(QML_FILE_NAME ${QML_FILE} NAME)
@@ -192,6 +193,8 @@ set_source_files_properties(qml/v3/singletons/Theme.qml PROPERTIES QT_QML_SINGLE
 set_source_files_properties(qml/v3/singletons/MaterialSymbols.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/v3/singletons/FLUtil.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/v3/FocusCursor.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/SoundEffects.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/v3/singletons/FLDimmer.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 add_library(firelight_lib
         src/app/input/session_input.cpp
@@ -199,6 +202,10 @@ add_library(firelight_lib
         src/app/input/controller_settings_applier.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
+        src/app/audio/audio_device_selection.cpp
+        src/app/audio/audio_device_selection.hpp
+        src/app/audio/ui_sound_player.cpp
+        src/app/audio/ui_sound_player.hpp
         src/app/db/sqlite_userdata_database.cpp
         src/app/input/gui/controller_list_model.cpp
         src/app/saves/gui/savefile_list_model.cpp
@@ -488,6 +495,8 @@ add_executable(fl_test
         tests/app/gui/focus/spatial_resolver_test.cpp
         tests/app/gui/input_method_detection_handler_test.cpp
         tests/app/gui/qt_input_service_proxy_test.cpp
+        tests/app/audio/ui_sound_arbitration_test.cpp
+        tests/app/audio/ui_sound_player_test.cpp
 )
 
 file(GLOB QML_TEST_FILES
@@ -508,10 +517,12 @@ file(GLOB QML_TEST_FILES
         qml_tests/tst_root_keys.qml
         qml_tests/tst_click_blocking.qml
         qml_tests/tst_focus_bump.qml
+        qml_tests/tst_slider_keys.qml
         qml_tests/FocusBase.qml
         qml_tests/FocusDerived.qml
         qml/v3/focus_nav.js
         qml/v3/focus_bump.js
+        qml/v3/slider_slide.js
         qml/v3/FocusCursor.qml
 )
 
