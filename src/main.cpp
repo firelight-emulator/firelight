@@ -21,6 +21,8 @@
 #include "app/mods/gui/ModInfoItem.hpp"
 #include "app/rcheevos/ra_client.hpp"
 #include "app/saves/gui/suspend_points_item.hpp"
+#include "cli/cli_app.hpp"
+#include "cli/data_dirs.hpp"
 #include "gui/EventEmitter.h"
 #include "gui/eventhandlers/input_method_detection_handler.hpp"
 #include "gui/eventhandlers/window_resize_handler.hpp"
@@ -68,7 +70,6 @@
 #include <input/input_settings_applier.hpp>
 #include <input/session_input.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
-#include <qstandardpaths.h>
 #include <saves/gui/save_files_item.hpp>
 #include <spdlog/spdlog.h>
 #include <unistd.h>
@@ -90,8 +91,18 @@ int main(int argc, char *argv[]) {
   QApplication::setOrganizationDomain("firelight-emulator.com");
   QApplication::setDesktopFileName("firelight");
   QApplication::setApplicationName("Firelight");
+  QApplication::setApplicationVersion(QStringLiteral(FL_VERSION));
 
   QSettings::setDefaultFormat(QSettings::Format::IniFormat);
+
+  const auto cliOptions = firelight::cli::parseCli(argc, argv);
+  if (cliOptions.action == firelight::cli::CliAction::Exit) {
+    return cliOptions.exitCode;
+  }
+
+  if (cliOptions.verbose) {
+    spdlog::set_level(spdlog::level::debug);
+  }
 
   // QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
   // QSurfaceFormat format;
@@ -107,22 +118,10 @@ int main(int argc, char *argv[]) {
 
   std::signal(SIGINT, [](int signal) { QApplication::quit(); });
 
-  auto docsPath =
-      QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
-      "/Firelight";
-
-  auto defaultAppDataPathString =
-      QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-
-  QFileInfo info(QCoreApplication::applicationDirPath() + "/portable.txt");
-  if (info.exists()) {
-    spdlog::info("Found \"portable.txt\"; Enabling portable mode");
-    docsPath = QCoreApplication::applicationDirPath();
-    defaultAppDataPathString = docsPath + "/appdata";
-  }
-
-  auto savesPath = docsPath + "/saves";
-  auto romsPath = docsPath + "/roms";
+  const auto dataDirs = firelight::cli::resolveDataDirs(cliOptions);
+  const auto &defaultAppDataPathString = dataDirs.appDataPath;
+  const auto &savesPath = dataDirs.savesPath;
+  const auto &romsPath = dataDirs.romsPath;
 
   QFileInfo savesDirInfo(savesPath);
   if (!savesDirInfo.exists() && QDir().mkpath(savesPath)) {
@@ -152,12 +151,11 @@ int main(int argc, char *argv[]) {
   // **** Make sure all directories are good ****
 
   QDir baseDir(defaultAppDataPathString);
-  if (!baseDir.mkpath("core-system")) {
+  if (!QDir().mkpath(dataDirs.coreSystemPath)) {
     spdlog::warn("Unable to createOrUpdate core-system directory");
   }
 
-  firelight::ManagerAccessor::setCoreSystemDirectory(
-      (defaultAppDataPathString + "/core-system").toStdString());
+  firelight::ManagerAccessor::setCoreSystemDirectory(dataDirs.coreSystemPath.toStdString());
 
   firelight::input::SqliteControllerRepository controllerRepository(
       baseDir.filePath("controllers.db").toStdString());
