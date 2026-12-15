@@ -26,7 +26,7 @@ QtObject {
 
     property int _clipId: -1
 
-    onSourceChanged: root._clipId = UiSoundPlayer.registerClip(root.source)
+    onSourceChanged: root._clipId = UiSoundPlayer.isRunning() ? UiSoundPlayer.registerClip(root.source) : -1
 
     function play(autoRepeat: bool) {
         root._send(autoRepeat, root.requiresInput);

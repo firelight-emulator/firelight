@@ -25,7 +25,10 @@ TEST(CliAppTest, NoArgsRunsGui) {
   EXPECT_EQ(opts.action, CliAction::RunGui);
   EXPECT_FALSE(opts.verbose);
   EXPECT_FALSE(opts.portable);
+  EXPECT_FALSE(opts.fullscreen);
+  EXPECT_FALSE(opts.windowed);
   EXPECT_TRUE(opts.configDir.empty());
+  EXPECT_TRUE(opts.startupRoute.empty());
 }
 
 TEST(CliAppTest, VerboseFlag) {
@@ -49,6 +52,30 @@ TEST(CliAppTest, ConfigDirMayStartWithSlash) {
   const auto opts = parseArgs({"firelight", "--config-dir", "/tmp/fl"});
   EXPECT_EQ(opts.action, CliAction::RunGui);
   EXPECT_EQ(opts.configDir, "/tmp/fl");
+}
+
+TEST(CliAppTest, FullscreenFlag) {
+  EXPECT_TRUE(parseArgs({"firelight", "--fullscreen"}).fullscreen);
+  EXPECT_TRUE(parseArgs({"firelight", "-f"}).fullscreen);
+}
+
+TEST(CliAppTest, WindowedFlag) {
+  const auto opts = parseArgs({"firelight", "--windowed"});
+  EXPECT_EQ(opts.action, CliAction::RunGui);
+  EXPECT_TRUE(opts.windowed);
+  EXPECT_FALSE(opts.fullscreen);
+}
+
+TEST(CliAppTest, FullscreenAndWindowedConflict) {
+  const auto opts = parseArgs({"firelight", "--fullscreen", "--windowed"});
+  EXPECT_EQ(opts.action, CliAction::Exit);
+  EXPECT_NE(opts.exitCode, 0);
+}
+
+TEST(CliAppTest, StartupRouteParses) {
+  const auto opts = parseArgs({"firelight", "--route", "/settings/appearance"});
+  EXPECT_EQ(opts.action, CliAction::RunGui);
+  EXPECT_EQ(opts.startupRoute, "/settings/appearance");
 }
 
 TEST(CliAppTest, UnknownOptionExitsNonZero) {

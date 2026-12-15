@@ -12,8 +12,12 @@ CliOptions parseCli(int argc, char **argv) {
   app.allow_windows_style_options(false);
   app.set_version_flag("--version", std::string("Firelight ") + FL_VERSION);
 
+  auto *fullscreenFlag = app.add_flag("-f,--fullscreen", opts.fullscreen, "Start in fullscreen");
+  app.add_flag("--windowed", opts.windowed, "Start windowed (overrides a saved fullscreen preference)")
+      ->excludes(fullscreenFlag);
   app.add_flag("-v,--verbose", opts.verbose, "Enable debug logging");
   app.add_flag("--portable", opts.portable, "Store all data next to the executable");
+  app.add_option("--route", opts.startupRoute, "Open this route on startup instead of /library")->type_name("PATH");
   app.add_option("--config-dir", opts.configDir, "Use this directory for all app data")->type_name("DIR");
 
   try {

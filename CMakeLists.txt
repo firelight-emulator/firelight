@@ -136,7 +136,6 @@ file(GLOB OLD_QML_FILES
         qml/*.qml
         qml/components/achievements/*.qml
         qml/components/activity/*.qml
-        qml/components/navigation/*.qml
         qml/components/transitions/*.qml
         qml/components/rewind/*.qml
         qml/components/library/*.qml
@@ -156,7 +155,7 @@ set_source_files_properties(qml/Constants.qml PROPERTIES QT_QML_SINGLETON_TYPE T
 set_source_files_properties(qml/ColorPalette.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/AppStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(qml/AppearanceSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/guests/LegacyPlay.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(firelight_old_qml STATIC)
 
@@ -214,6 +213,9 @@ add_library(firelight_lib
         src/app/saves/gui/savefile_list_model.cpp
         src/app/rcheevos/ra_client.cpp
         src/gui/eventhandlers/window_resize_handler.cpp
+        src/gui/eventhandlers/windows_frame_filter.cpp
+        src/gui/eventhandlers/windows_frame_filter.hpp
+        src/cli/startup_options.hpp
         src/app/achievements/gui/achievement_list_model.cpp
         src/app/achievements/gui/achievement_list_sort_filter_model.cpp
         src/gui/router.cpp
@@ -292,7 +294,7 @@ target_include_directories(firelight_lib PRIVATE ${CMAKE_SOURCE_DIR}/libs/fireli
 target_link_directories(firelight_lib PUBLIC ${FFMPEG_LIBRARY_DIRS} ${CMAKE_SOURCE_DIR}/lib/discord_social_sdk/lib/debug)
 
 if (WIN32)
-    target_link_libraries(firelight_lib PUBLIC mingw32)
+    target_link_libraries(firelight_lib PUBLIC mingw32 dwmapi)
 endif ()
 
 target_link_libraries(firelight_lib PUBLIC

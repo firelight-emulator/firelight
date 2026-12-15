@@ -17,6 +17,9 @@ struct CliOptions {
 
   bool verbose = false;
   bool portable = false;
+  bool fullscreen = false;
+  bool windowed = false;
+  std::string startupRoute;
 
   /// Empty uses the platform's default folders
   std::string configDir;

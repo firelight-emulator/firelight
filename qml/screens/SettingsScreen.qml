@@ -26,8 +26,8 @@ Pane {
         // anchors.rightMargin: 40
         // anchors.top: headerBar.bottom
         anchors.fill: parent
-        menuItems: ["Appearance", "Directories", "Controllers", "Achievements", "Audio / Video", "About"]
-        pages: [appearanceSettings, directorySettings, controllerSettings, retroAchievementSettings, videoSettings, about]
+        menuItems: ["Directories", "Controllers", "Achievements", "About"]
+        pages: [directorySettings, controllerSettings, retroAchievementSettings, about]
     }
 
     Component {
@@ -38,12 +38,6 @@ Pane {
 
 
     Component {
-        id: appearanceSettings
-
-        AppearanceSettingsPage {
-        }
-    }
-    Component {
         id: directorySettings
 
         DirectorySettings {
@@ -53,12 +47,6 @@ Pane {
         id: controllerSettings
 
         ControllerSettings {
-        }
-    }
-    Component {
-        id: videoSettings
-
-        VideoSettings {
         }
     }
     Component {

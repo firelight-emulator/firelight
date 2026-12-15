@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QMLFirelightOld as Old
 
 // Recently visited screens are kept alive in an LRU cache so navigating back returns to a page exactly
 // as it was left (scroll position, selection, sub-tab). StackView never destroys items it didn't create
@@ -29,7 +30,47 @@ StackView {
 
     // Route pattern -> screen Component. Params (Router.params) are passed as initial properties, so a
     // pattern's :name captures must match the screen's property names
-    readonly property var routes: ({})
+    readonly property var routes: ({
+            "/library": guestLibraryComponent,
+            "/controllers": guestControllersComponent,
+            "/shop": guestShopComponent,
+            "/shop/mods/:modId": guestShopItemComponent,
+            "/settings": guestSettingsComponent,
+            "/activity": guestActivityComponent
+        })
+
+    // TODO
+    Component {
+        id: guestLibraryComponent
+        Old.GuestLibraryPage {}
+    }
+
+    Component {
+        id: guestControllersComponent
+        Old.GuestControllersPage {}
+    }
+
+    Component {
+        id: guestShopComponent
+        Old.ShopLandingPage {
+            model: shop_item_model
+        }
+    }
+
+    Component {
+        id: guestShopItemComponent
+        Old.ShopItemPage {}
+    }
+
+    Component {
+        id: guestSettingsComponent
+        Old.GuestSettingsScreen {}
+    }
+
+    Component {
+        id: guestActivityComponent
+        Old.ActivityPage {}
+    }
 
     Component {
         id: notFoundComponent
