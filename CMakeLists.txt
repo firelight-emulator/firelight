@@ -96,7 +96,8 @@ qt6_standard_project_setup(REQUIRES 6.11)
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
 #add_compile_definitions(QT_QML_DEBUG)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #set(QT_VERSION_MAJOR 6)
 
 #include(${CMAKE_SOURCE_DIR}/libs/qwindowkit/CMakeLists.txt)

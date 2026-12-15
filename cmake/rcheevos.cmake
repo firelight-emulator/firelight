@@ -4,8 +4,6 @@ project(rcheevos)
 add_compile_definitions(RC_DISABLE_LUA)
 #add_compile_definitions(RC_CLIENT_SUPPORTS_EXTERNAL)
 
-set(CMAKE_CXX_STANDARD 20)
-
 set(RCHEEVOS_SRC_DIR ${CMAKE_SOURCE_DIR}/libs/rcheevos/src)
 
 file(GLOB RCHEEVOS_SOURCES CONFIGURE_DEPENDS

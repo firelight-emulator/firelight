@@ -1,5 +1,4 @@
 cmake_minimum_required(VERSION 3.22.1)
-set(CMAKE_CXX_STANDARD 20)
 
 find_package(Qt6 REQUIRED COMPONENTS Core)
 find_package(SDL2 REQUIRED)
