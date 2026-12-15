@@ -1,4 +1,3 @@
-// TODO: NEEDS REVIEW
 import QtQuick
 import Firelight 1.0
 import QMLFirelightOld as Old
