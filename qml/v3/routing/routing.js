@@ -7,7 +7,7 @@ var ROUTES = [
     { pattern: "/controllers" },
     { pattern: "/shop" },
     { pattern: "/shop/mods/:modId", stacksOn: "/shop" },
-    { pattern: "/settings" },
+    { pattern: "/settings", ownsSubtree: true },
     { pattern: "/activity" }
 ];
 

@@ -35,7 +35,7 @@ StackView {
             "/controllers": guestControllersComponent,
             "/shop": guestShopComponent,
             "/shop/mods/:modId": guestShopItemComponent,
-            "/settings": guestSettingsComponent,
+            "/settings": settingsComponent,
             "/activity": guestActivityComponent
         })
 
@@ -63,8 +63,8 @@ StackView {
     }
 
     Component {
-        id: guestSettingsComponent
-        Old.GuestSettingsScreen {}
+        id: settingsComponent
+        SettingsScreen {}
     }
 
     Component {
