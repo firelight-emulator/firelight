@@ -10,6 +10,10 @@ void LibraryEntryItem::setEntryId(const int entryId) {
     m_entryId = entryId;
     emit entryIdChanged();
 
+    if (m_entryId < 1) {
+      return;
+    }
+
     const auto entry = getUserLibrary()->getEntry(m_entryId);
     if (!entry) {
       return;

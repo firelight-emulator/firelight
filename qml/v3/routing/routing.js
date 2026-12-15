@@ -2,7 +2,14 @@
 
 // `stacksOn` marks a drill-down that pushes over its parent; `ownsSubtree` marks a screen that handles
 // its own sub-paths internally (the top-level view doesn't change as you move within it)
-var ROUTES = [];
+var ROUTES = [
+    { pattern: "/library" },
+    { pattern: "/controllers" },
+    { pattern: "/shop" },
+    { pattern: "/shop/mods/:modId", stacksOn: "/shop" },
+    { pattern: "/settings" },
+    { pattern: "/activity" }
+];
 
 // Per-pair page transitions. A rule matches one concrete move (fromPath -> toPath); either side may
 // be "*". `preset` names an enter/exit pair in the PageTransitions catalog. Both directions are

@@ -24,9 +24,11 @@
 #include "app/saves/gui/suspend_points_item.hpp"
 #include "cli/cli_app.hpp"
 #include "cli/data_dirs.hpp"
+#include "cli/startup_options.hpp"
 #include "gui/EventEmitter.h"
 #include "gui/eventhandlers/input_method_detection_handler.hpp"
 #include "gui/eventhandlers/window_resize_handler.hpp"
+#include "gui/eventhandlers/windows_frame_filter.hpp"
 #include "gui/filesystem_utils.hpp"
 #include "gui/focus/focus_navigator.hpp"
 #include "gui/focus_info.hpp"
@@ -47,8 +49,8 @@
 
 #include <firelight/activity/sqlite_activity_log.hpp>
 #include <firelight/controls/session_port_setup_source.hpp>
-#include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/input/input_service_impl.hpp>
+#include <firelight/input/keyboard_input_handler.hpp>
 #include <firelight/input/sdl_devices.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
@@ -71,8 +73,8 @@
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
-#include <input/gui/input_mappings_model.hpp>
 #include <input/controller_settings_applier.hpp>
+#include <input/gui/input_mappings_model.hpp>
 #include <input/input_settings_applier.hpp>
 #include <input/session_input.hpp>
 #include <libs/firelight/saves/src/firelight/saves/save_manager_impl.hpp>
@@ -81,6 +83,8 @@
 #include <unistd.h>
 
 Q_IMPORT_QML_PLUGIN(QMLFirelightOldPlugin)
+
+constexpr int EXIT_ROOT_OBJECT_FAILED = 3;
 
 int main(int argc, char *argv[]) {
   // SDL_setenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "5000", true);
@@ -402,8 +406,7 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty("ImageUtils", new firelight::gui::ImageUtils());
   engine.rootContext()->setContextProperty("EventEmitter",
                                            new firelight::gui::EventEmitter());
-  engine.rootContext()->setContextProperty("Router",
-                                           new firelight::gui::Router());
+  engine.rootContext()->setContextProperty("OldRouter", new firelight::gui::Router());
   engine.rootContext()->setContextProperty("achievement_manager", &raClient);
   engine.rootContext()->setContextProperty("platform_model",
                                            &platformListModel);
@@ -435,10 +438,27 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty("InputMethodManager",
                                            inputMethodDetectionHandler);
 
+  auto *frameFilter = new WindowsFrameFilter();
+  app.installNativeEventFilter(frameFilter);
+  engine.rootContext()->setContextProperty("WindowFrame", frameFilter);
+
+  firelight::cli::StartupOptions::Data startupData;
+  startupData.fullscreenOverride = cliOptions.fullscreen ? 1 : (cliOptions.windowed ? 0 : -1);
+  startupData.startupRoute = QString::fromStdString(cliOptions.startupRoute);
+  engine.rootContext()->setContextProperty("StartupOptions",
+                                           new firelight::cli::StartupOptions(std::move(startupData)));
+
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-      []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
-  engine.loadFromModule("QMLFirelightOld", "Main3");
+      []() { QCoreApplication::exit(EXIT_ROOT_OBJECT_FAILED); }, Qt::QueuedConnection);
+  engine.loadFromModule("QMLFirelight", "Main4");
+
+  // objectCreationFailed only queues an exit, so without this the startup below
+  // runs on a null root object and crashes before the exit is delivered
+  if (engine.rootObjects().isEmpty()) {
+    spdlog::error("The QML root object failed to load");
+    return EXIT_ROOT_OBJECT_FAILED;
+  }
 
   QObject *rootObject = engine.rootObjects().value(0);
   auto window = qobject_cast<QQuickWindow *>(rootObject);
