@@ -6,7 +6,10 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <rc_api_request.h>
+#include <rc_api_runtime.h>
+#include <rc_error.h>
 #include <rcheevos_gateway.hpp>
+#include <thread>
 
 namespace firelight::achievements {
 
@@ -14,6 +17,10 @@ namespace {
 const std::string URL = "https://retroachievements.org/dorequest.php";
 const std::string CONTENT_TYPE = "application/x-www-form-urlencoded";
 constexpr int64_t SESSION_ID = 1;
+constexpr int64_t ONE_HOUR = 60 * 60;
+constexpr int64_t FIFTEEN_DAYS = 15 * 24 * ONE_HOUR;
+constexpr unsigned FOURTEEN_DAYS = 14 * 24 * ONE_HOUR;
+constexpr std::chrono::milliseconds RETRY_INTERVAL{100};
 
 nlohmann::json parse(const HttpResponse &response) { return nlohmann::json::parse(response.body, nullptr, false); }
 } // namespace
@@ -202,10 +209,96 @@ TEST_F(GatewayTest, SyncThatReachesTheServerBringsItBackOnline) {
   EXPECT_EQ(server.requests(ServerCall::Ping).size(), 1u);
 }
 
+TEST_F(GatewayTest, SyncSendsHowLongAgoTheUnlockWas) {
+  goOffline();
+  send("awardachievement", {{"a", std::to_string(FIRST_CORE)}, {"h", "0"}, {"m", GAME_HASH}});
+  log.backdate(1, ONE_HOUR);
+  server.reconnect();
+
+  gateway.sync();
+
+  ASSERT_TRUE(server.waitForAwards(1));
+  const auto age = server.awards().at(0).secondsSinceUnlock;
+  ASSERT_TRUE(age.has_value());
+  EXPECT_GE(*age, ONE_HOUR);
+  EXPECT_LT(*age, ONE_HOUR + 60);
+}
+
+TEST_F(GatewayTest, SyncDatesAnUnlockNoFurtherBackThanTheServerAccepts) {
+  goOffline();
+  send("awardachievement", {{"a", std::to_string(FIRST_CORE)}, {"h", "0"}, {"m", GAME_HASH}});
+  log.backdate(1, FIFTEEN_DAYS);
+  server.reconnect();
+
+  gateway.sync();
+
+  ASSERT_TRUE(server.waitForAwards(1));
+  EXPECT_EQ(server.awards().at(0).secondsSinceUnlock, FOURTEEN_DAYS);
+}
+
+TEST_F(GatewayTest, UnlockTheServerCouldNotTakeIsSentAgainAfterAWhile) {
+  RcheevosGateway retrying{server, credentials, cache, log, RETRY_INTERVAL};
+  server.respondTo(ServerCall::AwardAchievement,
+                   {429, R"({"Success":false,"Error":"Too Many Attempts","Status":429})"});
+  log.leaveUnsettled(true);
+  retrying.post(URL, body("awardachievement", {{"a", std::to_string(FIRST_CORE)}, {"h", "0"}, {"m", GAME_HASH}}),
+                CONTENT_TYPE, SESSION_ID, [](const HttpResponse &) {});
+  retrying.sync();
+  ASSERT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 2));
+
+  log.leaveUnsettled(false);
+
+  EXPECT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 3));
+}
+
+TEST_F(GatewayTest, SenderRestsOnceTheResentUnlockIsTaken) {
+  RcheevosGateway retrying{server, credentials, cache, log, RETRY_INTERVAL};
+  log.leaveUnsettled(true);
+  retrying.post(URL, body("awardachievement", {{"a", std::to_string(FIRST_CORE)}, {"h", "0"}, {"m", GAME_HASH}}),
+                CONTENT_TYPE, SESSION_ID, [](const HttpResponse &) {});
+  retrying.sync();
+  ASSERT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 2));
+  log.leaveUnsettled(false);
+  ASSERT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 3));
+  const auto reads = log.unsentReads();
+
+  std::this_thread::sleep_for(RETRY_INTERVAL * 3);
+
+  EXPECT_LT(log.unsentReads(), reads + 5);
+}
+
+TEST_F(GatewayTest, UnlockRefusedForItsSignInWaitsForTheNextSignIn) {
+  RcheevosGateway retrying{server, credentials, cache, log, RETRY_INTERVAL};
+  server.respondTo(
+      ServerCall::AwardAchievement,
+      {401,
+       R"({"Success":false,"Status":401,"Code":"invalid_credentials","Error":"Invalid user/token combination."})"});
+  log.leaveUnsettled(true);
+  retrying.post(URL, body("awardachievement", {{"a", std::to_string(FIRST_CORE)}, {"h", "0"}, {"m", GAME_HASH}}),
+                CONTENT_TYPE, SESSION_ID, [](const HttpResponse &) {});
+  retrying.sync();
+  ASSERT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 2));
+
+  std::this_thread::sleep_for(RETRY_INTERVAL * 3);
+
+  EXPECT_EQ(server.requests(ServerCall::AwardAchievement).size(), 2u);
+}
+
 TEST_F(GatewayTest, OfflinePingSucceeds) {
   goOffline();
 
   EXPECT_EQ(parse(send("ping"))["Success"], true);
+}
+
+TEST_F(GatewayTest, OfflineLeaderboardEntryReplyIsOneRcheevosAccepts) {
+  goOffline();
+  const auto reply = send("submitlbentry", {{"i", "1"}, {"s", "-100"}});
+
+  const rc_api_server_response_t response{reply.body.c_str(), reply.body.size(), reply.status};
+  rc_api_submit_lboard_entry_response_t parsed;
+  EXPECT_EQ(rc_api_process_submit_lboard_entry_server_response(&parsed, &response), RC_OK);
+  EXPECT_EQ(parsed.submitted_score, -100);
+  rc_api_destroy_submit_lboard_entry_response(&parsed);
 }
 
 TEST_F(GatewayTest, OfflineLeaderboardEntrySucceeds) {

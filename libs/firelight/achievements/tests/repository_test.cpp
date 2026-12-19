@@ -369,6 +369,15 @@ TEST_F(RepositoryTest, ResultForAnUnknownEntryIsIgnored) {
   EXPECT_FALSE(repository().recordResult(12345, {200, R"({"Success":true,"Score":1,"SoftcoreScore":1})"}));
 }
 
+TEST_F(RepositoryTest, UnlockOnAConsoleTheServerNoLongerSupportsIsSettled) {
+  const auto entry = logUnlock(awardRequest(FIRST_CORE, true));
+  ASSERT_TRUE(entry.has_value());
+
+  EXPECT_TRUE(
+      repository().recordResult(*entry, {403, R"({"Success":false,"Status":403,"Code":"unsupported_system",)"
+                                              R"("Error":"Cannot unlock achievements for unsupported console."})"}));
+}
+
 TEST_F(RepositoryTest, RefusedUnlockIsSettled) {
   const auto entry = logUnlock(awardRequest(FIRST_CORE, true));
   ASSERT_TRUE(entry.has_value());
@@ -407,6 +416,12 @@ TEST_F(UnsettledUnlockTest, BannedAccountLeavesItUnsent) {
   ASSERT_EQ(reply.status, 403);
 
   EXPECT_FALSE(answerWith(reply));
+  expectStillUnsent();
+}
+
+TEST_F(UnsettledUnlockTest, BlockedClientLeavesItUnsent) {
+  EXPECT_FALSE(answerWith(
+      {403, R"({"Success":false,"Status":403,"Code":"unsupported_client","Error":"This client is not supported."})"}));
   expectStillUnsent();
 }
 
@@ -508,6 +523,41 @@ TEST_F(OfflineScoreTest, UnlockInBothModesCountsOnceAsHardcore) {
   signInAndLoad();
   const auto casual = awardRequest(FIRST_CORE, false);
   const auto hardcore = awardRequest(FIRST_CORE, true);
+
+  logUnlock(casual);
+  logUnlock(hardcore);
+
+  expectSameAsTheServerAfter({casual, hardcore});
+}
+
+TEST_F(OfflineScoreTest, HardcoreUnlockOfOneTheServerKeptAsCasualMovesItsPoints) {
+  askAndSave(passwordSignInRequest());
+  askAndSave(gameDataRequest());
+  server.allowHardcore(false);
+  sendUnlock(awardRequest(FIRST_CORE, true));
+  letASecondPass();
+  askAndSave(sessionRequest());
+  server.allowHardcore(true);
+  const auto hardcore = awardRequest(FIRST_CORE, true);
+
+  logUnlock(hardcore);
+
+  expectSameAsTheServerAfter({hardcore});
+}
+
+TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnFile) {
+  GameBuilder(server, GAME_ID).hash(OTHER_HASH);
+  askAndSave(passwordSignInRequest());
+  askAndSave(gameDataRequest());
+  askAndSave(gameDataRequest(OTHER_HASH));
+  askAndSave(sessionRequest());
+  server.allowHardcore(false);
+  sendUnlock(awardRequest(FIRST_CORE, true));
+  letASecondPass();
+  askAndSave(sessionRequest(OTHER_HASH));
+  server.allowHardcore(true);
+  const auto casual = awardRequest(SECOND_CORE, false);
+  const auto hardcore = awardRequest(FIRST_CORE, true, OTHER_HASH);
 
   logUnlock(casual);
   logUnlock(hardcore);

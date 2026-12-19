@@ -93,6 +93,24 @@ nlohmann::json achievementJson(const FakeAchievement &achievement) {
           {"BadgeLockedURL", std::format("https://media.retroachievements.org/Badge/{}_lock.png", badge)}};
 }
 
+nlohmann::json warningAchievementJson() {
+  return {{"ID", WARNING_ACHIEVEMENT_ID},
+          {"Title", "Warning: Unknown Emulator"},
+          {"Description", "Hardcore unlocks cannot be earned using this emulator."},
+          {"Flags", 3},
+          {"Points", 0},
+          {"MemAddr", "1=1.300."},
+          {"Author", ""},
+          {"BadgeName", "00000"},
+          {"Created", CREATED_AT},
+          {"Modified", CREATED_AT},
+          {"Type", nullptr},
+          {"Rarity", 0.0},
+          {"RarityHardcore", 0.0},
+          {"BadgeURL", "https://media.retroachievements.org/Badge/00000.png"},
+          {"BadgeLockedURL", "https://media.retroachievements.org/Badge/00000_lock.png"}};
+}
+
 } // namespace
 
 std::map<std::string, std::string> parseForm(const std::string &body) {
@@ -189,6 +207,26 @@ void FakeRaServer::expireToken(const std::string &username) {
 void FakeRaServer::ban(const std::string &username) {
   const std::lock_guard lock(m_mutex);
   m_users.at(userKey(username)).banned = true;
+}
+
+void FakeRaServer::allowHardcore(const bool allowed) {
+  const std::lock_guard lock(m_mutex);
+  m_hardcoreAllowed = allowed;
+}
+
+void FakeRaServer::resetUnlock(const std::string &username, const unsigned achievementId) {
+  const std::lock_guard lock(m_mutex);
+  auto &unlocks = m_unlocks[userKey(username)];
+  const auto it = unlocks.find(achievementId);
+  if (it == unlocks.end()) {
+    return;
+  }
+
+  auto &user = m_users.at(userKey(username));
+  const auto found = find(achievementId);
+  const auto points = found.achievement ? found.achievement->points : 0;
+  (it->second.hardcore ? user.score : user.softcoreScore) -= points;
+  unlocks.erase(it);
 }
 
 FakeUser FakeRaServer::user(const std::string &username) const {
@@ -423,6 +461,10 @@ HttpResponse FakeRaServer::achievementSets(const ReceivedRequest &request) const
                     {"Achievements", achievements},
                     {"Leaderboards", nlohmann::json::array()}});
   }
+  if (!m_hardcoreAllowed && !sets.empty()) {
+    auto &first = sets[0]["Achievements"];
+    first.insert(first.begin(), warningAchievementJson());
+  }
 
   return reply(200, {{"Success", true},
                      {"GameId", game->id},
@@ -455,6 +497,9 @@ HttpResponse FakeRaServer::startSession(const ReceivedRequest &request) {
       }
     }
   }
+  if (!m_hardcoreAllowed) {
+    softcoreUnlocks.push_back({{"ID", WARNING_ACHIEVEMENT_ID}, {"When", unixNow()}});
+  }
 
   return reply(200, {{"Success", true},
                      {"HardcoreUnlocks", hardcoreUnlocks},
@@ -464,9 +509,9 @@ HttpResponse FakeRaServer::startSession(const ReceivedRequest &request) {
 
 HttpResponse FakeRaServer::awardAchievement(const ReceivedRequest &request) {
   const auto id = static_cast<unsigned>(std::strtoul(request.param("a").c_str(), nullptr, 10));
-  const bool hardcore = request.param("h") == "1";
+  const bool asked = request.param("h") == "1";
 
-  ReceivedAward award{.achievementId = id, .hardcore = hardcore, .hash = request.param("m")};
+  ReceivedAward award{.achievementId = id, .hardcore = asked, .hash = request.param("m")};
   if (request.params.contains("o")) {
     award.secondsSinceUnlock = static_cast<unsigned>(std::strtoul(request.param("o").c_str(), nullptr, 10));
   }
@@ -477,6 +522,7 @@ HttpResponse FakeRaServer::awardAchievement(const ReceivedRequest &request) {
     return reply(200, {{"Success", false}, {"Error", "Achievement not found"}});
   }
 
+  const bool hardcore = asked && m_hardcoreAllowed;
   auto &user = m_users.at(userKey(request.param("u")));
   auto &unlocks = m_unlocks[userKey(user.username)];
   const auto points = found.achievement->points;

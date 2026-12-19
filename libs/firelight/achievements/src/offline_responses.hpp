@@ -8,6 +8,7 @@ namespace firelight::achievements {
 
 HttpResponse generateStartSessionResponse(const Request &request, const IReplyCache &replyCache, const IUnlockLog &log);
 HttpResponse generateAwardAchievementResponse(const Request &request, const IReplyCache &replyCache, const IUnlockLog &log);
+HttpResponse generateLeaderboardEntryResponse(const Request &request);
 HttpResponse generateGenericSuccessResponse(const Request &request);
 
 }

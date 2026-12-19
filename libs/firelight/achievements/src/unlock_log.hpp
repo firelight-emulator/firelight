@@ -16,8 +16,13 @@ struct LoggedUnlock {
   bool hardcore = false;
   bool demoted = false;
   bool sent = false;
+  int64_t sentAt = 0;
   int64_t unlockedAt = 0;
 };
+
+inline bool isNewerThanReply(const LoggedUnlock &entry, const std::optional<int64_t> &replySavedAt) {
+  return !entry.sent || !replySavedAt || entry.sentAt >= *replySavedAt;
+}
 
 class IUnlockLog {
 public:

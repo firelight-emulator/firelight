@@ -87,7 +87,7 @@ bool isWorthSaving(const RequestType type, const int status, const nlohmann::jso
 
 // Returns false if the reply was something like invalid sign in and not an actual rejection
 bool settlesTheUnlock(const int status, const nlohmann::json &body) {
-  if (status <= 0 || status >= 500 || status == 401 || status == 403 || status == 429) {
+  if (status <= 0 || status >= 500 || status == 401 || status == 429) {
     return false;
   }
   if (!body.is_object() || !body.contains("Success") || !body["Success"].is_boolean()) {
@@ -95,6 +95,11 @@ bool settlesTheUnlock(const int status, const nlohmann::json &body) {
   }
 
   const auto code = textIn(body, "Code");
+  if (status == 403) {
+    // The other 403s are about the account or the client, and can pass once that's sorted out. This one is about the
+    // achievement's console, and would hold up every entry behind it
+    return code == "unsupported_system";
+  }
   return code != "expired_token" && code != "invalid_credentials" && code != "access_denied";
 }
 
@@ -115,6 +120,19 @@ std::optional<HttpResponse> findReply(const SQLite::Database &db, const ReplyKey
   return HttpResponse{.status = query.getColumn(0).getInt(), .body = query.getColumn(1).getString()};
 }
 
+std::optional<int64_t> findSavedAt(const SQLite::Database &db, const ReplyKey &key) {
+  SQLite::Statement query(db, "SELECT received_at FROM server_replies "
+                              "WHERE type = :type AND username = :username AND file_hash = :file_hash");
+  query.bind(":type", key.type);
+  query.bind(":username", key.username);
+  query.bind(":file_hash", key.fileHash);
+
+  if (!query.executeStep()) {
+    return std::nullopt;
+  }
+  return query.getColumn(0).getInt64();
+}
+
 nlohmann::json savedBody(const SQLite::Database &db, const ReplyKey &key) {
   const auto reply = findReply(db, key);
   return reply ? nlohmann::json::parse(reply->body, nullptr, false) : nlohmann::json{};
@@ -125,7 +143,7 @@ enum class Entries { Unrefused, Unsent };
 std::vector<LoggedUnlock> readLog(SQLite::Database &db, const std::string &username,
                                   const Entries entries = Entries::Unrefused) {
   SQLite::Statement query(db, std::string("SELECT id, achievement_id, file_hash, hardcore, demoted_at IS NOT NULL, "
-                                          "sent_at IS NOT NULL, unlocked_at FROM unlock_log "
+                                          "sent_at, unlocked_at FROM unlock_log "
                                           "WHERE username = :username AND ") +
                                   (entries == Entries::Unsent ? "sent_at IS NULL" : "result IS NULL") + " ORDER BY id");
   query.bind(":username", username);
@@ -137,48 +155,58 @@ std::vector<LoggedUnlock> readLog(SQLite::Database &db, const std::string &usern
                        .fileHash = query.getColumn(2).getString(),
                        .hardcore = query.getColumn(3).getInt() != 0,
                        .demoted = query.getColumn(4).getInt() != 0,
-                       .sent = query.getColumn(5).getInt() != 0,
+                       .sent = !query.getColumn(5).isNull(),
+                       .sentAt = query.getColumn(5).getInt64(),
                        .unlockedAt = query.getColumn(6).getInt64()});
   }
   return unlocks;
 }
 
-std::map<uint32_t, UnlockState> loggedUnlocks(SQLite::Database &db, const std::string &username) {
-  std::map<uint32_t, UnlockState> unlocks;
-  for (const auto &unlock : readLog(db, username)) {
-    auto &state = unlocks[unlock.achievementId];
-    const auto mode = unlock.hardcore && !unlock.demoted ? Mode::Hardcore : Mode::Casual;
-
-    if (unlock.sent) {
-      state.known = std::max(state.known, mode);
-    } else {
-      state.unsent = std::max(state.unsent, mode);
-      state.fileHash = unlock.fileHash;
-    }
-  }
-  return unlocks;
-}
+Mode modeOf(const LoggedUnlock &unlock) { return unlock.hardcore && !unlock.demoted ? Mode::Hardcore : Mode::Casual; }
 
 // Mirrors what the server does once the unsent unlocks reach it: an achievement counts once, and a hardcore unlock of
 // one the server only had in casual moves its points from the casual score to the hardcore one
 Scores offlineScores(SQLite::Database &db, const std::string &username, Scores scores) {
-  auto unlocks = loggedUnlocks(db, username);
+  const auto log = readLog(db, username);
+
+  std::map<uint32_t, UnlockState> unlocks;
+  for (const auto &unlock : log) {
+    if (!unlock.sent) {
+      auto &state = unlocks[unlock.achievementId];
+      state.unsent = std::max(state.unsent, modeOf(unlock));
+      state.fileHash = unlock.fileHash;
+    }
+  }
 
   std::set<std::string> fileHashes;
   for (const auto &state : unlocks | std::views::values) {
-    if (state.unsent != Mode::None) {
-      fileHashes.insert(state.fileHash);
-    }
+    fileHashes.insert(state.fileHash);
   }
 
   std::map<uint32_t, int64_t> points;
   for (const auto &fileHash : fileHashes) {
-    const auto session = savedBody(db, {std::string(SESSION), username, fileHash});
+    const auto unsentIn = [&](const uint32_t id) -> UnlockState * {
+      const auto it = unlocks.find(id);
+      return it != unlocks.end() && it->second.fileHash == fileHash ? &it->second : nullptr;
+    };
+
+    // What the server already has comes from the saved session, plus whatever was sent since it was saved
+    const ReplyKey sessionKey{std::string(SESSION), username, fileHash};
+    const auto session = savedBody(db, sessionKey);
     for (const auto &[list, mode] :
          {std::pair{"HardcoreUnlocks", Mode::Hardcore}, std::pair{"Unlocks", Mode::Casual}}) {
       for (const auto &unlock : listIn(session, list)) {
-        if (const auto it = unlocks.find(static_cast<uint32_t>(numberIn(unlock, "ID"))); it != unlocks.end()) {
-          it->second.known = std::max(it->second.known, mode);
+        if (auto *state = unsentIn(static_cast<uint32_t>(numberIn(unlock, "ID")))) {
+          state->known = std::max(state->known, mode);
+        }
+      }
+    }
+
+    const auto sessionSavedAt = findSavedAt(db, sessionKey);
+    for (const auto &unlock : log) {
+      if (unlock.sent && isNewerThanReply(unlock, sessionSavedAt)) {
+        if (auto *state = unsentIn(unlock.achievementId)) {
+          state->known = std::max(state->known, modeOf(unlock));
         }
       }
     }
@@ -328,6 +356,21 @@ std::optional<HttpResponse> SqliteAchievementRepository::getResponse(const Reque
     return findReply(*m_db, *key);
   } catch (const std::exception &e) {
     spdlog::error("Failed to retrieve server response: {}", e.what());
+    return std::nullopt;
+  }
+}
+
+std::optional<int64_t> SqliteAchievementRepository::savedAt(const Request &request) const {
+  const auto key = keyOf(request);
+  if (!key) {
+    return std::nullopt;
+  }
+
+  const std::lock_guard lock(m_mutex);
+  try {
+    return findSavedAt(*m_db, *key);
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to retrieve when a server response was saved: {}", e.what());
     return std::nullopt;
   }
 }

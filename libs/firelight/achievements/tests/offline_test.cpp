@@ -246,6 +246,21 @@ TEST_F(SyncTest, SyncStopsAtAnUnlockTheServerCannotTakeYet) {
   EXPECT_EQ(service().unsentUnlocks(), 2u);
 }
 
+TEST_F(SyncTest, SyncGoesPastAnUnlockTheServerWillNeverTake) {
+  startGame();
+  dropConnectionAndUnlock(FIRST_CORE);
+  unlock(SECOND_CORE);
+  server.reconnect();
+  server.respondTo(ServerCall::AwardAchievement,
+                   {403, R"({"Success":false,"Status":403,"Code":"unsupported_system",)"
+                         R"("Error":"Cannot unlock achievements for unsupported console."})"});
+
+  service().syncNow();
+
+  ASSERT_TRUE(server.waitForRequests(ServerCall::AwardAchievement, 2));
+  EXPECT_TRUE(waitUntil([&] { return service().unsentUnlocks() == 0; }));
+}
+
 TEST_F(SyncTest, UnsentUnlocksSurviveARestart) {
   startGame();
   dropConnectionAndUnlock(FIRST_CORE);

@@ -17,6 +17,7 @@ public:
   /// ----- Reply cache -----
   void saveResponse(const Request &request, const HttpResponse &response) override;
   std::optional<HttpResponse> getResponse(const Request &request) const override;
+  std::optional<int64_t> savedAt(const Request &request) const override;
   HttpResponse createLoginResponse(const std::string &username, const std::string &token) const override;
 
   /// ----- Unlock log -----

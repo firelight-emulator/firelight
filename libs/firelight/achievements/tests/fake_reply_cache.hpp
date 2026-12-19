@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -25,7 +27,19 @@ public:
     m_savedTypes.push_back(request.type);
     if (const auto key = keyOf(request); key && worthKeeping(request.type, response)) {
       m_saved[*key] = response;
+      m_savedAt[*key] =
+          std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     }
+  }
+
+  std::optional<int64_t> savedAt(const Request &request) const override {
+    const std::lock_guard lock(m_mutex);
+    const auto key = keyOf(request);
+    if (!key) {
+      return std::nullopt;
+    }
+    const auto it = m_savedAt.find(*key);
+    return it == m_savedAt.end() ? std::nullopt : std::optional(it->second);
   }
 
   std::optional<HttpResponse> getResponse(const Request &request) const override {
@@ -102,6 +116,7 @@ private:
 
   mutable std::mutex m_mutex;
   std::map<Key, HttpResponse> m_saved;
+  std::map<Key, int64_t> m_savedAt;
   std::vector<RequestType> m_savedTypes;
   mutable std::vector<std::pair<std::string, std::string>> m_loginReplays;
 };

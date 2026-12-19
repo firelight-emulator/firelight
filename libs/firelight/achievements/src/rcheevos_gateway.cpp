@@ -47,6 +47,8 @@ const std::string FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 
 bool isAnswer(const HttpResponse &response) { return response.status > 0 && response.status < 500; }
 
+constexpr int64_t MAX_UNLOCK_AGE = 14 * 24 * 60 * 60;
+
 int64_t unixNow() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -58,7 +60,8 @@ std::optional<Request> awardRequestFor(const Credentials &credentials, const Log
       .achievement_id = entry.achievementId,
       .hardcore = entry.hardcore && !entry.demoted ? 1u : 0u,
       .game_hash = entry.fileHash.c_str(),
-      .seconds_since_unlock = static_cast<uint32_t>(std::max<int64_t>(0, unixNow() - entry.unlockedAt))};
+      .seconds_since_unlock =
+          static_cast<uint32_t>(std::clamp<int64_t>(unixNow() - entry.unlockedAt, 0, MAX_UNLOCK_AGE))};
 
   rc_api_request_t built{};
   std::optional<Request> request;
@@ -75,8 +78,10 @@ std::optional<Request> awardRequestFor(const Credentials &credentials, const Log
 
 }
 
-RcheevosGateway::RcheevosGateway(IHttpClient &httpClient, ICredentialStore &credentialStore, IReplyCache &replyCache, IUnlockLog &unlockLog)
-    : m_httpClient(httpClient), m_credentialStore(credentialStore), m_replyCache(replyCache), m_log(unlockLog), m_thread([this](const std::stop_token& stopToken) { run(stopToken); }) {
+RcheevosGateway::RcheevosGateway(IHttpClient &httpClient, ICredentialStore &credentialStore, IReplyCache &replyCache,
+                                 IUnlockLog &unlockLog, const std::chrono::milliseconds checkInterval)
+    : m_httpClient(httpClient), m_credentialStore(credentialStore), m_replyCache(replyCache), m_log(unlockLog),
+      m_checkInterval(checkInterval), m_thread([this](const std::stop_token &stopToken) { run(stopToken); }) {
   // No session is running yet, so any unsent hardcore unlock is from one that ended without demoting it, like a crash
   m_log.demoteAll();
 }
@@ -136,8 +141,12 @@ void RcheevosGateway::run(const std::stop_token &stopToken) {
       return;
     }
 
-    if (!m_online && !stopToken.stop_requested() && m_timer.now() >= m_nextCheck) {
-      checkServer();
+    if (!stopToken.stop_requested() && m_timer.now() >= m_nextCheck) {
+      if (!m_online) {
+        checkServer();
+      } else if (m_resendDue) {
+        startSending();
+      }
     }
   }
 }
@@ -146,10 +155,9 @@ std::optional<RcheevosGateway::Task> RcheevosGateway::waitForTask(const std::sto
   std::unique_lock lock(m_mutex);
   const auto hasTask = [this] { return !m_tasks.empty(); };
 
-  if (m_online) {
+  if (m_online && !m_resendDue) {
     m_wake.wait(lock, stopToken, hasTask);
   } else {
-    // Also wakes when it's time to check whether the server is back
     m_wake.wait_until(lock, stopToken, m_nextCheck, hasTask);
   }
 
@@ -179,6 +187,7 @@ void RcheevosGateway::checkServer() {
 }
 
 void RcheevosGateway::startSending() {
+  m_resendDue = false;
   if (!m_sending) {
     m_sending = true;
     sendNextUnsent();
@@ -218,9 +227,14 @@ void RcheevosGateway::sendNextUnsent() {
 
   m_online = true;
 
-  // A refused sign in or a busy server leaves the entry unsent, and it waits for the next sync
+  // A refused sign in leaves the entry unsent until the next sign in starts the sender again. Anything else that leaves
+  // it unsent, like a busy server, is tried again after a while
   if (!m_log.recordResult(entry.id, response)) {
     m_sending = false;
+    if (response.status != 401 && response.status != 403) {
+      m_resendDue = true;
+      m_nextCheck = m_timer.now() + m_checkInterval;
+    }
     return;
   }
 
@@ -269,8 +283,9 @@ HttpResponse RcheevosGateway::replyOffline(const Request &request) {
   case RequestType::AwardAchievement:
     return generateAwardAchievementResponse(request, m_replyCache, m_log);
   case RequestType::Ping:
-  case RequestType::SubmitLeaderboardEntry:
     return generateGenericSuccessResponse(request);
+  case RequestType::SubmitLeaderboardEntry:
+    return generateLeaderboardEntryResponse(request);
   default:
     return offlineError("Not available offline");
   }

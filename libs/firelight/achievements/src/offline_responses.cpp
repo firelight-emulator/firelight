@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <rc_api_request.h>
@@ -19,6 +21,10 @@ constexpr std::string PARAM_USER = "u";
 constexpr std::string PARAM_ACHIEVEMENT_ID = "a";
 constexpr std::string PARAM_HARDCORE = "h";
 constexpr std::string PARAM_GAME_HASH = "m";
+constexpr std::string PARAM_SCORE = "s";
+
+// The server adds this to the first set for clients it doesn't fully support, and leaves it out of its counts
+constexpr uint32_t WARNING_ACHIEVEMENT_ID = 101000001;
 
 enum class Mode { Casual, Hardcore };
 
@@ -42,9 +48,8 @@ nlohmann::json savedGameData(const IReplyCache &replyCache, const std::string &f
       replyCache.getResponse({.type = RequestType::AchievementSets, .body = "r=achievementsets&m=" + fileHash}));
 }
 
-nlohmann::json savedSession(const IReplyCache &replyCache, const std::string &username, const std::string &fileHash) {
-  return bodyOf(replyCache.getResponse(
-      {.type = RequestType::StartSession, .body = "r=startsession&u=" + username + "&m=" + fileHash}));
+Request sessionRequest(const std::string &username, const std::string &fileHash) {
+  return {.type = RequestType::StartSession, .body = "r=startsession&u=" + username + "&m=" + fileHash};
 }
 
 std::vector<std::vector<uint32_t>> setsIn(const nlohmann::json &gameData) {
@@ -52,7 +57,9 @@ std::vector<std::vector<uint32_t>> setsIn(const nlohmann::json &gameData) {
   for (const auto &set : listIn(gameData, "Sets")) {
     auto &ids = sets.emplace_back();
     for (const auto &achievement : listIn(set, "Achievements")) {
-      ids.push_back(static_cast<uint32_t>(numberIn(achievement, "ID")));
+      if (const auto id = static_cast<uint32_t>(numberIn(achievement, "ID")); id < WARNING_ACHIEVEMENT_ID) {
+        ids.push_back(id);
+      }
     }
   }
   return sets;
@@ -82,6 +89,20 @@ void add(Unlocks &unlocks, const LoggedUnlock &logged) {
       {logged.hardcore && !logged.demoted ? Mode::Hardcore : Mode::Casual, logged.unlockedAt});
 }
 
+Unlocks knownUnlocks(const IReplyCache &replyCache, const IUnlockLog &log, const std::string &username,
+                     const std::string &fileHash, const std::function<bool(const LoggedUnlock &)> &wanted) {
+  const auto session = sessionRequest(username, fileHash);
+  auto unlocks = unlocksIn(bodyOf(replyCache.getResponse(session)));
+
+  const auto sessionSavedAt = replyCache.savedAt(session);
+  for (const auto &logged : log.unlocksOf(username)) {
+    if (isNewerThanReply(logged, sessionSavedAt) && wanted(logged)) {
+      add(unlocks, logged);
+    }
+  }
+  return unlocks;
+}
+
 } // namespace
 
 HttpResponse generateStartSessionResponse(const Request &request, const IReplyCache &replyCache,
@@ -90,17 +111,13 @@ HttpResponse generateStartSessionResponse(const Request &request, const IReplyCa
   const auto username = paramOf(params, PARAM_USER);
   const auto fileHash = paramOf(params, PARAM_GAME_HASH);
 
-  auto unlocks = unlocksIn(savedSession(replyCache, username, fileHash));
-
   std::set<uint32_t> inThisFile;
   for (const auto &set : setsIn(savedGameData(replyCache, fileHash))) {
     inThisFile.insert(set.begin(), set.end());
   }
-  for (const auto &logged : log.unlocksOf(username)) {
-    if (inThisFile.contains(logged.achievementId) || logged.fileHash == fileHash) {
-      add(unlocks, logged);
-    }
-  }
+  const auto unlocks = knownUnlocks(replyCache, log, username, fileHash, [&](const LoggedUnlock &logged) {
+    return inThisFile.contains(logged.achievementId) || logged.fileHash == fileHash;
+  });
 
   auto hardcore = nlohmann::json::array();
   auto casual = nlohmann::json::array();
@@ -137,11 +154,7 @@ HttpResponse generateAwardAchievementResponse(const Request &request, const IRep
     reply["SoftcoreScore"] = numberIn(body, "SoftcoreScore");
   }
 
-  auto unlocks = unlocksIn(savedSession(replyCache, username, fileHash));
-  for (const auto &logged : log.unlocksOf(username)) {
-    add(unlocks, logged);
-  }
-
+  auto unlocks = knownUnlocks(replyCache, log, username, fileHash, [](const LoggedUnlock &) { return true; });
   add(unlocks, *achievementId, {mode, unixNow()});
 
   // Left out when the set isn't known, so rcheevos doesn't mistake an unknown count for a completed set
@@ -158,6 +171,15 @@ HttpResponse generateAwardAchievementResponse(const Request &request, const IRep
   }
 
   return HttpResponse{.status = 200, .body = reply.dump()};
+}
+
+HttpResponse generateLeaderboardEntryResponse(const Request &request) {
+  const auto score = std::strtoll(paramOf(parseQueryParams(request.body), PARAM_SCORE).c_str(), nullptr, 10);
+  const nlohmann::json response{{"Score", score},
+                                {"BestScore", score},
+                                {"RankInfo", {{"Rank", 0}, {"NumEntries", 0}}},
+                                {"TopEntries", nlohmann::json::array()}};
+  return HttpResponse{.status = 200, .body = nlohmann::json{{"Success", true}, {"Response", response}}.dump()};
 }
 
 HttpResponse generateGenericSuccessResponse(const Request &request) {

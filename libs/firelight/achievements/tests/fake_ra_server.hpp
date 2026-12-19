@@ -51,6 +51,8 @@ struct FakeUser {
   bool banned = false;
 };
 
+inline constexpr unsigned WARNING_ACHIEVEMENT_ID = 101000001;
+
 struct ServerUnlock {
   bool hardcore = false;
   int64_t when = 0;
@@ -103,6 +105,8 @@ public:
   void giveUnlock(const std::string &username, unsigned achievementId, bool hardcore);
   void expireToken(const std::string &username);
   void ban(const std::string &username);
+  void allowHardcore(bool allowed);
+  void resetUnlock(const std::string &username, unsigned achievementId);
 
   [[nodiscard]] FakeUser user(const std::string &username) const;
   [[nodiscard]] std::string tokenOf(const std::string &username) const;
@@ -159,6 +163,7 @@ private:
   std::map<unsigned, FakeGame> m_games;
   std::map<std::string, std::map<unsigned, ServerUnlock>> m_unlocks;
   unsigned m_nextTriggerAddress = 0x10;
+  bool m_hardcoreAllowed = true;
 
   bool m_connected = true;
   std::optional<ServerCall> m_disconnectAt;

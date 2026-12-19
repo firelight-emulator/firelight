@@ -6,6 +6,7 @@
 #include <firelight/http_client.hpp>
 #include <firelight/util/timer.hpp>
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -17,7 +18,8 @@ namespace firelight::achievements {
 
 class RcheevosGateway {
 public:
-  explicit RcheevosGateway(IHttpClient &httpClient, ICredentialStore &credentialStore, IReplyCache &replyCache, IUnlockLog &unlockLog);
+  explicit RcheevosGateway(IHttpClient &httpClient, ICredentialStore &credentialStore, IReplyCache &replyCache,
+                           IUnlockLog &unlockLog, std::chrono::milliseconds checkInterval = std::chrono::seconds(60));
 
   [[nodiscard]] bool isOnline() const;
   [[nodiscard]] bool startedOffline() const;
@@ -58,9 +60,10 @@ private:
   util::Timer m_timer{};
 
   std::chrono::time_point<std::chrono::steady_clock> m_nextCheck{};
-  std::chrono::milliseconds m_checkInterval = std::chrono::seconds(60);
+  std::chrono::milliseconds m_checkInterval;
 
   bool m_sending = false;
+  bool m_resendDue = false;
 
   std::mutex m_mutex;
   std::condition_variable_any m_wake;

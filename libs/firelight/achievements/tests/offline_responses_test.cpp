@@ -128,6 +128,37 @@ TEST_F(BuiltSessionTest, UnlockLoggedFromAnotherFileOfTheGameIsAdded) {
   EXPECT_TRUE(listHas(buildSession()["Unlocks"], FIRST_CORE));
 }
 
+TEST_F(BuiltSessionTest, UnlockSentAfterTheSessionWasSavedIsAdded) {
+  askAndSave(sessionRequest());
+  sendUnlock(awardRequest(FIRST_CORE, true));
+
+  EXPECT_TRUE(listHas(buildSession()["HardcoreUnlocks"], FIRST_CORE));
+}
+
+TEST_F(BuiltSessionTest, HardcoreUnlockTheServerKeptAsCasualIsCasual) {
+  server.allowHardcore(false);
+  sendUnlock(awardRequest(FIRST_CORE, true));
+  letASecondPass();
+  askAndSave(sessionRequest());
+
+  auto session = buildSession();
+
+  EXPECT_TRUE(listHas(session["Unlocks"], FIRST_CORE));
+  EXPECT_FALSE(listHas(session["HardcoreUnlocks"], FIRST_CORE));
+}
+
+TEST_F(BuiltSessionTest, UnlockResetOnTheServerIsLeftOut) {
+  sendUnlock(awardRequest(FIRST_CORE, false));
+  letASecondPass();
+  server.resetUnlock(USERNAME, FIRST_CORE);
+  askAndSave(sessionRequest());
+
+  auto session = buildSession();
+
+  EXPECT_FALSE(listHas(session["Unlocks"], FIRST_CORE));
+  EXPECT_FALSE(listHas(session["HardcoreUnlocks"], FIRST_CORE));
+}
+
 TEST_F(BuiltSessionTest, RefusedUnlockIsLeftOut) {
   askAndSave(sessionRequest());
   server.respondTo(ServerCall::AwardAchievement, {200, R"({"Success":false,"Error":"Achievement is not active"})"});
@@ -166,6 +197,30 @@ protected:
     return parseReply(generateAwardAchievementResponse(award, repository(), repository()));
   }
 };
+
+TEST_F(BuiltUnlockReplyTest, RemainingCountsAHardcoreUnlockTheServerKeptAsCasual) {
+  server.allowHardcore(false);
+  sendUnlock(awardRequest(FIRST_CORE, true));
+  letASecondPass();
+  askAndSave(sessionRequest());
+  server.allowHardcore(true);
+
+  const auto offline = unlockOffline(SECOND_CORE, true);
+
+  EXPECT_EQ(offline["AchievementsRemaining"],
+            parseReply(ask(awardRequest(SECOND_CORE, true)))["AchievementsRemaining"]);
+}
+
+TEST_F(BuiltUnlockReplyTest, RemainingLeavesOutTheServersWarningAchievement) {
+  server.allowHardcore(false);
+  askAndSave(gameDataRequest());
+  askAndSave(sessionRequest());
+  server.allowHardcore(true);
+
+  const auto offline = unlockOffline(FIRST_CORE, true);
+
+  EXPECT_EQ(offline["AchievementsRemaining"], parseReply(ask(awardRequest(FIRST_CORE, true)))["AchievementsRemaining"]);
+}
 
 TEST_F(BuiltUnlockReplyTest, ReplyIsASuccess) { EXPECT_EQ(unlockOffline(FIRST_CORE, false)["Success"], true); }
 
