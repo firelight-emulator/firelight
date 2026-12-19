@@ -42,7 +42,7 @@ add_executable(firelight_achievements_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/offline_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/offline_responses_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/repository_test.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/ests/session_flow_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/session_flow_test.cpp
 )
 target_include_directories(firelight_achievements_test
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/tests
