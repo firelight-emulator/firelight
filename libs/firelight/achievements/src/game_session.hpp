@@ -1,4 +1,6 @@
 #pragma once
+#include "unlock_log.hpp"
+
 #include <firelight/achievements/game_session.hpp>
 
 #include <rcheevos_client.hpp>
@@ -7,7 +9,8 @@ namespace firelight::achievements {
 
 class GameSession final : public IGameSession {
 public:
-  GameSession(RcheevosClient &client, std::string contentHash, bool hardcore);
+  GameSession(RcheevosClient &client, IUnlockLog &log, std::string contentHash, bool hardcore);
+  ~GameSession() override;
 
   void doFrame(ICoreMemory &memory) override;
   void idle(ICoreMemory &memory) override;
@@ -26,9 +29,11 @@ public:
 
 private:
   RcheevosClient &m_client;
+  IUnlockLog &m_log;
   std::string m_contentHash;
-  bool m_hardcore;
   std::optional<LoadResult> m_loadResult;
+
+  uint64_t m_sessionId = 0;
 };
 
 } // namespace firelight::achievements

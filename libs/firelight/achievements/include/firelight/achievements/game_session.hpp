@@ -11,7 +11,11 @@ namespace firelight::achievements {
 
 enum class LoadResult { Loaded, NoAchievements, UnknownGame, NotSignedIn, NotAvailableOffline, Failed };
 
-enum class HardcoreState { ON, OFF, OFF_WHILE_OFFLINE };
+enum class HardcoreState {
+  ON,
+  OFF,
+  OFF_WHILE_OFFLINE /// Indicates that the user requested hardcore but started the session offline
+};
 
 class IGameSession {
 public:
@@ -31,7 +35,7 @@ public:
   [[nodiscard]] virtual std::optional<GameSummary> getLoadedGame() const = 0;
 
   /// TODO: Prob change this to return the actual unlocks
-  /// Hardcore unlocks from this session the server hasn't confirmed. Unloading demotes them to softcore
+  /// Hardcore unlocks from this session the server hasn't confirmed. Unloading demotes them to casual
   [[nodiscard]] virtual unsigned unconfirmedHardcoreUnlocks() const = 0;
 };
 

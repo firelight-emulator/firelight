@@ -1,14 +1,18 @@
 #pragma once
+#include "conversions.hpp"
 #include "firelight/achievements/account.hpp"
 #include "firelight/achievements/game_session.hpp"
 #include "rcheevos_gateway.hpp"
+#include "reply_cache.hpp"
 
 #include <firelight/achievements/credential_store.hpp>
 #include <firelight/util/timer.hpp>
 
+#include <mutex>
 #include <rc_client.h>
 #include <rc_libretro.h>
 #include <spdlog/spdlog.h>
+#include <unordered_map>
 
 namespace firelight::achievements {
 
@@ -17,7 +21,7 @@ using LoadGameCallback = std::function<void(std::expected<GameSummary, LoadResul
 
 class RcheevosClient final : public IAccount {
 public:
-  RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore);
+  RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore, const IReplyCache &replyCache);
   ~RcheevosClient() override;
   RcheevosClient(const RcheevosClient &) = delete;
   RcheevosClient &operator=(const RcheevosClient &) = delete;
@@ -26,8 +30,11 @@ public:
   void signOut() override;
   [[nodiscard]] std::optional<UserProfile> user() const override;
 
-  void loadGame(const std::string &contentHash, bool hardcore, LoadGameCallback callback);
-  [[nodiscard]] LoadResult getLoadResult() const;
+  void unloadGame(uint64_t sessionId);
+  uint64_t loadGame(const std::string &contentHash, bool hardcore, LoadGameCallback callback);
+  [[nodiscard]] std::optional<LoadResult> getLoadResult() const;
+
+  [[nodiscard]] std::optional<GameSummary> getLoadedGame() const;
 
   void doFrame(ICoreMemory &memory);
   void idle(ICoreMemory &memory);
@@ -39,12 +46,20 @@ public:
   bool setHardcore(bool enabled);
   [[nodiscard]] HardcoreState getHardcoreState() const;
 private:
+  std::atomic<uint64_t> m_sessionId{0};
+
   rc_client_t *m_client;
   RcheevosGateway &m_gateway;
   ICredentialStore &m_credentialStore;
+  const IReplyCache &m_replyCache;
 
-  // Might need to use something neutral later
-  LoadResult m_loadResult = LoadResult::Failed;
+  mutable std::mutex m_setsMutex;
+  SetTypes m_setTypes;
+  std::unordered_map<uint32_t, uint32_t> m_achievementSets;
+
+  std::mutex m_frameMutex;
+
+  std::atomic<std::optional<LoadResult>> m_loadResult{};
 
   ICoreMemory *m_memory = nullptr;
   rc_libretro_memory_regions_t m_memoryRegions{};
@@ -52,7 +67,14 @@ private:
 
   util::Timer m_idleTimer;
 
+  // Always unload regardless of session ID
+  void unloadGame();
+
   void handleSignInResult(bool usingToken, int result, const char *errorMessage, const SignInCallback *callback);
+
+  void readSets(const std::string &fileHash);
+  [[nodiscard]] SetTypes setTypes() const;
+  [[nodiscard]] AchievementInfo infoOf(const rc_client_achievement_t *achievement) const;
 
   /// ---- Static callbacks for rc_client_t ----
 

@@ -1,9 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace firelight::achievements {
-constexpr int UNSUPPORTED_EMULATOR_ACHIEVEMENT_ID = 101000001;
+constexpr uint32_t UNSUPPORTED_EMULATOR_ACHIEVEMENT_ID = 101000001;
 
 const std::string RA_DOREQUEST_URL =
     "https://retroachievements.org/dorequest.php";

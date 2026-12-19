@@ -3,15 +3,22 @@
 namespace firelight::achievements {
 
 AchievementService::AchievementService(const ServiceConfig &config)
-    : m_gateway(config.httpClient), m_client(m_gateway, config.credentialStore) {}
+    : m_credentialStore(config.credentialStore), m_repository(config.databasePath),
+      m_gateway(config.httpClient, config.credentialStore, m_repository, m_repository),
+      m_client(m_gateway, config.credentialStore, m_repository) {}
 
 IAccount &AchievementService::getAccount() {
   return m_client;
 }
 
-void AchievementService::syncNow() {}
+void AchievementService::syncNow() { m_gateway.sync(); }
 
 unsigned AchievementService::unsentUnlocks() const {
-  return 0;
+  const auto credentials = m_credentialStore.load();
+  return credentials ? static_cast<unsigned>(m_repository.unsentOf(credentials->username).size()) : 0;
+}
+
+std::unique_ptr<IAchievementService> createAchievementService(const ServiceConfig &config) {
+  return std::make_unique<AchievementService>(config);
 }
 } // namespace firelight::achievements

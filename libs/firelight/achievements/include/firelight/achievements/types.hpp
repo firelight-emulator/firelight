@@ -13,7 +13,7 @@ struct UserProfile {
   std::string displayName;
   std::string avatarUrl;
   unsigned score = 0;
-  unsigned softcoreScore = 0;
+  unsigned casualScore = 0;
 };
 
 struct Progress {

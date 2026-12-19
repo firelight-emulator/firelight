@@ -9,7 +9,6 @@ namespace firelight::achievements {
 
 struct ServiceConfig {
   std::string databasePath;
-  std::string userAgentPrefix;
   IHttpClient &httpClient;
   ICredentialStore &credentialStore;
 };
