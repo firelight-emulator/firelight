@@ -26,6 +26,9 @@ public:
   /// Returns unix epoch millis (since Jan 1, 1970). Mostly for convenience
   [[nodiscard]] std::chrono::milliseconds timeSinceEpoch() const;
 
+  /// Returns the current time point according to the timer's clock. Mostly for convenience
+  [[nodiscard]] std::chrono::time_point<std::chrono::steady_clock> now() const;
+
 private:
   bool m_running = false;
   std::chrono::steady_clock::time_point m_startTime;

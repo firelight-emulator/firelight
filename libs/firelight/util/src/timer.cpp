@@ -48,4 +48,8 @@ std::chrono::milliseconds Timer::timeSinceEpoch() const {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
 }
 
+std::chrono::time_point<std::chrono::steady_clock> Timer::now() const {
+  return m_nowSupplier();
+}
+
 } // namespace firelight::util

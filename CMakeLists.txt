@@ -106,6 +106,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/rcheevos.cmake)
 ##################################################
 # Add Firelight modules
 ##################################################
+add_subdirectory(libs/firelight/achievements)
 add_subdirectory(libs/firelight/activity)
 add_subdirectory(libs/firelight/audio)
 add_subdirectory(libs/firelight/controls)
