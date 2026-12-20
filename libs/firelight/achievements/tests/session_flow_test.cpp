@@ -1,10 +1,45 @@
 #include "achievements_test.hpp"
 
+#include <firelight/event_dispatcher.hpp>
+
+#include <cstdlib>
+#include <functional>
+#include <future>
+#include <iostream>
+#include <memory>
+#include <thread>
+
 namespace firelight::achievements {
 
 class SessionFlowTest : public AchievementsTest {
 protected:
+  static constexpr unsigned CHALLENGE = 4710;
+
   void SetUp() override { ASSERT_TRUE(signIn().has_value()); }
+
+  void startChallengeGame() {
+    const std::string hash = "77777777777777777777777777777777";
+    server.addGame(4700, "Boss Rush")
+        .set(4701, SetType::Core)
+        .achievement({.id = CHALLENGE, .points = 10, .memAddr = "0xH0310=1_T:0xH0311=1"})
+        .hash(hash);
+    startGame(hash);
+  }
+
+  static void finishWithin(const std::function<void()> &work, const std::string &what) {
+    const auto done = std::make_shared<std::promise<void>>();
+    auto finished = done->get_future();
+    std::thread worker([work, done] {
+      work();
+      done->set_value();
+    });
+
+    if (finished.wait_for(WAIT) != std::future_status::ready) {
+      std::cerr << what << " never finished\n";
+      std::_Exit(EXIT_FAILURE);
+    }
+    worker.join();
+  }
 };
 
 TEST_F(SessionFlowTest, LoadsTheGameWithItsSets) {
@@ -194,6 +229,45 @@ TEST_F(SessionFlowTest, NextSessionStartedBeforeTheOldOneEndsKeepsItsGame) {
   EXPECT_EQ(session().getLoadedGame()->gameId, EMPTY_GAME_ID);
 }
 
+TEST_F(SessionFlowTest, ReplacedSessionNoLongerRunsTheGame) {
+  const auto replaced = service().startSession(GAME_HASH, false);
+  startGame();
+  memory.set(server.triggerAddress(FIRST_CORE), 1);
+
+  replaced->doFrame(memory);
+
+  EXPECT_FALSE(events.has<AchievementUnlockedEvent>());
+}
+
+TEST_F(SessionFlowTest, ReplacedSessionCannotResetTheGame) {
+  const auto replaced = service().startSession(GAME_HASH, false);
+  startGame();
+
+  replaced->reset();
+  unlock(FIRST_CORE);
+
+  EXPECT_TRUE(events.has<AchievementUnlockedEvent>());
+}
+
+TEST_F(SessionFlowTest, ReplacedSessionHasNoGame) {
+  const auto replaced = service().startSession(GAME_HASH, false);
+
+  startGame(EMPTY_GAME_HASH);
+
+  EXPECT_FALSE(replaced->getLoadResult().has_value());
+  EXPECT_FALSE(replaced->getLoadedGame().has_value());
+}
+
+TEST_F(SessionFlowTest, ReplacedSessionHasNoProgressToSaveOrRestore) {
+  const auto replaced = service().startSession(GAME_HASH, false);
+  startGame();
+  const auto progress = session().saveState();
+  ASSERT_FALSE(progress.empty());
+
+  EXPECT_TRUE(replaced->saveState().empty());
+  EXPECT_FALSE(replaced->restoreState(progress));
+}
+
 TEST_F(SessionFlowTest, LoadCutOffByEndingTheSessionDoesNotReachTheNextOne) {
   server.holdRequests();
   beginGame(UNKNOWN_HASH);
@@ -290,6 +364,48 @@ TEST_F(SessionFlowTest, AchievementUnlockedOnTheServerDoesNotUnlockAgain) {
   EXPECT_TRUE(server.awards().empty());
 }
 
+TEST_F(SessionFlowTest, SigningOutFromAnUnlockDuringAFrameFinishes) {
+  startGame();
+  const auto signOut = EventDispatcher::instance().subscribe<AchievementUnlockedEvent>(
+      [this](const AchievementUnlockedEvent &) { account().signOut(); });
+
+  finishWithin([this] { unlock(FIRST_CORE); }, "Signing out from an unlock during a frame");
+
+  EXPECT_FALSE(account().user().has_value());
+  EXPECT_TRUE(events.has<SignedOutEvent>());
+}
+
+TEST_F(SessionFlowTest, SigningOutFromAScoresChangeFinishes) {
+  startGame();
+  const auto signOut = EventDispatcher::instance().subscribe<ScoresChangedEvent>(
+      [this](const ScoresChangedEvent &) { account().signOut(); });
+
+  unlock(THIRD_CORE);
+
+  finishWithin(
+      [this] {
+        while (!events.has<SignedOutEvent>()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+      },
+      "Signing out from a scores change");
+  EXPECT_FALSE(account().user().has_value());
+}
+
+TEST_F(SessionFlowTest, SigningOutFromAnEventRaisedByEndingTheSessionFinishes) {
+  startChallengeGame();
+  memory.set(0x310, 1);
+  frame();
+  ASSERT_TRUE(events.has<ChallengeShownEvent>());
+  const auto signOut = EventDispatcher::instance().subscribe<ChallengeHiddenEvent>(
+      [this](const ChallengeHiddenEvent &) { account().signOut(); });
+
+  finishWithin([this] { endGame(); }, "Signing out from an event raised by ending the session");
+
+  EXPECT_FALSE(account().user().has_value());
+  EXPECT_TRUE(events.has<ChallengeHiddenEvent>());
+}
+
 TEST_F(SessionFlowTest, UnlockedAchievementKnowsItsSet) {
   startGame();
 
@@ -315,6 +431,16 @@ TEST_F(SessionFlowTest, CasualUnlockRaisesTheCasualScore) {
   EXPECT_TRUE(
       waitUntil([this] { return account().user()->casualScore == SOFTCORE_SCORE + server.pointsOf(THIRD_CORE); }));
   EXPECT_EQ(account().user()->score, SCORE);
+}
+
+TEST_F(SessionFlowTest, UnlockPublishesTheNewScores) {
+  startGame();
+
+  unlock(THIRD_CORE);
+
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->casualScore, SOFTCORE_SCORE + server.pointsOf(THIRD_CORE));
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->score, SCORE);
 }
 
 TEST_F(SessionFlowTest, LoadedGameCountsANewUnlock) {
@@ -384,12 +510,7 @@ TEST_F(SessionFlowTest, MeasuredAchievementShowsItsProgress) {
 }
 
 TEST_F(SessionFlowTest, PrimedAchievementShowsAndHidesItsChallenge) {
-  const std::string hash = "77777777777777777777777777777777";
-  server.addGame(4700, "Boss Rush")
-      .set(4701, SetType::Core)
-      .achievement({.id = 4710, .points = 10, .memAddr = "0xH0310=1_T:0xH0311=1"})
-      .hash(hash);
-  startGame(hash);
+  startChallengeGame();
 
   memory.set(0x310, 1);
   frame();
@@ -397,9 +518,9 @@ TEST_F(SessionFlowTest, PrimedAchievementShowsAndHidesItsChallenge) {
   frame();
 
   ASSERT_TRUE(events.has<ChallengeShownEvent>());
-  EXPECT_EQ(events.last<ChallengeShownEvent>()->achievement.id, 4710u);
+  EXPECT_EQ(events.last<ChallengeShownEvent>()->achievement.id, CHALLENGE);
   ASSERT_TRUE(events.has<ChallengeHiddenEvent>());
-  EXPECT_EQ(events.last<ChallengeHiddenEvent>()->achievementId, 4710u);
+  EXPECT_EQ(events.last<ChallengeHiddenEvent>()->achievementId, CHALLENGE);
 }
 
 } // namespace firelight::achievements

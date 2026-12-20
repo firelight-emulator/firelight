@@ -109,11 +109,33 @@ void RcheevosGateway::post(std::string url, std::string body, std::string conten
 
   queue([this, request = std::move(request)] {
     request.onReply(m_online ? sendOnline(request) : replyOffline(request));
+    scoresMayHaveChanged();
   });
 }
 
 void RcheevosGateway::sync() {
   queue([this] { startSending(); });
+}
+
+void RcheevosGateway::setScoresChangedHandler(std::function<void()> handler) {
+  const std::lock_guard lock(m_mutex);
+  m_scoresChanged = std::move(handler);
+}
+
+void RcheevosGateway::checkScores() {
+  queue([this] { scoresMayHaveChanged(); });
+}
+
+void RcheevosGateway::scoresMayHaveChanged() {
+  std::function<void()> handler;
+  {
+    const std::lock_guard lock(m_mutex);
+    handler = m_scoresChanged;
+  }
+
+  if (handler) {
+    handler();
+  }
 }
 
 void RcheevosGateway::queue(Task task) {
@@ -210,6 +232,7 @@ void RcheevosGateway::sendNextUnsent() {
     // Settled as refused, or it would stay first in line and block every entry behind it
     spdlog::error("Couldn't build the request to send unlock {}", entry.id);
     if (m_log.recordResult(entry.id, {200, R"({"Success":false,"Error":"Couldn't build the request"})"})) {
+      scoresMayHaveChanged();
       queue([this] { sendNextUnsent(); });
     } else {
       m_sending = false;
@@ -238,6 +261,7 @@ void RcheevosGateway::sendNextUnsent() {
     return;
   }
 
+  scoresMayHaveChanged();
   queue([this] { sendNextUnsent(); });
 }
 
@@ -273,8 +297,7 @@ HttpResponse RcheevosGateway::replyOffline(const Request &request) {
       return offlineError("Can't sign in with a password while offline");
     }
 
-    // TODO: Use from request or credential store?
-    return m_replyCache.createLoginResponse(params.at(PARAM_USER), m_credentialStore.load()->token);
+    return m_replyCache.createLoginResponse(params.at(PARAM_USER), params.at(PARAM_TOKEN));
   case RequestType::AchievementSets:
     return m_replyCache.getResponse(request).value_or(offlineError("This game isn't available offline"));
   case RequestType::StartSession:

@@ -1,10 +1,10 @@
 #pragma once
 
 #include "fake_ra_server.hpp"
+#include "write_order.hpp"
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -27,19 +27,18 @@ public:
     m_savedTypes.push_back(request.type);
     if (const auto key = keyOf(request); key && worthKeeping(request.type, response)) {
       m_saved[*key] = response;
-      m_savedAt[*key] =
-          std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      m_savedOrder[*key] = nextWriteOrder();
     }
   }
 
-  std::optional<int64_t> savedAt(const Request &request) const override {
+  std::optional<int64_t> savedOrder(const Request &request) const override {
     const std::lock_guard lock(m_mutex);
     const auto key = keyOf(request);
     if (!key) {
       return std::nullopt;
     }
-    const auto it = m_savedAt.find(*key);
-    return it == m_savedAt.end() ? std::nullopt : std::optional(it->second);
+    const auto it = m_savedOrder.find(*key);
+    return it == m_savedOrder.end() ? std::nullopt : std::optional(it->second);
   }
 
   std::optional<HttpResponse> getResponse(const Request &request) const override {
@@ -64,6 +63,17 @@ public:
     auto body = nlohmann::json::parse(it->second.body);
     body["Token"] = token;
     return {200, body.dump()};
+  }
+
+  [[nodiscard]] std::optional<Scores> scoresOf(const std::string &username) const override {
+    const std::lock_guard lock(m_mutex);
+    const auto it = m_saved.find(Key{RequestType::Login, lowercase(username), {}});
+    if (it == m_saved.end()) {
+      return std::nullopt;
+    }
+
+    const auto body = nlohmann::json::parse(it->second.body);
+    return Scores{.hardcore = body.value("Score", int64_t{0}), .softcore = body.value("SoftcoreScore", int64_t{0})};
   }
 
   [[nodiscard]] std::vector<RequestType> savedTypes() const {
@@ -116,7 +126,7 @@ private:
 
   mutable std::mutex m_mutex;
   std::map<Key, HttpResponse> m_saved;
-  std::map<Key, int64_t> m_savedAt;
+  std::map<Key, int64_t> m_savedOrder;
   std::vector<RequestType> m_savedTypes;
   mutable std::vector<std::pair<std::string, std::string>> m_loginReplays;
 };

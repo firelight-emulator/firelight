@@ -17,8 +17,9 @@ public:
   /// ----- Reply cache -----
   void saveResponse(const Request &request, const HttpResponse &response) override;
   std::optional<HttpResponse> getResponse(const Request &request) const override;
-  std::optional<int64_t> savedAt(const Request &request) const override;
+  std::optional<int64_t> savedOrder(const Request &request) const override;
   HttpResponse createLoginResponse(const std::string &username, const std::string &token) const override;
+  std::optional<Scores> scoresOf(const std::string &username) const override;
 
   /// ----- Unlock log -----
   std::optional<int64_t> record(const Request &request, int64_t sessionId) override;
@@ -32,6 +33,7 @@ public:
 private:
   mutable std::mutex m_mutex;
   std::unique_ptr<SQLite::Database> m_db;
+  int64_t m_lastWriteOrder = 0;
 };
 
 } // namespace firelight::achievements

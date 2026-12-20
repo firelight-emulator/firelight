@@ -94,9 +94,9 @@ Unlocks knownUnlocks(const IReplyCache &replyCache, const IUnlockLog &log, const
   const auto session = sessionRequest(username, fileHash);
   auto unlocks = unlocksIn(bodyOf(replyCache.getResponse(session)));
 
-  const auto sessionSavedAt = replyCache.savedAt(session);
+  const auto sessionOrder = replyCache.savedOrder(session);
   for (const auto &logged : log.unlocksOf(username)) {
-    if (isNewerThanReply(logged, sessionSavedAt) && wanted(logged)) {
+    if (isNewerThanReply(logged, sessionOrder) && wanted(logged)) {
       add(unlocks, logged);
     }
   }

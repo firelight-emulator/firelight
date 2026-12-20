@@ -3,11 +3,7 @@
 #include "conversions.hpp"
 
 #include <firelight/achievements/events.hpp>
-#include <firelight/achievements/types.hpp>
 #include <firelight/event_dispatcher.hpp>
-
-#include <bits/ranges_algo.h>
-#include <deque>
 
 namespace firelight::achievements {
 
@@ -22,32 +18,32 @@ void RcheevosClient::eventCallback(const rc_client_event_t *event, rc_client_t *
       break;
     }
 
-    EventDispatcher::instance().publish(AchievementUnlockedEvent{self->infoOf(event->achievement), rc_client_get_hardcore_enabled(self->m_client) != 0});
+    publish(AchievementUnlockedEvent{self->infoOf(event->achievement), rc_client_get_hardcore_enabled(self->m_client) != 0});
     break;
   }
   case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW: {
-    EventDispatcher::instance().publish(ChallengeShownEvent{self->infoOf(event->achievement)});
+    publish(ChallengeShownEvent{self->infoOf(event->achievement)});
     break;
   }
   case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE: {
-    EventDispatcher::instance().publish(ChallengeHiddenEvent{event->achievement->id});
+    publish(ChallengeHiddenEvent{event->achievement->id});
     break;
   }
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
-    EventDispatcher::instance().publish(ProgressShownEvent{
+    publish(ProgressShownEvent{
             .achievement = self->infoOf(event->achievement),
             .progress = toProgress(event->achievement)});
     break;
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE:
-    EventDispatcher::instance().publish(ProgressHiddenEvent{});
+    publish(ProgressHiddenEvent{});
     break;
   case RC_CLIENT_EVENT_SUBSET_COMPLETED: {
-    EventDispatcher::instance().publish(SetCompletedEvent{toSetSummary(client, event->subset, self->setTypes()), rc_client_get_hardcore_enabled(self->m_client) != 0});
+    publish(SetCompletedEvent{toSetSummary(client, event->subset, self->setTypes()), rc_client_get_hardcore_enabled(self->m_client) != 0});
     break;
   }
   case RC_CLIENT_EVENT_GAME_COMPLETED: {
-    EventDispatcher::instance().publish(GameCompletedEvent{toGameSummary(client, self->setTypes()).value(), rc_client_get_hardcore_enabled(self->m_client) != 0});
+    publish(GameCompletedEvent{toGameSummary(client, self->setTypes()).value(), rc_client_get_hardcore_enabled(self->m_client) != 0});
 
     // auto gameInfo = rc_client_get_game_info(client);
     //
@@ -76,7 +72,7 @@ void RcheevosClient::eventCallback(const rc_client_event_t *event, rc_client_t *
     // printf("leaderboard: %d\n", event->type);
     break;
   case RC_CLIENT_EVENT_RESET:
-    EventDispatcher::instance().publish(ResetRequestedEvent{});
+    publish(ResetRequestedEvent{});
     break;
   case RC_CLIENT_EVENT_SERVER_ERROR:
     printf("server error: %d\n", event->type);

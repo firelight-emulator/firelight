@@ -135,10 +135,29 @@ TEST_F(BuiltSessionTest, UnlockSentAfterTheSessionWasSavedIsAdded) {
   EXPECT_TRUE(listHas(buildSession()["HardcoreUnlocks"], FIRST_CORE));
 }
 
+TEST_F(BuiltSessionTest, UnlockSentAfterARestartIsNewerThanTheSessionSavedBeforeIt) {
+  askAndSave(sessionRequest());
+  reopen();
+
+  sendUnlock(awardRequest(FIRST_CORE, true));
+
+  EXPECT_TRUE(listHas(buildSession()["HardcoreUnlocks"], FIRST_CORE));
+}
+
+TEST_F(BuiltSessionTest, SessionSavedAfterARestartIsNewerThanTheUnlocksSentBeforeIt) {
+  server.allowHardcore(false);
+  sendUnlock(awardRequest(FIRST_CORE, true));
+  sendUnlock(awardRequest(SECOND_CORE, true));
+  reopen();
+
+  askAndSave(sessionRequest());
+
+  EXPECT_FALSE(listHas(buildSession()["HardcoreUnlocks"], SECOND_CORE));
+}
+
 TEST_F(BuiltSessionTest, HardcoreUnlockTheServerKeptAsCasualIsCasual) {
   server.allowHardcore(false);
   sendUnlock(awardRequest(FIRST_CORE, true));
-  letASecondPass();
   askAndSave(sessionRequest());
 
   auto session = buildSession();
@@ -149,7 +168,6 @@ TEST_F(BuiltSessionTest, HardcoreUnlockTheServerKeptAsCasualIsCasual) {
 
 TEST_F(BuiltSessionTest, UnlockResetOnTheServerIsLeftOut) {
   sendUnlock(awardRequest(FIRST_CORE, false));
-  letASecondPass();
   server.resetUnlock(USERNAME, FIRST_CORE);
   askAndSave(sessionRequest());
 
@@ -201,7 +219,6 @@ protected:
 TEST_F(BuiltUnlockReplyTest, RemainingCountsAHardcoreUnlockTheServerKeptAsCasual) {
   server.allowHardcore(false);
   sendUnlock(awardRequest(FIRST_CORE, true));
-  letASecondPass();
   askAndSave(sessionRequest());
   server.allowHardcore(true);
 

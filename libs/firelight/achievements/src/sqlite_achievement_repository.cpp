@@ -38,11 +38,6 @@ struct ReplyKey {
   std::string fileHash;
 };
 
-struct Scores {
-  int64_t hardcore = 0;
-  int64_t softcore = 0;
-};
-
 enum class Mode { None, Casual, Hardcore };
 
 struct UnlockState {
@@ -120,8 +115,8 @@ std::optional<HttpResponse> findReply(const SQLite::Database &db, const ReplyKey
   return HttpResponse{.status = query.getColumn(0).getInt(), .body = query.getColumn(1).getString()};
 }
 
-std::optional<int64_t> findSavedAt(const SQLite::Database &db, const ReplyKey &key) {
-  SQLite::Statement query(db, "SELECT received_at FROM server_replies "
+std::optional<int64_t> findSavedOrder(const SQLite::Database &db, const ReplyKey &key) {
+  SQLite::Statement query(db, "SELECT saved_order FROM server_replies "
                               "WHERE type = :type AND username = :username AND file_hash = :file_hash");
   query.bind(":type", key.type);
   query.bind(":username", key.username);
@@ -143,7 +138,7 @@ enum class Entries { Unrefused, Unsent };
 std::vector<LoggedUnlock> readLog(SQLite::Database &db, const std::string &username,
                                   const Entries entries = Entries::Unrefused) {
   SQLite::Statement query(db, std::string("SELECT id, achievement_id, file_hash, hardcore, demoted_at IS NOT NULL, "
-                                          "sent_at, unlocked_at FROM unlock_log "
+                                          "sent_at, unlocked_at, sent_order FROM unlock_log "
                                           "WHERE username = :username AND ") +
                                   (entries == Entries::Unsent ? "sent_at IS NULL" : "result IS NULL") + " ORDER BY id");
   query.bind(":username", username);
@@ -156,7 +151,7 @@ std::vector<LoggedUnlock> readLog(SQLite::Database &db, const std::string &usern
                        .hardcore = query.getColumn(3).getInt() != 0,
                        .demoted = query.getColumn(4).getInt() != 0,
                        .sent = !query.getColumn(5).isNull(),
-                       .sentAt = query.getColumn(5).getInt64(),
+                       .sentOrder = query.getColumn(7).getInt64(),
                        .unlockedAt = query.getColumn(6).getInt64()});
   }
   return unlocks;
@@ -202,9 +197,9 @@ Scores offlineScores(SQLite::Database &db, const std::string &username, Scores s
       }
     }
 
-    const auto sessionSavedAt = findSavedAt(db, sessionKey);
+    const auto sessionOrder = findSavedOrder(db, sessionKey);
     for (const auto &unlock : log) {
-      if (unlock.sent && isNewerThanReply(unlock, sessionSavedAt)) {
+      if (unlock.sent && isNewerThanReply(unlock, sessionOrder)) {
         if (auto *state = unsentIn(unlock.achievementId)) {
           state->known = std::max(state->known, modeOf(unlock));
         }
@@ -279,6 +274,7 @@ SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPa
                status      INTEGER NOT NULL,
                body        TEXT    NOT NULL,
                received_at INTEGER NOT NULL,
+               saved_order INTEGER NOT NULL,
                PRIMARY KEY (type, username, file_hash)
            );
 
@@ -291,6 +287,7 @@ SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPa
                session_id     INTEGER NOT NULL,
                unlocked_at    INTEGER NOT NULL,
                sent_at        INTEGER,
+               sent_order     INTEGER,
                result         TEXT,
                demoted_at     INTEGER
            );
@@ -307,6 +304,10 @@ SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPa
                     [this](const int v) { m_db->exec("PRAGMA user_version = " + std::to_string(v)); });
 
     transaction.commit();
+
+    m_lastWriteOrder = m_db->execAndGet("SELECT MAX(IFNULL((SELECT MAX(saved_order) FROM server_replies), 0), "
+                                        "IFNULL((SELECT MAX(sent_order) FROM unlock_log), 0))")
+                           .getInt64();
   } catch (const std::exception &e) {
     spdlog::error("Failed to initialize achievements repository: {}", e.what());
   }
@@ -331,14 +332,15 @@ void SqliteAchievementRepository::saveResponse(const Request &request, const Htt
   const std::lock_guard lock(m_mutex);
   try {
     SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO server_replies "
-                                   "(type, username, file_hash, status, body, received_at) "
-                                   "VALUES (:type, :username, :file_hash, :status, :body, :received_at)");
+                                   "(type, username, file_hash, status, body, received_at, saved_order) "
+                                   "VALUES (:type, :username, :file_hash, :status, :body, :received_at, :saved_order)");
     query.bind(":type", key->type);
     query.bind(":username", key->username);
     query.bind(":file_hash", key->fileHash);
     query.bind(":status", response.status);
     query.bind(":body", request.type == RequestType::Login ? body.dump() : response.body);
     query.bind(":received_at", unixNow());
+    query.bind(":saved_order", ++m_lastWriteOrder);
     query.exec();
   } catch (const std::exception &e) {
     spdlog::error("Failed to save server response: {}", e.what());
@@ -360,7 +362,7 @@ std::optional<HttpResponse> SqliteAchievementRepository::getResponse(const Reque
   }
 }
 
-std::optional<int64_t> SqliteAchievementRepository::savedAt(const Request &request) const {
+std::optional<int64_t> SqliteAchievementRepository::savedOrder(const Request &request) const {
   const auto key = keyOf(request);
   if (!key) {
     return std::nullopt;
@@ -368,9 +370,9 @@ std::optional<int64_t> SqliteAchievementRepository::savedAt(const Request &reque
 
   const std::lock_guard lock(m_mutex);
   try {
-    return findSavedAt(*m_db, *key);
+    return findSavedOrder(*m_db, *key);
   } catch (const std::exception &e) {
-    spdlog::error("Failed to retrieve when a server response was saved: {}", e.what());
+    spdlog::error("Failed to retrieve where a server response falls in the write order: {}", e.what());
     return std::nullopt;
   }
 }
@@ -399,6 +401,22 @@ HttpResponse SqliteAchievementRepository::createLoginResponse(const std::string 
   } catch (const std::exception &e) {
     spdlog::error("Failed to create login response: {}", e.what());
     return notSignedIn();
+  }
+}
+
+std::optional<Scores> SqliteAchievementRepository::scoresOf(const std::string &username) const {
+  const std::lock_guard lock(m_mutex);
+  try {
+    const auto saved = savedBody(*m_db, {std::string(LOGIN), username, ""});
+    if (!saved.is_object()) {
+      return std::nullopt;
+    }
+
+    return offlineScores(*m_db, username,
+                         {.hardcore = numberIn(saved, "Score"), .softcore = numberIn(saved, "SoftcoreScore")});
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to work out the scores: {}", e.what());
+    return std::nullopt;
   }
 }
 
@@ -469,8 +487,10 @@ bool SqliteAchievementRepository::recordResult(const int64_t entryId, const Http
     }
     const auto username = entry.getColumn(0).getString();
 
-    SQLite::Statement update(*m_db, "UPDATE unlock_log SET sent_at = :sent_at, result = :result WHERE id = :id");
+    SQLite::Statement update(*m_db, "UPDATE unlock_log SET sent_at = :sent_at, sent_order = :sent_order, "
+                                    "result = :result WHERE id = :id");
     update.bind(":sent_at", unixNow());
+    update.bind(":sent_order", ++m_lastWriteOrder);
     if (accepted) {
       update.bind(":result");
     } else {

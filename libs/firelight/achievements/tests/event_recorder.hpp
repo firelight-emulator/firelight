@@ -17,10 +17,10 @@ public:
   static constexpr std::chrono::milliseconds WAIT{2000};
 
   EventRecorder() {
-    listen<SignedInEvent, SignInFailedEvent, SignedOutEvent, GameLoadedEvent, HardcoreStateChangedEvent,
-           GameLoadFailedEvent, GameUnloadedEvent, AchievementUnlockedEvent, ProgressShownEvent, ProgressHiddenEvent,
-           ChallengeShownEvent, ChallengeHiddenEvent, SetCompletedEvent, GameCompletedEvent, ResetRequestedEvent,
-           AchievementDataChangedEvent>();
+    listen<SignedInEvent, SignInFailedEvent, SignedOutEvent, ScoresChangedEvent, GameLoadedEvent,
+           HardcoreStateChangedEvent, GameLoadFailedEvent, GameUnloadedEvent, AchievementUnlockedEvent,
+           ProgressShownEvent, ProgressHiddenEvent, ChallengeShownEvent, ChallengeHiddenEvent, SetCompletedEvent,
+           GameCompletedEvent, ResetRequestedEvent, AchievementDataChangedEvent>();
   }
 
   EventRecorder(const EventRecorder &) = delete;

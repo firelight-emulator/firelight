@@ -129,6 +129,59 @@ TEST_F(HardcoreTest, SoftcoreGameAfterAHardcoreOneStartsInSoftcore) {
   EXPECT_EQ(session().unconfirmedHardcoreUnlocks(), 0u);
 }
 
+TEST_F(HardcoreTest, ReplacedSessionLeavesTheNewOnesHardcoreAlone) {
+  const auto replaced = service().startSession(GAME_HASH, false);
+  startGame(GAME_HASH, true);
+
+  EXPECT_FALSE(replaced->setHardcore(false));
+  EXPECT_EQ(replaced->getHardcoreState(), HardcoreState::OFF);
+  EXPECT_EQ(session().getHardcoreState(), HardcoreState::ON);
+}
+
+TEST_F(HardcoreTest, StartingAnotherGameDemotesTheUnsentUnlocksOfTheOneItReplaces) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  ASSERT_EQ(session().unconfirmedHardcoreUnlocks(), 1u);
+
+  const auto next = service().startSession(EMPTY_GAME_HASH, false);
+
+  EXPECT_EQ(session().unconfirmedHardcoreUnlocks(), 0u);
+}
+
+TEST_F(HardcoreTest, SigningOutDemotesTheSessionsUnsentUnlocks) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  ASSERT_EQ(session().unconfirmedHardcoreUnlocks(), 1u);
+
+  account().signOut();
+
+  EXPECT_EQ(session().unconfirmedHardcoreUnlocks(), 0u);
+}
+
+TEST_F(HardcoreTest, EndingTheGamePublishesThePointsItsUnsentUnlocksMoved) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  events.clear();
+
+  endGame();
+
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->score, SCORE);
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->casualScore, SOFTCORE_SCORE + server.pointsOf(FIRST_CORE));
+}
+
+TEST_F(HardcoreTest, ShuttingDownMidGamePublishesNoScoresChange) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  events.clear();
+
+  crash();
+
+  EXPECT_FALSE(events.has<ScoresChangedEvent>());
+}
+
 TEST_F(HardcoreTest, ConfirmedHardcoreUnlockIsNotUnconfirmed) {
   startGame(GAME_HASH, true);
 

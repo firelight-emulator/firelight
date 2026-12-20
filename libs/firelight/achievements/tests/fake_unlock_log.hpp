@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fake_ra_server.hpp"
+#include "write_order.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -32,7 +33,7 @@ public:
     if (m_unsettled) {
       return false;
     }
-    m_sentAt[entryId] = now();
+    m_sentOrder[entryId] = nextWriteOrder();
     return true;
   }
 
@@ -45,14 +46,14 @@ public:
         continue;
       }
       const auto id = static_cast<int64_t>(i + 1);
-      const auto sentAt = m_sentAt.find(id);
+      const auto sentOrder = m_sentOrder.find(id);
       unlocks.push_back({.id = id,
                          .achievementId = static_cast<uint32_t>(std::stoul(params["a"])),
                          .fileHash = params["m"],
                          .hardcore = params["h"] == "1",
                          .demoted = m_demoted.contains(id),
-                         .sent = sentAt != m_sentAt.end(),
-                         .sentAt = sentAt == m_sentAt.end() ? 0 : sentAt->second,
+                         .sent = sentOrder != m_sentOrder.end(),
+                         .sentOrder = sentOrder == m_sentOrder.end() ? 0 : sentOrder->second,
                          .unlockedAt = m_unlockedAt[i]});
     }
     return unlocks;
@@ -118,7 +119,7 @@ private:
   mutable std::mutex m_mutex;
   std::vector<std::string> m_recorded;
   std::vector<int64_t> m_unlockedAt;
-  std::map<int64_t, int64_t> m_sentAt;
+  std::map<int64_t, int64_t> m_sentOrder;
   std::vector<std::pair<int64_t, HttpResponse>> m_results;
   std::set<int64_t> m_demoted;
   bool m_unsettled = false;

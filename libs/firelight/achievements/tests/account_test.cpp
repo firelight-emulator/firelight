@@ -1,4 +1,5 @@
 #include "achievements_test.hpp"
+#include "log_hook.hpp"
 
 namespace firelight::achievements {
 
@@ -40,6 +41,12 @@ TEST_F(AccountTest, PasswordSignInPublishesSignedIn) {
 
   ASSERT_TRUE(events.waitFor<SignedInEvent>());
   EXPECT_EQ(events.last<SignedInEvent>()->user.username, USERNAME);
+}
+
+TEST_F(AccountTest, PasswordSignInPublishesNoScoresChange) {
+  ASSERT_TRUE(signIn().has_value());
+
+  EXPECT_FALSE(events.waitFor<ScoresChangedEvent>(1, std::chrono::milliseconds(200)));
 }
 
 TEST_F(AccountTest, WrongPasswordFailsAsWrongPassword) {
@@ -109,6 +116,17 @@ TEST_F(AccountTest, ExpiredSavedTokenFailsAsExpiredToken) {
   EXPECT_FALSE(account().user().has_value());
 }
 
+TEST_F(AccountTest, ExpiredSavedTokenPublishesNoScoresChange) {
+  ASSERT_TRUE(signIn().has_value());
+  server.expireToken(USERNAME);
+  events.clear();
+
+  restartService();
+
+  ASSERT_TRUE(events.waitFor<SignInFailedEvent>());
+  EXPECT_FALSE(events.waitFor<ScoresChangedEvent>(1, std::chrono::milliseconds(200)));
+}
+
 TEST_F(AccountTest, PasswordSignInAfterTheTokenExpiredSavesTheNewToken) {
   server.expireToken(USERNAME);
 
@@ -159,6 +177,17 @@ TEST_F(AccountTest, SignedOutUserCanSignInAgain) {
   ASSERT_TRUE(signIn().has_value());
 
   EXPECT_EQ(account().user()->username, USERNAME);
+}
+
+TEST_F(AccountTest, SigningOutJustAsSignInFinishesLeavesNobodySignedIn) {
+  const LogHook signOutThere("logged in successfully", [this] { account().signOut(); });
+
+  const auto result = signIn();
+
+  EXPECT_FALSE(result.has_value());
+  EXPECT_FALSE(account().user().has_value());
+  EXPECT_FALSE(credentials.load().has_value());
+  EXPECT_FALSE(events.has<SignedInEvent>());
 }
 
 TEST_F(AccountTest, SavedTokenSignsInOfflineFromTheLastAnswer) {

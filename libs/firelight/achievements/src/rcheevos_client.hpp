@@ -4,15 +4,21 @@
 #include "firelight/achievements/game_session.hpp"
 #include "rcheevos_gateway.hpp"
 #include "reply_cache.hpp"
+#include "unlock_log.hpp"
 
 #include <firelight/achievements/credential_store.hpp>
+#include <firelight/event_dispatcher.hpp>
 #include <firelight/util/timer.hpp>
 
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <rc_client.h>
 #include <rc_libretro.h>
 #include <spdlog/spdlog.h>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace firelight::achievements {
 
@@ -21,7 +27,8 @@ using LoadGameCallback = std::function<void(std::expected<GameSummary, LoadResul
 
 class RcheevosClient final : public IAccount {
 public:
-  RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore, const IReplyCache &replyCache);
+  RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore, const IReplyCache &replyCache,
+                 IUnlockLog &unlockLog);
   ~RcheevosClient() override;
   RcheevosClient(const RcheevosClient &) = delete;
   RcheevosClient &operator=(const RcheevosClient &) = delete;
@@ -32,12 +39,13 @@ public:
 
   void unloadGame(uint64_t sessionId);
   uint64_t loadGame(const std::string &contentHash, bool hardcore, LoadGameCallback callback);
+  [[nodiscard]] bool isCurrent(uint64_t sessionId) const;
   [[nodiscard]] std::optional<LoadResult> getLoadResult() const;
 
   [[nodiscard]] std::optional<GameSummary> getLoadedGame() const;
 
-  void doFrame(ICoreMemory &memory);
-  void idle(ICoreMemory &memory);
+  void doFrame(uint64_t sessionId, ICoreMemory &memory);
+  void idle(uint64_t sessionId, ICoreMemory &memory);
   void reset();
 
   [[nodiscard]] std::vector<uint8_t> saveState() const;
@@ -52,6 +60,13 @@ private:
   RcheevosGateway &m_gateway;
   ICredentialStore &m_credentialStore;
   const IReplyCache &m_replyCache;
+  IUnlockLog &m_log;
+
+  mutable std::mutex m_userMutex;
+  std::optional<UserProfile> m_user;
+
+  std::mutex m_scoresMutex;
+  std::optional<std::pair<unsigned, unsigned>> m_publishedScores;
 
   mutable std::mutex m_setsMutex;
   SetTypes m_setTypes;
@@ -70,7 +85,18 @@ private:
   // Always unload regardless of session ID
   void unloadGame();
 
+  void runFrame(uint64_t sessionId, ICoreMemory &memory, void (*step)(rc_client_t *));
+
+  template <typename TEvent> static void publish(TEvent event) {
+    publishOrHold([event = std::move(event)] { EventDispatcher::instance().publish(event); });
+  }
+
+  static void publishOrHold(std::function<void()> publishEvent);
+
   void handleSignInResult(bool usingToken, int result, const char *errorMessage, const SignInCallback *callback);
+  [[nodiscard]] UserProfile withCurrentScores(UserProfile profile) const;
+
+  void publishScoresIfChanged();
 
   void readSets(const std::string &fileHash);
   [[nodiscard]] SetTypes setTypes() const;

@@ -14,7 +14,7 @@ add_library(firelight_achievements STATIC
 target_include_directories(firelight_achievements
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include
         PRIVATE ${CMAKE_SOURCE_DIR}/include/rcheevos
-        PRIVATE ${CMAKE_SOURCE_DIR}/include
+        PUBLIC ${CMAKE_SOURCE_DIR}/include
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src
         PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/rcheevos
         INTERFACE ${CMAKE_CURRENT_LIST_DIR}/include)

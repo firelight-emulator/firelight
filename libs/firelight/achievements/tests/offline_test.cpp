@@ -301,4 +301,73 @@ TEST_F(SyncTest, UnlocksFromBothSidesOfAnOfflineRestartReachTheServer) {
   EXPECT_FALSE(server.awards().at(1).hardcore);
 }
 
+TEST_F(SyncTest, HardcoreUnlockSentAsCasualAfterItsGameEndsMovesItsPoints) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  endGame();
+  server.reconnect();
+
+  service().syncNow();
+
+  ASSERT_TRUE(server.waitForAwards(1));
+  EXPECT_TRUE(
+      waitUntil([this] { return account().user()->casualScore == SOFTCORE_SCORE + server.pointsOf(FIRST_CORE); }));
+  EXPECT_EQ(account().user()->score, SCORE);
+}
+
+TEST_F(SyncTest, ScoreFollowsTheServerWhenItKeepsASentUnlockAsCasual) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  server.allowHardcore(false);
+  server.reconnect();
+
+  service().syncNow();
+
+  ASSERT_TRUE(server.waitForAwards(1));
+  EXPECT_TRUE(
+      waitUntil([this] { return account().user()->casualScore == SOFTCORE_SCORE + server.pointsOf(FIRST_CORE); }));
+  EXPECT_EQ(account().user()->score, SCORE);
+}
+
+TEST_F(SyncTest, SentUnlockTheServerKeepsAsCasualPublishesTheNewScores) {
+  startGame(GAME_HASH, true);
+  dropConnectionAndUnlock(FIRST_CORE);
+  server.allowHardcore(false);
+  server.reconnect();
+  events.clear();
+
+  service().syncNow();
+
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->score, SCORE);
+  EXPECT_EQ(events.last<ScoresChangedEvent>()->casualScore, SOFTCORE_SCORE + server.pointsOf(FIRST_CORE));
+}
+
+TEST_F(SyncTest, SentUnlockAlreadyCountedPublishesNoScoresChange) {
+  startGame();
+  dropConnectionAndUnlock(FIRST_CORE);
+  ASSERT_TRUE(events.waitFor<ScoresChangedEvent>());
+  server.reconnect();
+  events.clear();
+
+  service().syncNow();
+
+  ASSERT_TRUE(waitUntil([this] { return service().unsentUnlocks() == 0; }));
+  EXPECT_FALSE(events.waitFor<ScoresChangedEvent>(1, std::chrono::milliseconds(200)));
+}
+
+TEST_F(SyncTest, SignInCountsTheUnlocksNotSentYet) {
+  startGame();
+  dropConnectionAndUnlock(FIRST_CORE);
+  endGame();
+  server.reconnect();
+  events.clear();
+
+  restartService();
+
+  ASSERT_TRUE(events.waitFor<SignedInEvent>());
+  EXPECT_EQ(events.last<SignedInEvent>()->user.casualScore, SOFTCORE_SCORE + server.pointsOf(FIRST_CORE));
+  EXPECT_EQ(events.last<SignedInEvent>()->user.score, SCORE);
+}
+
 } // namespace firelight::achievements

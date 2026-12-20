@@ -239,6 +239,21 @@ TEST_F(RepositoryTest, UnsentCasualUnlockIsAddedToTheCasualScore) {
   EXPECT_EQ(body["SoftcoreScore"], SOFTCORE_SCORE + server.pointsOf(FIRST_CORE));
 }
 
+TEST_F(RepositoryTest, NothingSavedMeansNoScores) { EXPECT_FALSE(repository().scoresOf(USERNAME).has_value()); }
+
+TEST_F(RepositoryTest, ScoresCountTheUnsentUnlocks) {
+  askAndSave(passwordSignInRequest());
+  askAndSave(gameDataRequest());
+  logUnlock(awardRequest(FIRST_CORE, true));
+  logUnlock(awardRequest(SECOND_CORE, false));
+
+  const auto scores = repository().scoresOf(USERNAME);
+
+  ASSERT_TRUE(scores.has_value());
+  EXPECT_EQ(scores->hardcore, SCORE + server.pointsOf(FIRST_CORE));
+  EXPECT_EQ(scores->softcore, SOFTCORE_SCORE + server.pointsOf(SECOND_CORE));
+}
+
 TEST_F(RepositoryTest, UnlockSentAfterSigningInIsCounted) {
   askAndSave(passwordSignInRequest());
   askAndSave(gameDataRequest());
@@ -535,7 +550,6 @@ TEST_F(OfflineScoreTest, HardcoreUnlockOfOneTheServerKeptAsCasualMovesItsPoints)
   askAndSave(gameDataRequest());
   server.allowHardcore(false);
   sendUnlock(awardRequest(FIRST_CORE, true));
-  letASecondPass();
   askAndSave(sessionRequest());
   server.allowHardcore(true);
   const auto hardcore = awardRequest(FIRST_CORE, true);
@@ -553,7 +567,6 @@ TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnFile) {
   askAndSave(sessionRequest());
   server.allowHardcore(false);
   sendUnlock(awardRequest(FIRST_CORE, true));
-  letASecondPass();
   askAndSave(sessionRequest(OTHER_HASH));
   server.allowHardcore(true);
   const auto casual = awardRequest(SECOND_CORE, false);

@@ -9,6 +9,8 @@ struct SignedInEvent { UserProfile user; };
 struct SignInFailedEvent { SignInError reason; std::string message; };
 struct SignedOutEvent {};
 
+struct ScoresChangedEvent { unsigned score{}; unsigned casualScore{}; };
+
 struct GameLoadedEvent { GameSummary game; HardcoreState hardcore{}; };
 struct HardcoreStateChangedEvent { HardcoreState state; };
 struct GameLoadFailedEvent { LoadResult reason; std::string message; };

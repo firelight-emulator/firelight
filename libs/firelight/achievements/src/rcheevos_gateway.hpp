@@ -28,6 +28,10 @@ public:
 
   void sync();
 
+  void setScoresChangedHandler(std::function<void()> handler);
+
+  void checkScores();
+
   void stop();
 private:
   using Task = std::function<void()>;
@@ -40,6 +44,7 @@ private:
 
   void startSending();
   void sendNextUnsent();
+  void scoresMayHaveChanged();
 
   Request createRequest(std::string url, std::string body, std::string contentType);
 
@@ -68,6 +73,7 @@ private:
   std::mutex m_mutex;
   std::condition_variable_any m_wake;
   std::deque<Task> m_tasks;
+  std::function<void()> m_scoresChanged;
   std::jthread m_thread;
 };
 

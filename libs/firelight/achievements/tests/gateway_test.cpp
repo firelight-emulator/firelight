@@ -162,6 +162,19 @@ TEST_F(GatewayTest, OfflineTokenSignInIsReplayedFromTheCache) {
   EXPECT_EQ(replays[0].second, server.tokenOf(USERNAME));
 }
 
+TEST_F(GatewayTest, OfflineTokenSignInIsAnsweredAfterTheStoreIsCleared) {
+  send("login2", {{"u", USERNAME}, {"p", PASSWORD}});
+  goOffline();
+  credentials.clear();
+
+  const auto reply = send("login2");
+
+  EXPECT_EQ(reply.status, 200);
+  const auto replays = cache.loginReplays();
+  ASSERT_EQ(replays.size(), 1u);
+  EXPECT_EQ(replays[0].second, server.tokenOf(USERNAME));
+}
+
 TEST_F(GatewayTest, OfflineGameDataIsReplayedFromTheCache) {
   const auto online = send("achievementsets", {{"m", GAME_HASH}});
   goOffline();

@@ -11,7 +11,6 @@
 #include <request.hpp>
 #include <sqlite_achievement_repository.hpp>
 #include <string>
-#include <thread>
 
 namespace firelight::achievements {
 
@@ -57,8 +56,6 @@ protected:
   }
 
   void closeRepository() { m_repository.reset(); }
-
-  static void letASecondPass() { std::this_thread::sleep_for(std::chrono::milliseconds(1100)); }
 
   void reopen() {
     closeRepository();
