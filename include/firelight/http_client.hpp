@@ -14,8 +14,8 @@ public:
   virtual ~IHttpClient() = default;
 
   /// Blocks!
-  virtual HttpResponse post(const std::string &url, const std::string &body,
-                            const std::string &contentType) = 0;
+  virtual HttpResponse post(const std::string &url, const std::string &body, const std::string &contentType,
+                            const std::string &userAgent) = 0;
 };
 
 }

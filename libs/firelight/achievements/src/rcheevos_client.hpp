@@ -10,7 +10,9 @@
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/util/timer.hpp>
 
+#include <chrono>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <rc_client.h>
@@ -28,7 +30,7 @@ using LoadGameCallback = std::function<void(std::expected<GameSummary, LoadResul
 class RcheevosClient final : public IAccount {
 public:
   RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore, const IReplyCache &replyCache,
-                 IUnlockLog &unlockLog);
+                 IUnlockLog &unlockLog, std::chrono::milliseconds progressInterval);
   ~RcheevosClient() override;
   RcheevosClient(const RcheevosClient &) = delete;
   RcheevosClient &operator=(const RcheevosClient &) = delete;
@@ -61,6 +63,7 @@ private:
   ICredentialStore &m_credentialStore;
   const IReplyCache &m_replyCache;
   IUnlockLog &m_log;
+  const std::chrono::milliseconds m_progressInterval;
 
   mutable std::mutex m_userMutex;
   std::optional<UserProfile> m_user;
@@ -82,10 +85,16 @@ private:
 
   util::Timer m_idleTimer;
 
+  util::Timer m_progressTimer;
+  std::map<uint32_t, std::string> m_savedProgress;
+
   // Always unload regardless of session ID
   void unloadGame();
 
   void runFrame(uint64_t sessionId, ICoreMemory &memory, void (*step)(rc_client_t *));
+
+  // Call with m_frameMutex held
+  void saveProgress();
 
   template <typename TEvent> static void publish(TEvent event) {
     publishOrHold([event = std::move(event)] { EventDispatcher::instance().publish(event); });
@@ -98,7 +107,7 @@ private:
 
   void publishScoresIfChanged();
 
-  void readSets(const std::string &fileHash);
+  void readSets(const std::string &contentHash);
   [[nodiscard]] SetTypes setTypes() const;
   [[nodiscard]] AchievementInfo infoOf(const rc_client_achievement_t *achievement) const;
 

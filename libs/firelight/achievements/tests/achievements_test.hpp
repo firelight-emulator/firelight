@@ -72,6 +72,7 @@ protected:
   FakeCredentialStore credentials;
   FakeCoreMemory memory;
   EventRecorder events;
+  std::chrono::milliseconds progressInterval = std::chrono::seconds(30);
 
 private:
   std::filesystem::path m_dir;

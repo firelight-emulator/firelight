@@ -342,7 +342,8 @@ bool FakeRaServer::waitForUnanswered(const ServerCall call, const std::size_t co
                             [&] { return static_cast<std::size_t>(std::ranges::count(m_unanswered, call)) >= count; });
 }
 
-HttpResponse FakeRaServer::post(const std::string &url, const std::string &body, const std::string &) {
+HttpResponse FakeRaServer::post(const std::string &url, const std::string &body, const std::string &,
+                                const std::string &userAgent) {
   ReceivedRequest request{.url = url, .body = body, .params = parseForm(body)};
   request.call = callNamed(request.param("r"));
 

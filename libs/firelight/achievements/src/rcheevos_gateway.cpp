@@ -59,7 +59,7 @@ std::optional<Request> awardRequestFor(const Credentials &credentials, const Log
       .api_token = credentials.token.c_str(),
       .achievement_id = entry.achievementId,
       .hardcore = entry.hardcore && !entry.demoted ? 1u : 0u,
-      .game_hash = entry.fileHash.c_str(),
+      .game_hash = entry.contentHash.c_str(),
       .seconds_since_unlock =
           static_cast<uint32_t>(std::clamp<int64_t>(unixNow() - entry.unlockedAt, 0, MAX_UNLOCK_AGE))};
 
@@ -198,7 +198,7 @@ void RcheevosGateway::goOffline() {
 
 void RcheevosGateway::checkServer() {
   // Any answer means the server is back, so don't bother with credentials
-  if (!isAnswer(m_httpClient.post(RA_DOREQUEST_URL, "r=ping", FORM_CONTENT_TYPE))) {
+  if (!isAnswer(m_httpClient.post(RA_DOREQUEST_URL, "r=ping", FORM_CONTENT_TYPE, USER_AGENT))) {
     m_nextCheck = m_timer.now() + m_checkInterval;
     return;
   }
@@ -241,7 +241,7 @@ void RcheevosGateway::sendNextUnsent() {
     return;
   }
 
-  const auto response = m_httpClient.post(request->url, request->body, request->contentType);
+  const auto response = m_httpClient.post(request->url, request->body, request->contentType, OFFLINE_USER_AGENT);
   if (!isAnswer(response)) {
     goOffline();
     m_sending = false;
@@ -266,7 +266,7 @@ void RcheevosGateway::sendNextUnsent() {
 }
 
 HttpResponse RcheevosGateway::sendOnline(const Request &request) {
-  auto response = m_httpClient.post(request.url, request.body, request.contentType);
+  auto response = m_httpClient.post(request.url, request.body, request.contentType, USER_AGENT);
   if (!isAnswer(response)) {
     goOffline();
     return replyOffline(request);

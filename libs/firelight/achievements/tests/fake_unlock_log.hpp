@@ -49,7 +49,7 @@ public:
       const auto sentOrder = m_sentOrder.find(id);
       unlocks.push_back({.id = id,
                          .achievementId = static_cast<uint32_t>(std::stoul(params["a"])),
-                         .fileHash = params["m"],
+                         .contentHash = params["m"],
                          .hardcore = params["h"] == "1",
                          .demoted = m_demoted.contains(id),
                          .sent = sentOrder != m_sentOrder.end(),
@@ -79,6 +79,8 @@ public:
       m_demoted.insert(static_cast<int64_t>(i + 1));
     }
   }
+
+  void saveProgress(const std::string &, const std::map<uint32_t, Progress> &) override {}
 
   void leaveUnsettled(const bool unsettled) {
     const std::lock_guard lock(m_mutex);

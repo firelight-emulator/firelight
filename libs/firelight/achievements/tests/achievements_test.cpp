@@ -47,8 +47,10 @@ AchievementsTest::~AchievementsTest() {
 
 IAchievementService &AchievementsTest::service() {
   if (!m_service) {
-    m_service = createAchievementService(
-        {.databasePath = (m_dir / "achievements.db").string(), .httpClient = server, .credentialStore = credentials});
+    m_service = createAchievementService({.databasePath = (m_dir / "achievements.db").string(),
+                                          .httpClient = server,
+                                          .credentialStore = credentials,
+                                          .progressInterval = progressInterval});
   }
   return *m_service;
 }

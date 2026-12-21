@@ -3,6 +3,7 @@
 #include "achievements_test.hpp"
 
 #include <atomic>
+#include <constants.hpp>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -94,7 +95,9 @@ protected:
                     {"m", hash}});
   }
 
-  HttpResponse ask(const Request &request) { return server.post(request.url, request.body, request.contentType); }
+  HttpResponse ask(const Request &request) {
+    return server.post(request.url, request.body, request.contentType, USER_AGENT);
+  }
 
   HttpResponse askAndSave(const Request &request) {
     auto reply = ask(request);

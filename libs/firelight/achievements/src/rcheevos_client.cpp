@@ -50,9 +50,11 @@ SetType setTypeNamed(const std::string &name) {
 } // namespace
 
 RcheevosClient::RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore,
-                               const IReplyCache &replyCache, IUnlockLog &unlockLog)
+                               const IReplyCache &replyCache, IUnlockLog &unlockLog,
+                               const std::chrono::milliseconds progressInterval)
     : m_client(rc_client_create(readMemoryCallback, httpCallback)), m_gateway(gateway),
-      m_credentialStore(credentialStore), m_replyCache(replyCache), m_log(unlockLog) {
+      m_credentialStore(credentialStore), m_replyCache(replyCache), m_log(unlockLog),
+      m_progressInterval(progressInterval) {
   rc_client_set_userdata(m_client, this);
   m_gateway.setScoresChangedHandler([this] { publishScoresIfChanged(); });
   rc_client_set_event_handler(m_client, eventCallback);
@@ -257,9 +259,56 @@ void RcheevosClient::runFrame(const uint64_t sessionId, ICoreMemory &memory, voi
     m_memory = &memory;
     step(m_client);
     m_memory = nullptr;
+
+    if (m_progressTimer.elapsed() >= m_progressInterval) {
+      saveProgress();
+      m_progressTimer.restart();
+    }
   }
 
   publishAll(events);
+}
+
+void RcheevosClient::saveProgress() {
+  const auto *user = rc_client_get_user_info(m_client);
+  if (user == nullptr || !rc_client_is_game_loaded(m_client)) {
+    return;
+  }
+
+  auto *list = rc_client_create_achievement_list(m_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_PROMOTED,
+                                                 RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+  if (list == nullptr) {
+    return;
+  }
+
+  std::map<uint32_t, Progress> changed;
+  for (uint32_t b = 0; b < list->num_buckets; ++b) {
+    const auto &bucket = list->buckets[b];
+    for (uint32_t i = 0; i < bucket.num_achievements; ++i) {
+      const auto *achievement = bucket.achievements[i];
+
+      if (achievement->measured_progress[0] == '\0') {
+        continue;
+      }
+
+      if (const auto saved = m_savedProgress.find(achievement->id);
+          saved != m_savedProgress.end() && saved->second == achievement->measured_progress) {
+        continue;
+      }
+
+      changed.emplace(achievement->id, toProgress(achievement));
+    }
+  }
+  rc_client_destroy_achievement_list(list);
+
+  if (changed.empty()) {
+    return;
+  }
+
+  m_log.saveProgress(user->username, changed);
+  for (const auto &[achievementId, progress] : changed) {
+    m_savedProgress[achievementId] = progress.text;
+  }
 }
 
 void RcheevosClient::publishOrHold(std::function<void()> publishEvent) {
@@ -331,6 +380,11 @@ void RcheevosClient::unloadGame() {
   {
     const std::lock_guard lock(m_frameMutex);
     const HoldEvents hold(events);
+
+    saveProgress();
+    m_savedProgress.clear();
+    m_progressTimer.restart();
+
     hadGame = rc_client_is_game_loaded(m_client);
     rc_client_reset(m_client);
     rc_client_unload_game(m_client);
@@ -420,9 +474,9 @@ void RcheevosClient::handleSignInResult(bool usingToken, const int result, const
   EventDispatcher::instance().publish(SignInFailedEvent{error, errorMessage});
 }
 
-void RcheevosClient::readSets(const std::string &fileHash) {
+void RcheevosClient::readSets(const std::string &contentHash) {
   const auto saved =
-      m_replyCache.getResponse({.type = RequestType::AchievementSets, .body = "r=achievementsets&m=" + fileHash});
+      m_replyCache.getResponse({.type = RequestType::AchievementSets, .body = "r=achievementsets&m=" + contentHash});
   const auto gameData = saved ? nlohmann::json::parse(saved->body, nullptr, false) : nlohmann::json{};
 
   SetTypes types;

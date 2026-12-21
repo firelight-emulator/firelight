@@ -3,6 +3,8 @@
 #include "reply_cache.hpp"
 #include "unlock_log.hpp"
 
+#include <firelight/achievements/achievement_data.hpp>
+
 #include <SQLiteCpp/Database.h>
 #include <memory>
 #include <mutex>
@@ -10,7 +12,7 @@
 
 namespace firelight::achievements {
 
-class SqliteAchievementRepository final : public IReplyCache, public IUnlockLog {
+class SqliteAchievementRepository final : public IReplyCache, public IUnlockLog, public IAchievementData {
 public:
   explicit SqliteAchievementRepository(const std::string &dbPath);
 
@@ -29,6 +31,11 @@ public:
   [[nodiscard]] unsigned unconfirmedHardcoreIn(int64_t sessionId) const override;
   void demote(int64_t sessionId) override;
   void demoteAll() override;
+  void saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) override;
+
+  /// ----- Achievement data -----
+  std::optional<GameSummary> getGameSummary(const std::string &username, const std::string &contentHash) const override;
+  std::vector<AchievementInfo> getAchievements(const std::string &username, unsigned setId) const override;
 
 private:
   mutable std::mutex m_mutex;

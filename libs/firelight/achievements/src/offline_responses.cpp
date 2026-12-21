@@ -43,13 +43,13 @@ nlohmann::json bodyOf(const std::optional<HttpResponse> &reply) {
   return reply ? nlohmann::json::parse(reply->body, nullptr, false) : nlohmann::json{};
 }
 
-nlohmann::json savedGameData(const IReplyCache &replyCache, const std::string &fileHash) {
+nlohmann::json savedGameData(const IReplyCache &replyCache, const std::string &contentHash) {
   return bodyOf(
-      replyCache.getResponse({.type = RequestType::AchievementSets, .body = "r=achievementsets&m=" + fileHash}));
+      replyCache.getResponse({.type = RequestType::AchievementSets, .body = "r=achievementsets&m=" + contentHash}));
 }
 
-Request sessionRequest(const std::string &username, const std::string &fileHash) {
-  return {.type = RequestType::StartSession, .body = "r=startsession&u=" + username + "&m=" + fileHash};
+Request sessionRequest(const std::string &username, const std::string &contentHash) {
+  return {.type = RequestType::StartSession, .body = "r=startsession&u=" + username + "&m=" + contentHash};
 }
 
 std::vector<std::vector<uint32_t>> setsIn(const nlohmann::json &gameData) {
@@ -90,8 +90,8 @@ void add(Unlocks &unlocks, const LoggedUnlock &logged) {
 }
 
 Unlocks knownUnlocks(const IReplyCache &replyCache, const IUnlockLog &log, const std::string &username,
-                     const std::string &fileHash, const std::function<bool(const LoggedUnlock &)> &wanted) {
-  const auto session = sessionRequest(username, fileHash);
+                     const std::string &contentHash, const std::function<bool(const LoggedUnlock &)> &wanted) {
+  const auto session = sessionRequest(username, contentHash);
   auto unlocks = unlocksIn(bodyOf(replyCache.getResponse(session)));
 
   const auto sessionOrder = replyCache.savedOrder(session);
@@ -109,14 +109,14 @@ HttpResponse generateStartSessionResponse(const Request &request, const IReplyCa
                                           const IUnlockLog &log) {
   const auto params = parseQueryParams(request.body);
   const auto username = paramOf(params, PARAM_USER);
-  const auto fileHash = paramOf(params, PARAM_GAME_HASH);
+  const auto contentHash = paramOf(params, PARAM_GAME_HASH);
 
   std::set<uint32_t> inThisFile;
-  for (const auto &set : setsIn(savedGameData(replyCache, fileHash))) {
+  for (const auto &set : setsIn(savedGameData(replyCache, contentHash))) {
     inThisFile.insert(set.begin(), set.end());
   }
-  const auto unlocks = knownUnlocks(replyCache, log, username, fileHash, [&](const LoggedUnlock &logged) {
-    return inThisFile.contains(logged.achievementId) || logged.fileHash == fileHash;
+  const auto unlocks = knownUnlocks(replyCache, log, username, contentHash, [&](const LoggedUnlock &logged) {
+    return inThisFile.contains(logged.achievementId) || logged.contentHash == contentHash;
   });
 
   auto hardcore = nlohmann::json::array();
@@ -137,7 +137,7 @@ HttpResponse generateAwardAchievementResponse(const Request &request, const IRep
                                               const IUnlockLog &log) {
   const auto params = parseQueryParams(request.body);
   const auto username = paramOf(params, PARAM_USER);
-  const auto fileHash = paramOf(params, PARAM_GAME_HASH);
+  const auto contentHash = paramOf(params, PARAM_GAME_HASH);
   const auto achievementId = parseId(paramOf(params, PARAM_ACHIEVEMENT_ID));
   const auto mode = paramOf(params, PARAM_HARDCORE) == "1" ? Mode::Hardcore : Mode::Casual;
 
@@ -154,11 +154,11 @@ HttpResponse generateAwardAchievementResponse(const Request &request, const IRep
     reply["SoftcoreScore"] = numberIn(body, "SoftcoreScore");
   }
 
-  auto unlocks = knownUnlocks(replyCache, log, username, fileHash, [](const LoggedUnlock &) { return true; });
+  auto unlocks = knownUnlocks(replyCache, log, username, contentHash, [](const LoggedUnlock &) { return true; });
   add(unlocks, *achievementId, {mode, unixNow()});
 
   // Left out when the set isn't known, so rcheevos doesn't mistake an unknown count for a completed set
-  for (const auto &set : setsIn(savedGameData(replyCache, fileHash))) {
+  for (const auto &set : setsIn(savedGameData(replyCache, contentHash))) {
     if (std::ranges::find(set, *achievementId) == set.end()) {
       continue;
     }

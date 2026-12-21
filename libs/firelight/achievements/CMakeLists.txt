@@ -36,11 +36,14 @@ add_executable(firelight_achievements_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/fake_ra_server.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/achievements_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/account_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/achievement_data_repository_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/achievement_data_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/conversions_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/gateway_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/hardcore_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/offline_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/offline_responses_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/progress_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/repository_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/session_flow_test.cpp
 )
