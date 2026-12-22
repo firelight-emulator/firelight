@@ -1,7 +1,5 @@
 #define SDL_MAIN_HANDLED
 
-#include "achievements/achievement_service.hpp"
-#include "achievements/sqlite_achievement_repository.hpp"
 #include "app/achievements/gui/AchievementSetItem.hpp"
 #include "app/audio/SfxPlayer.hpp"
 #include "app/audio/ui_sound_player.hpp"
@@ -46,7 +44,9 @@
 #include "gui/qt_save_manager_proxy.hpp"
 #include "gui/router.hpp"
 #include "network_cache.hpp"
+#include "qt_credential_store.hpp"
 
+#include <firelight/achievements/achievement_service.hpp>
 #include <firelight/activity/sqlite_activity_log.hpp>
 #include <firelight/controls/session_port_setup_source.hpp>
 #include <firelight/input/input_service_impl.hpp>
@@ -70,6 +70,7 @@
 #include <QWindow>
 #include <QtConcurrent>
 #include <QtQml/QQmlExtensionPlugin>
+#include <cpr_http_client.hpp>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -130,7 +131,7 @@ int main(int argc, char *argv[]) {
 
   std::signal(SIGINT, [](int signal) { QApplication::quit(); });
 
-  const auto dataDirs = firelight::cli::resolveDataDirs(cliOptions);
+  const auto dataDirs = resolveDataDirs(cliOptions);
   const auto &defaultAppDataPathString = dataDirs.appDataPath;
   const auto &savesPath = dataDirs.savesPath;
   const auto &romsPath = dataDirs.romsPath;
@@ -190,6 +191,7 @@ int main(int argc, char *argv[]) {
   firelight::input::InputServiceImpl inputService(layoutRegistry, portSetupSource, controllerRepository);
   firelight::input::SessionInput sessionInput(portSetupSource, inputService, inputService);
   firelight::input::SdlDevices sdlDevices(inputService);
+
   firelight::ServiceAccessor::setInputService(&inputService);
   firelight::ServiceAccessor::setControllerFeedback(&inputService);
   firelight::ServiceAccessor::setControllerInput(&inputService);
@@ -259,17 +261,23 @@ int main(int argc, char *argv[]) {
         libScanner2.scanAll();
       });
 
-  firelight::achievements::SqliteAchievementRepository achievementRepo(
-      (defaultAppDataPathString + "/rcheevos2.db").toStdString());
-  firelight::achievements::AchievementService achievementService(
-      achievementRepo);
+  firelight::CprHttpClient httpClient;
 
-  firelight::achievements::RetroAchievementsOfflineClient offlineRaClient(
-      achievementService);
-  firelight::achievements::RAClient raClient(offlineRaClient,
-                                             achievementService);
+  const auto achievementsDbPath = (defaultAppDataPathString + "/achievements.db").toStdString();
+  firelight::achievements::QtCredentialStore credentialStore;
+
+  firelight::achievements::ServiceConfig config{
+    .databasePath = achievementsDbPath,
+    .httpClient = httpClient,
+    .credentialStore = credentialStore,
+    .progressInterval = std::chrono::milliseconds(5000)
+  };
+
+  std::unique_ptr<firelight::achievements::IAchievementService> achievementService2 = createAchievementService(config);
+
+  firelight::achievements::RAClient raClient;
   firelight::ManagerAccessor::setAchievementManager(&raClient);
-  firelight::ServiceAccessor::setAchievementService(&achievementService);
+  firelight::ServiceAccessor::setAchievementService(achievementService2.get());
 
   // Set up the models for QML
   // ***********************************************
@@ -351,20 +359,15 @@ int main(int argc, char *argv[]) {
   QNetworkInformation::loadDefaultBackend();
   if (QNetworkInformation::instance()->reachability() ==
       QNetworkInformation::Reachability::Online) {
-    raClient.m_connected = true;
-    achievementService.syncOfflineAchievements();
+    achievementService2->syncNow();
   }
 
   QObject::connect(
       QNetworkInformation::instance(),
       &QNetworkInformation::reachabilityChanged,
-      [&raClient,
-       &achievementService](QNetworkInformation::Reachability reachability) {
+      [&achievementService2](QNetworkInformation::Reachability reachability) {
         if (reachability == QNetworkInformation::Reachability::Online) {
-          raClient.m_connected = true;
-          achievementService.syncOfflineAchievements();
-        } else {
-          raClient.m_connected = false;
+          achievementService2->syncNow();
         }
       });
 
@@ -407,7 +410,6 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty("EventEmitter",
                                            new firelight::gui::EventEmitter());
   engine.rootContext()->setContextProperty("OldRouter", new firelight::gui::Router());
-  engine.rootContext()->setContextProperty("achievement_manager", &raClient);
   engine.rootContext()->setContextProperty("platform_model",
                                            &platformListModel);
   engine.rootContext()->setContextProperty("shop_item_model", &shopItemModel);

@@ -78,7 +78,7 @@ Button {
             Layout.maximumHeight: 42
             Layout.minimumHeight: 42
 
-            enabled: !achievement_manager.loggedIn || !achievement_manager.inHardcoreMode
+            enabled: !AchievementService.loggedIn || !AchievementService.inHardcoreMode
 
             background: Rectangle {
                 id: bg

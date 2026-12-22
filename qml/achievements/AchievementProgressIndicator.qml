@@ -18,7 +18,7 @@ Popup {
     property int desired: 0
 
     function openWith(imageUrl, title, description, current, desired) {
-        if (!achievement_manager.progressNotificationsEnabled) {
+        if (!AchievementService.progressNotificationsEnabled) {
             return
         }
         root.imageUrl = imageUrl

@@ -13,7 +13,7 @@ namespace library {
 class IUserLibrary;
 }
 namespace achievements {
-class AchievementService;
+class IAchievementService;
 }
 namespace settings {
 class SettingsService;
@@ -38,7 +38,7 @@ public:
   static void setPortSetupSource(controls::IPortSetupSource *ports);
   static void setLayoutRegistry(const controls::LayoutRegistry *layouts);
   static void setSettingsService(settings::SettingsService *service);
-  static void setAchievementService(achievements::AchievementService *service);
+  static void setAchievementService(achievements::IAchievementService *service);
   static void setLibraryService(library::IUserLibrary *service);
 
 protected:
@@ -50,7 +50,7 @@ protected:
   static controls::IPortSetupSource *getPortSetupSource();
   static const controls::LayoutRegistry *getLayoutRegistry();
   static settings::SettingsService *getSettingsService();
-  static achievements::AchievementService *getAchievementService();
+  static achievements::IAchievementService *getAchievementService();
   static library::IUserLibrary *getLibraryService();
 
 private:
@@ -62,7 +62,7 @@ private:
   static controls::IPortSetupSource *s_portSetupSource;
   static const controls::LayoutRegistry *s_layoutRegistry;
   static settings::SettingsService *s_settingsService;
-  static achievements::AchievementService *s_achievementService;
+  static achievements::IAchievementService *s_achievementService;
   static library::IUserLibrary *s_libraryService;
 };
 

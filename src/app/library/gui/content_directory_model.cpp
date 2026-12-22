@@ -1,5 +1,7 @@
 #include "content_directory_model.hpp"
 
+#include <spdlog/spdlog.h>
+
 namespace firelight::gui {
 
 bool ContentDirectoryModel::setData(const QModelIndex &index,

@@ -8,14 +8,14 @@ FocusScope {
 
     signal nextClicked()
 
-    implicitHeight: achievement_manager.loggedIn ? loggedInPane.height : contentPane.height
-    implicitWidth: achievement_manager.loggedIn ? loggedInPane.width : contentPane.width
+    implicitHeight: AchievementService.loggedIn ? loggedInPane.height : contentPane.height
+    implicitWidth: AchievementService.loggedIn ? loggedInPane.width : contentPane.width
 
     Pane {
         id: loggedInPane
-        visible: achievement_manager.loggedIn
+        visible: AchievementService.loggedIn
         anchors.fill: parent
-        focus: achievement_manager.loggedIn
+        focus: AchievementService.loggedIn
         background: Item {}
         contentItem:  ColumnLayout {
             spacing: 8
@@ -44,7 +44,7 @@ FocusScope {
                 contentItem: RowLayout {
                     spacing: 16
                     Image {
-                        source: achievement_manager.avatarUrl
+                        source: AchievementService.avatarUrl
                         fillMode: Image.PreserveAspectFit
                         Layout.preferredWidth: 140
                         Layout.preferredHeight: 140
@@ -55,7 +55,7 @@ FocusScope {
                         Layout.fillHeight: true
                         Layout.alignment: Qt.AlignTop
                         Text {
-                            text: achievement_manager.displayName
+                            text: AchievementService.displayName
                             color: ColorPalette.neutral200
                             font.pixelSize: 22
                             font.weight: Font.DemiBold
@@ -65,7 +65,7 @@ FocusScope {
                             verticalAlignment: Text.AlignVCenter
                         }
                         Text {
-                            text: achievement_manager.points
+                            text: AchievementService.points
                             color: ColorPalette.neutral300
                             font.pixelSize: 16
                             font.weight: Font.Normal
@@ -113,14 +113,14 @@ FocusScope {
         text: "Are you sure you want to log out of RetroAchievements?\n\nYou'll need to log in again to earn achievements."
 
         onAccepted: {
-            achievement_manager.logout()
+            AchievementService.logout()
         }
     }
 
     Pane {
         id: contentPane
-        visible: !achievement_manager.loggedIn
-        focus: !achievement_manager.loggedIn
+        visible: !AchievementService.loggedIn
+        focus: !AchievementService.loggedIn
         anchors.fill: parent
         background: Item {
         }
@@ -254,7 +254,7 @@ FocusScope {
                         enabled: usernameTextInput.text !== "" && passwordTextInput.text !== ""
 
                         onClicked: function () {
-                            achievement_manager.logInUserWithPassword(usernameTextInput.text, passwordTextInput.text)
+                            AchievementService.logInUserWithPassword(usernameTextInput.text, passwordTextInput.text)
                             submitButton.focus = false
                             root.focus = false
                         }
@@ -266,7 +266,7 @@ FocusScope {
                         showCancel: false
 
                         Connections {
-                            target: achievement_manager
+                            target: AchievementService
 
                             function onLoginFailedWithInvalidCredentials() {
                                 loginErrorDialog.text = "Invalid credentials"
@@ -319,7 +319,7 @@ FocusScope {
                     }
 
                     Connections {
-                        target: achievement_manager
+                        target: AchievementService
 
                         function onLoginSucceeded() {
                             // control.accept()

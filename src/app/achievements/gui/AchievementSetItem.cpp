@@ -1,10 +1,7 @@
 #include "AchievementSetItem.hpp"
 
-#include <cpr/cpr.h>
+#include <firelight/achievements/achievement_service.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
-#include <rcheevos/ra_client.hpp>
-#include <rcheevos/ra_constants.h>
-#include <spdlog/spdlog.h>
 
 namespace firelight::achievements {
 
@@ -30,38 +27,24 @@ void AchievementSetItem::setContentHash(const QString &contentHash) {
   m_platform = *platform;
   m_platformName = QString::fromStdString(m_platform.name);
 
-  const auto set = getAchievementService()->getAchievementSetByContentHash(
-      contentHash.toStdString());
-  if (!set) {
+  const auto user = getAchievementService()->getAccount().user();
+  const auto &data = getAchievementService()->getData();
+  const auto game = user ? data.getGameSummary(user->username, contentHash.toStdString()) : std::nullopt;
+  if (!game || game->sets.empty()) {
     m_hasAchievements = false;
   } else {
-    m_setId = set->id;
-    m_setName = QString::fromStdString(set->name);
-    m_iconUrl = QString::fromStdString(set->iconUrl);
-    m_numAchievements = set->numAchievements;
-    m_totalNumPoints = set->totalPoints;
+    const auto &set = game->sets.front();
+    m_setId = set.setId;
+    m_setName = QString::fromStdString(game->title);
+    m_iconUrl = QString::fromStdString(game->iconUrl);
+    m_numAchievements = set.numAchievements;
+    m_totalNumPoints = set.points;
     m_hasAchievements = m_numAchievements > 0;
+    m_numEarned = set.numEarned;
+    m_numEarnedHardcore = set.numEarnedHardcore;
 
-    m_numEarned = 0;
-    m_numEarnedHardcore = 0;
-    QVector<gui::AchievementListModel::Item> items;
-    for (const auto &achieve : set->achievements) {
-      auto unlock = getAchievementService()->getUserUnlock(
-          getAchievementService()->getLoggedInUsername(), achieve.id);
-      if (!unlock) {
-        continue;
-      }
-
-      items.emplace_back(gui::AchievementListModel::Item{
-          .achievement = achieve, .unlockState = *unlock});
-
-      if (unlock->earnedHardcore) {
-        m_numEarnedHardcore++;
-        m_numEarned++;
-      } else if (unlock->earned) {
-        m_numEarned++;
-      }
-    }
+    const auto achievements = data.getAchievements(user->username, set.setId);
+    const QVector<gui::AchievementListModel::Item> items(achievements.begin(), achievements.end());
 
     m_achievementListModel =
         std::make_unique<gui::AchievementListModel>(items, this);

@@ -1,5 +1,6 @@
 #pragma once
 #include "achievement_list_model.hpp"
+#include "achievement_list_sort_filter_model.hpp"
 #include "service_accessor.hpp"
 
 #include <firelight/platforms/platform.hpp>

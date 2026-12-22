@@ -23,7 +23,7 @@ FocusScope {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                visible: achievement_manager.loggedIn
+                visible: AchievementService.loggedIn
                 spacing: 0
 
                 ToggleOption {
@@ -34,10 +34,10 @@ FocusScope {
                     label: "Enable hardcore mode"
                     description: "Playing in hardcore mode disables Suspend Points, Rewind, and other similar features.\n\nLater you'll be able to change this on a per-game basis.\n\nYou can't change this while a game is running."
 
-                    checked: achievement_manager.defaultToHardcore
+                    checked: AchievementService.defaultToHardcore
 
                     onCheckedChanged: {
-                        achievement_manager.defaultToHardcore = checked
+                        AchievementService.defaultToHardcore = checked
                     }
                 }
 
@@ -70,10 +70,10 @@ FocusScope {
                     label: "Achievement unlock notifications"
                     description: "Show a notification when you earn an achievement."
 
-                    checked: achievement_manager.unlockNotificationsEnabled
+                    checked: AchievementService.unlockNotificationsEnabled
 
                     onCheckedChanged: {
-                        achievement_manager.unlockNotificationsEnabled = checked
+                        AchievementService.unlockNotificationsEnabled = checked
                     }
                 }
 
@@ -85,10 +85,10 @@ FocusScope {
                     label: "Progress notifications"
                     description: "Show a notification when you make progress on an achievement that has progress tracking."
 
-                    checked: achievement_manager.progressNotificationsEnabled
+                    checked: AchievementService.progressNotificationsEnabled
 
                     onCheckedChanged: {
-                        achievement_manager.progressNotificationsEnabled = checked
+                        AchievementService.progressNotificationsEnabled = checked
                     }
                 }
 
@@ -99,10 +99,10 @@ FocusScope {
                     label: "Challenge indicators"
                     description: "Show a small indicator on the screen when a challenge achievement is active."
 
-                    checked: achievement_manager.challengeIndicatorsEnabled
+                    checked: AchievementService.challengeIndicatorsEnabled
 
                     onCheckedChanged: {
-                        achievement_manager.challengeIndicatorsEnabled = checked
+                        AchievementService.challengeIndicatorsEnabled = checked
                     }
                 }
             }

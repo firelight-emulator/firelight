@@ -7,6 +7,7 @@
 #include "libretro/core_configuration.hpp"
 #include "manager_accessor.hpp"
 
+#include <QJsonObject>
 #include <QThreadPool>
 #include <qchronotimer.h>
 
