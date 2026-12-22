@@ -1,7 +1,5 @@
 #include "repository_test.hpp"
 
-#include <fstream>
-#include <iterator>
 #include <rc_api_request.h>
 #include <set>
 #include <thread>
@@ -13,6 +11,13 @@ TEST_F(RepositoryTest, CreatesTheDatabaseFile) {
   repository();
 
   EXPECT_TRUE(std::filesystem::exists(databasePath()));
+}
+
+TEST_F(RepositoryTest, UsesWriteAheadLogging) {
+  repository();
+
+  SQLite::Database other(databasePath().string(), SQLite::OPEN_READWRITE);
+  EXPECT_EQ(other.execAndGet("PRAGMA journal_mode").getString(), "wal");
 }
 
 TEST_F(RepositoryTest, OpensAnExistingDatabase) {
@@ -199,10 +204,163 @@ TEST_F(RepositoryTest, SavedSignInDoesNotKeepTheToken) {
   ASSERT_TRUE(saved.has_value());
   EXPECT_NE(parseReply(*saved)["Token"], token);
 
-  closeRepository();
-  std::ifstream file(databasePath(), std::ios::binary);
-  const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  EXPECT_EQ(bytes.find(token), std::string::npos);
+  EXPECT_EQ(databaseBytes().find(token), std::string::npos);
+}
+
+TEST_F(RepositoryTest, NothingSavedMeansNoCredentials) { EXPECT_FALSE(repository().loadCredentials().has_value()); }
+
+TEST_F(RepositoryTest, SavedCredentialsAreReturned) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+
+  const auto saved = repository().loadCredentials();
+
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->username, USERNAME);
+  EXPECT_EQ(saved->token, STORED_TOKEN);
+}
+
+TEST_F(RepositoryTest, RenewedTokenReplacesTheOlder) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  repository().saveCredentials({.username = USERNAME, .token = "a-renewed-token"});
+
+  const auto saved = repository().loadCredentials();
+
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->username, USERNAME);
+  EXPECT_EQ(saved->token, "a-renewed-token");
+}
+
+TEST_F(RepositoryTest, SomeoneElsesCredentialsReplaceTheFirstUsers) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  repository().saveCredentials({.username = SOMEONE_ELSE, .token = "someone-elses-token"});
+
+  const auto saved = repository().loadCredentials();
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->username, SOMEONE_ELSE);
+  EXPECT_EQ(saved->token, "someone-elses-token");
+
+  repository().clearCredentials();
+  EXPECT_FALSE(repository().loadCredentials().has_value());
+}
+
+TEST_F(RepositoryTest, SavedCredentialsSurviveReopening) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+
+  reopen();
+
+  const auto saved = repository().loadCredentials();
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->username, USERNAME);
+  EXPECT_EQ(saved->token, STORED_TOKEN);
+}
+
+TEST_F(RepositoryTest, ClearedCredentialsStayGoneAfterReopening) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  ASSERT_TRUE(repository().loadCredentials().has_value());
+
+  repository().clearCredentials();
+  EXPECT_FALSE(repository().loadCredentials().has_value());
+
+  reopen();
+  EXPECT_FALSE(repository().loadCredentials().has_value());
+}
+
+TEST_F(RepositoryTest, ClearingWithNothingSavedStillLetsCredentialsBeSaved) {
+  repository().clearCredentials();
+  EXPECT_FALSE(repository().loadCredentials().has_value());
+
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  EXPECT_TRUE(repository().loadCredentials().has_value());
+}
+
+TEST_F(RepositoryTest, ClearingCredentialsKeepsTheUnsentUnlocks) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value());
+
+  repository().clearCredentials();
+
+  ASSERT_FALSE(repository().loadCredentials().has_value());
+  EXPECT_EQ(repository().unsentOf(USERNAME).size(), 1);
+}
+
+TEST_F(RepositoryTest, ClearedTokenIsNotLeftInTheFile) {
+  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+  ASSERT_NE(databaseBytes().find(STORED_TOKEN), std::string::npos);
+
+  repository().clearCredentials();
+
+  EXPECT_EQ(databaseBytes().find(STORED_TOKEN), std::string::npos);
+}
+
+TEST_F(RepositoryTest, DefaultCredentialStoreSharesTheDatabase) {
+  const auto store = createDefaultCredentialStore(databasePath().string());
+
+  store->saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
+
+  const auto saved = repository().loadCredentials();
+  ASSERT_TRUE(saved.has_value());
+  EXPECT_EQ(saved->username, USERNAME);
+  EXPECT_EQ(saved->token, STORED_TOKEN);
+}
+
+TEST_F(RepositoryTest, SignInSavedBeforeTheServiceStartsIsUsed) {
+  EventRecorder events;
+  const auto store = createDefaultCredentialStore(databasePath().string());
+  store->saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+
+  const auto service = createAchievementService(
+      {.databasePath = databasePath().string(), .httpClient = server, .credentialStore = *store});
+
+  ASSERT_TRUE(events.waitFor<SignedInEvent>());
+  EXPECT_EQ(service->getAccount().user()->username, USERNAME);
+  service->getAccount().signOut();
+  EXPECT_FALSE(store->loadCredentials().has_value());
+}
+
+class BusyDatabaseTest : public RepositoryTest {
+protected:
+  void whileAnotherConnectionWrites(const std::function<void()> &work) {
+    repository();
+    SQLite::Database other(databasePath().string(), SQLite::OPEN_READWRITE, 5000);
+    other.exec("BEGIN IMMEDIATE");
+
+    const std::jthread finish([&other] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      other.exec("COMMIT");
+    });
+    work();
+  }
+};
+
+TEST_F(BusyDatabaseTest, UnlockIsStillLogged) {
+  whileAnotherConnectionWrites([this] { EXPECT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value()); });
+
+  EXPECT_EQ(repository().unsentOf(USERNAME).size(), 1u);
+}
+
+TEST_F(BusyDatabaseTest, AnswerToAnUnlockIsStillSaved) {
+  const auto award = awardRequest(FIRST_CORE, true);
+  const auto entry = logUnlock(award);
+  ASSERT_TRUE(entry.has_value());
+  const auto reply = ask(award);
+
+  whileAnotherConnectionWrites([&] { EXPECT_TRUE(repository().recordResult(*entry, reply)); });
+
+  EXPECT_TRUE(repository().unsentOf(USERNAME).empty());
+}
+
+TEST_F(BusyDatabaseTest, HardcoreUnlockIsStillDemoted) {
+  ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value());
+
+  whileAnotherConnectionWrites([this] { repository().demote(SESSION_ID); });
+
+  EXPECT_EQ(repository().unconfirmedHardcoreIn(SESSION_ID), 0u);
+}
+
+TEST_F(BusyDatabaseTest, SignInIsStillSaved) {
+  whileAnotherConnectionWrites([this] { repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN}); });
+
+  EXPECT_TRUE(repository().loadCredentials().has_value());
 }
 
 TEST_F(RepositoryTest, UnlockCanBeWrittenToTheLog) {

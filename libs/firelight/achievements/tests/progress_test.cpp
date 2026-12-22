@@ -1,5 +1,6 @@
 #include "achievements_test.hpp"
 
+#include <SQLiteCpp/Database.h>
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -123,6 +124,22 @@ TEST_F(ProgressTest, IdleSavesProgressWhenItsDue) {
   ASSERT_EQ(shown(COINS), "3/10");
 
   EXPECT_TRUE(idleUntilShown(COINS, "4/10"));
+}
+
+TEST_F(ProgressTest, FailedSaveIsTriedAgain) {
+  progressInterval = std::chrono::milliseconds(0);
+  startCollecting();
+  SQLite::Database other(databasePath().string(), SQLite::OPEN_READWRITE, 5000);
+
+  other.exec("ALTER TABLE progress RENAME TO hidden");
+  memory.set(COINS_ADDRESS, 3);
+  frame();
+  other.exec("ALTER TABLE hidden RENAME TO progress");
+  ASSERT_EQ(shown(COINS), "0/10");
+
+  frame();
+
+  EXPECT_EQ(shown(COINS), "3/10");
 }
 
 TEST_F(ProgressTest, DropToZeroIsSaved) {

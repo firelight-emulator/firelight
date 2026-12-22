@@ -52,10 +52,15 @@ Request sessionRequest(const std::string &username, const std::string &contentHa
   return {.type = RequestType::StartSession, .body = "r=startsession&u=" + username + "&m=" + contentHash};
 }
 
-std::vector<std::vector<uint32_t>> setsIn(const nlohmann::json &gameData) {
-  std::vector<std::vector<uint32_t>> sets;
+struct SavedSet {
+  unsigned id = 0;
+  std::vector<uint32_t> achievementIds;
+};
+
+std::vector<SavedSet> setsIn(const nlohmann::json &gameData) {
+  std::vector<SavedSet> sets;
   for (const auto &set : listIn(gameData, "Sets")) {
-    auto &ids = sets.emplace_back();
+    auto &ids = sets.emplace_back(static_cast<unsigned>(numberIn(set, "AchievementSetId"))).achievementIds;
     for (const auto &achievement : listIn(set, "Achievements")) {
       if (const auto id = static_cast<uint32_t>(numberIn(achievement, "ID")); id < WARNING_ACHIEVEMENT_ID) {
         ids.push_back(id);
@@ -90,13 +95,33 @@ void add(Unlocks &unlocks, const LoggedUnlock &logged) {
 }
 
 Unlocks knownUnlocks(const IReplyCache &replyCache, const IUnlockLog &log, const std::string &username,
-                     const std::string &contentHash, const std::function<bool(const LoggedUnlock &)> &wanted) {
-  const auto session = sessionRequest(username, contentHash);
-  auto unlocks = unlocksIn(bodyOf(replyCache.getResponse(session)));
+                     const std::string &contentHash, const std::vector<SavedSet> &sets,
+                     const std::function<bool(const LoggedUnlock &)> &wanted) {
+  const auto ownSession = sessionRequest(username, contentHash);
+  const auto ownOrder = replyCache.savedOrder(ownSession);
+  auto unlocks = unlocksIn(bodyOf(replyCache.getResponse(ownSession)));
 
-  const auto sessionOrder = replyCache.savedOrder(session);
+  // Another hash with the same set can have a newer session than this one
+  std::map<uint32_t, std::optional<int64_t>> orders;
+  for (const auto &set : sets) {
+    const auto session = replyCache.latestSession(username, set.id);
+    if (!session) {
+      continue;
+    }
+
+    const auto latest = unlocksIn(nlohmann::json::parse(session->body, nullptr, false));
+    for (const auto id : set.achievementIds) {
+      orders[id] = session->order;
+      unlocks.erase(id);
+      if (const auto it = latest.find(id); it != latest.end()) {
+        unlocks.insert(*it);
+      }
+    }
+  }
+
   for (const auto &logged : log.unlocksOf(username)) {
-    if (isNewerThanReply(logged, sessionOrder) && wanted(logged)) {
+    const auto it = orders.find(logged.achievementId);
+    if (isNewerThanReply(logged, it == orders.end() ? ownOrder : it->second) && wanted(logged)) {
       add(unlocks, logged);
     }
   }
@@ -111,11 +136,12 @@ HttpResponse generateStartSessionResponse(const Request &request, const IReplyCa
   const auto username = paramOf(params, PARAM_USER);
   const auto contentHash = paramOf(params, PARAM_GAME_HASH);
 
+  const auto sets = setsIn(savedGameData(replyCache, contentHash));
   std::set<uint32_t> inThisHash;
-  for (const auto &set : setsIn(savedGameData(replyCache, contentHash))) {
-    inThisHash.insert(set.begin(), set.end());
+  for (const auto &set : sets) {
+    inThisHash.insert(set.achievementIds.begin(), set.achievementIds.end());
   }
-  const auto unlocks = knownUnlocks(replyCache, log, username, contentHash, [&](const LoggedUnlock &logged) {
+  const auto unlocks = knownUnlocks(replyCache, log, username, contentHash, sets, [&](const LoggedUnlock &logged) {
     return inThisHash.contains(logged.achievementId) || logged.contentHash == contentHash;
   });
 
@@ -154,16 +180,17 @@ HttpResponse generateAwardAchievementResponse(const Request &request, const IRep
     reply["SoftcoreScore"] = numberIn(body, "SoftcoreScore");
   }
 
-  auto unlocks = knownUnlocks(replyCache, log, username, contentHash, [](const LoggedUnlock &) { return true; });
+  const auto sets = setsIn(savedGameData(replyCache, contentHash));
+  auto unlocks = knownUnlocks(replyCache, log, username, contentHash, sets, [](const LoggedUnlock &) { return true; });
   add(unlocks, *achievementId, {mode, unixNow()});
 
   // Left out when the set isn't known, so rcheevos doesn't mistake an unknown count for a completed set
-  for (const auto &set : setsIn(savedGameData(replyCache, contentHash))) {
-    if (std::ranges::find(set, *achievementId) == set.end()) {
+  for (const auto &[setId, achievementIds] : sets) {
+    if (std::ranges::find(achievementIds, *achievementId) == achievementIds.end()) {
       continue;
     }
 
-    reply["AchievementsRemaining"] = std::ranges::count_if(set, [&](const uint32_t id) {
+    reply["AchievementsRemaining"] = std::ranges::count_if(achievementIds, [&](const uint32_t id) {
       const auto it = unlocks.find(id);
       return it == unlocks.end() || it->second.mode < mode;
     });

@@ -15,6 +15,10 @@ HttpResponse CprHttpClient::post(const std::string &url, const std::string &body
 
   const auto response = Post(cpr::Url{url}, headers, cpr::Timeout(m_timeoutMillis), cpr::ConnectTimeout(m_connectTimeoutMillis), cpr::Body{body});
 
+  if (response.error) {
+    return {};
+  }
+
   return HttpResponse{
       .status = static_cast<int>(response.status_code),
       .body = response.text

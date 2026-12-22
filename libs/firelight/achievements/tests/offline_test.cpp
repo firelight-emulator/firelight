@@ -61,6 +61,24 @@ TEST_F(OfflineTest, UnlocksFromAnEarlierOfflineGameShowWhenItLoadsAgain) {
   EXPECT_EQ(session().getLoadedGame()->sets.at(0).numEarned, 1u);
 }
 
+TEST_F(OfflineTest, UnlockResetBeforeAnotherHashWasLoadedIsNotEarned) {
+  const std::string sharedHash = "33333333333333333333333333333333";
+  GameBuilder(server, GAME_ID).hash(sharedHash, {CORE_SET});
+  server.giveUnlock(USERNAME, FIRST_CORE, false);
+  startGame();
+  endGame();
+  server.resetUnlock(USERNAME, FIRST_CORE);
+  startGame(sharedHash);
+  endGame();
+  server.disconnect();
+
+  startGame();
+
+  const auto game = session().getLoadedGame();
+  ASSERT_TRUE(game.has_value());
+  EXPECT_EQ(game->sets.front().numEarned, 0u);
+}
+
 TEST_F(OfflineTest, UnlockWhileOfflineIsStillPublished) {
   startGame();
 

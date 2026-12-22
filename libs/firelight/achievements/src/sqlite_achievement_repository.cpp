@@ -37,6 +37,8 @@ constexpr std::string_view SESSION = "startsession";
 
 constexpr std::string_view ALREADY_UNLOCKED = "User already has";
 
+constexpr int BUSY_TIMEOUT_MS = 5000;
+
 struct ReplyKey {
   std::string type;
   std::string username;
@@ -140,14 +142,10 @@ nlohmann::json savedBody(const SQLite::Database &db, const ReplyKey &key) {
 
 enum class Entries { Unrefused, Unsent };
 
-std::vector<LoggedUnlock> readLog(const SQLite::Database &db, const std::string &username,
-                                  const Entries entries = Entries::Unrefused) {
-  SQLite::Statement query(db, std::string("SELECT id, achievement_id, content_hash, hardcore, demoted_at IS NOT NULL, "
-                                          "sent_at, unlocked_at, sent_order FROM unlock_log "
-                                          "WHERE username = :username AND ") +
-                                  (entries == Entries::Unsent ? "sent_at IS NULL" : "result IS NULL") + " ORDER BY id");
-  query.bind(":username", username);
+constexpr auto SELECT_LOG = "SELECT id, achievement_id, content_hash, hardcore, demoted_at IS NOT NULL, sent_at, "
+                            "unlocked_at, sent_order FROM unlock_log WHERE username = :username AND ";
 
+std::vector<LoggedUnlock> readEntries(SQLite::Statement &query) {
   std::vector<LoggedUnlock> unlocks;
   while (query.executeStep()) {
     unlocks.push_back({.id = query.getColumn(0).getInt64(),
@@ -160,6 +158,25 @@ std::vector<LoggedUnlock> readLog(const SQLite::Database &db, const std::string 
                        .unlockedAt = query.getColumn(6).getInt64()});
   }
   return unlocks;
+}
+
+std::vector<LoggedUnlock> readLog(const SQLite::Database &db, const std::string &username,
+                                  const Entries entries = Entries::Unrefused) {
+  SQLite::Statement query(db, std::string(SELECT_LOG) +
+                                  (entries == Entries::Unsent ? "sent_at IS NULL" : "result IS NULL") + " ORDER BY id");
+  query.bind(":username", username);
+  return readEntries(query);
+}
+
+std::vector<LoggedUnlock> readLogOfGame(const SQLite::Database &db, const std::string &username,
+                                        const unsigned gameId) {
+  SQLite::Statement query(
+      db, std::string(SELECT_LOG) +
+              "result IS NULL AND achievement_id IN "
+              "(SELECT a.id FROM achievements a JOIN sets s ON s.id = a.set_id WHERE s.game_id = :game_id)");
+  query.bind(":username", username);
+  query.bind(":game_id", static_cast<int64_t>(gameId));
+  return readEntries(query);
 }
 
 Mode modeOf(const LoggedUnlock &unlock) { return unlock.hardcore && !unlock.demoted ? Mode::Hardcore : Mode::Casual; }
@@ -499,6 +516,22 @@ void writeGameData(SQLite::Database &db, const unsigned gameId) {
   }
 }
 
+std::optional<SavedSession> findLatestSession(const SQLite::Database &db, const std::string &username,
+                                              const int64_t setId) {
+  SQLite::Statement query(db, "SELECT r.body, r.saved_order FROM server_replies r "
+                              "JOIN hash_sets hs ON hs.content_hash = r.content_hash "
+                              "WHERE r.type = :type AND r.username = :username AND hs.set_id = :set_id "
+                              "ORDER BY r.saved_order DESC LIMIT 1");
+  query.bind(":type", std::string(SESSION));
+  query.bind(":username", username);
+  query.bind(":set_id", setId);
+
+  if (!query.executeStep()) {
+    return std::nullopt;
+  }
+  return SavedSession{.body = query.getColumn(0).getString(), .order = query.getColumn(1).getInt64()};
+}
+
 void writeUnlocksIn(SQLite::Database &db, const std::string &username, const int64_t setId,
                     const std::vector<LoggedUnlock> &log) {
   struct Earned {
@@ -514,18 +547,10 @@ void writeUnlocksIn(SQLite::Database &db, const std::string &username, const int
     earned[static_cast<uint32_t>(achievements.getColumn(0).getInt64())] = {};
   }
 
-  SQLite::Statement session(db, "SELECT r.body, r.saved_order FROM server_replies r "
-                                "JOIN hash_sets hs ON hs.content_hash = r.content_hash "
-                                "WHERE r.type = :type AND r.username = :username AND hs.set_id = :set_id "
-                                "ORDER BY r.saved_order DESC LIMIT 1");
-  session.bind(":type", std::string(SESSION));
-  session.bind(":username", username);
-  session.bind(":set_id", setId);
-
   std::optional<int64_t> sessionOrder;
-  if (session.executeStep()) {
-    sessionOrder = session.getColumn(1).getInt64();
-    const auto body = nlohmann::json::parse(session.getColumn(0).getString(), nullptr, false);
+  if (const auto session = findLatestSession(db, username, setId)) {
+    sessionOrder = session->order;
+    const auto body = nlohmann::json::parse(session->body, nullptr, false);
     for (const auto &[list, hardcore] : {std::pair{"HardcoreUnlocks", true}, std::pair{"Unlocks", false}}) {
       for (const auto &unlock : listIn(body, list)) {
         const auto it = earned.find(static_cast<uint32_t>(numberIn(unlock, "ID")));
@@ -594,7 +619,7 @@ void writeUnlocks(SQLite::Database &db, const unsigned gameId) {
   }
 
   for (const auto &username : usernames) {
-    const auto log = readLog(db, username);
+    const auto log = readLogOfGame(db, username, gameId);
     for (const auto setId : setIds) {
       writeUnlocksIn(db, username, setId, log);
     }
@@ -700,7 +725,7 @@ template <typename Work> GameIds onDataTables(SQLite::Database &db, Work &&work)
 } // namespace
 
 SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPath) {
-  m_db = std::make_unique<SQLite::Database>(dbPath, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+  m_db = std::make_unique<SQLite::Database>(dbPath, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE, BUSY_TIMEOUT_MS);
 
   const std::vector<migrations::Migration> schema = {{1,
                                                       [this] {
@@ -731,6 +756,7 @@ SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPa
            );
 
            CREATE INDEX unlock_log_unsent ON unlock_log (username, id) WHERE sent_at IS NULL;
+           CREATE INDEX unlock_log_by_achievement ON unlock_log (achievement_id);
          )");
                                                       }},
                                                      {2,
@@ -743,6 +769,11 @@ SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPa
                                                       }}};
 
   try {
+    m_db->exec("PRAGMA secure_delete = ON");
+
+    m_db->exec("PRAGMA journal_mode = WAL");
+    m_db->exec("PRAGMA synchronous = NORMAL");
+
     SQLite::Transaction transaction(*m_db);
     const int currentVersion = m_db->execAndGet("PRAGMA user_version").getInt();
 
@@ -844,6 +875,17 @@ std::optional<int64_t> SqliteAchievementRepository::savedOrder(const Request &re
     return findSavedOrder(*m_db, *key);
   } catch (const std::exception &e) {
     spdlog::error("Failed to retrieve where a server response falls in the write order: {}", e.what());
+    return std::nullopt;
+  }
+}
+
+std::optional<SavedSession> SqliteAchievementRepository::latestSession(const std::string &username,
+                                                                       const unsigned setId) const {
+  const std::lock_guard lock(m_mutex);
+  try {
+    return findLatestSession(*m_db, username, setId);
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to retrieve the latest session for a set: {}", e.what());
     return std::nullopt;
   }
 }
@@ -988,7 +1030,7 @@ bool SqliteAchievementRepository::recordResult(const int64_t entryId, const Http
   {
     const std::lock_guard lock(m_mutex);
     try {
-      SQLite::Transaction transaction(*m_db);
+      SQLite::Transaction transaction(*m_db, SQLite::TransactionBehavior::IMMEDIATE);
 
       SQLite::Statement entry(*m_db, "SELECT username, achievement_id FROM unlock_log WHERE id = :id");
       entry.bind(":id", entryId);
@@ -1018,7 +1060,9 @@ bool SqliteAchievementRepository::recordResult(const int64_t entryId, const Http
       auto refreshed = onDataTables(*m_db, [&] {
         GameIds games;
         if (const auto game = gameOfAchievement(*m_db, achievementId)) {
-          refreshGame(*m_db, *game);
+          if (!accepted) {
+            refreshGame(*m_db, *game);
+          }
           games.insert(*game);
         }
         return games;
@@ -1073,7 +1117,7 @@ void SqliteAchievementRepository::demote(const int64_t sessionId) {
   {
     const std::lock_guard lock(m_mutex);
     try {
-      SQLite::Transaction transaction(*m_db);
+      SQLite::Transaction transaction(*m_db, SQLite::TransactionBehavior::IMMEDIATE);
       const auto games = onDataTables(*m_db, [&] { return gamesWithUnsentHardcore(*m_db, sessionId); });
 
       SQLite::Statement update(*m_db, "UPDATE unlock_log SET demoted_at = :demoted_at WHERE session_id = :session_id "
@@ -1127,7 +1171,7 @@ void SqliteAchievementRepository::demoteAll() {
   publishChanged(changed);
 }
 
-void SqliteAchievementRepository::saveProgress(const std::string &username,
+bool SqliteAchievementRepository::saveProgress(const std::string &username,
                                                const std::map<uint32_t, Progress> &progress) {
   GameIds changed;
   {
@@ -1165,9 +1209,11 @@ void SqliteAchievementRepository::saveProgress(const std::string &username,
       changed = std::move(games);
     } catch (const std::exception &e) {
       spdlog::error("Failed to save achievement progress: {}", e.what());
+      return false;
     }
   }
   publishChanged(changed);
+  return true;
 }
 
 std::optional<GameSummary> SqliteAchievementRepository::getGameSummary(const std::string &username,

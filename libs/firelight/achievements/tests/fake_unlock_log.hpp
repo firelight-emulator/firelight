@@ -80,7 +80,7 @@ public:
     }
   }
 
-  void saveProgress(const std::string &, const std::map<uint32_t, Progress> &) override {}
+  bool saveProgress(const std::string &, const std::map<uint32_t, Progress> &) override { return true; }
 
   void leaveUnsettled(const bool unsettled) {
     const std::lock_guard lock(m_mutex);

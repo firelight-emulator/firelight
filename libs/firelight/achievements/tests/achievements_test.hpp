@@ -46,6 +46,8 @@ protected:
   AchievementsTest();
   ~AchievementsTest() override;
 
+  [[nodiscard]] std::filesystem::path databasePath() const { return m_dir / "achievements.db"; }
+
   IAchievementService &service();
   IAccount &account();
   void restartService();

@@ -47,8 +47,9 @@ public:
   virtual void demote(int64_t sessionId) = 0;
   virtual void demoteAll() = 0;
 
-  /// Replaces what was saved for each achievement given, by achievement id. Achievements left out keep theirs
-  virtual void saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) = 0;
+  /// Replaces what was saved for each achievement given, by achievement id. Achievements left out keep theirs.
+  /// Returns false when nothing was saved
+  virtual bool saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) = 0;
 };
 
 } // namespace firelight::achievements

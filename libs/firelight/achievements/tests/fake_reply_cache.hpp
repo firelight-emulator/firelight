@@ -41,6 +41,8 @@ public:
     return it == m_savedOrder.end() ? std::nullopt : std::optional(it->second);
   }
 
+  std::optional<SavedSession> latestSession(const std::string &, unsigned) const override { return std::nullopt; }
+
   std::optional<HttpResponse> getResponse(const Request &request) const override {
     const std::lock_guard lock(m_mutex);
     const auto key = keyOf(request);

@@ -4,6 +4,7 @@
 #include "unlock_log.hpp"
 
 #include <firelight/achievements/achievement_data.hpp>
+#include <firelight/achievements/credential_store.hpp>
 
 #include <SQLiteCpp/Database.h>
 #include <memory>
@@ -20,6 +21,7 @@ public:
   void saveResponse(const Request &request, const HttpResponse &response) override;
   std::optional<HttpResponse> getResponse(const Request &request) const override;
   std::optional<int64_t> savedOrder(const Request &request) const override;
+  std::optional<SavedSession> latestSession(const std::string &username, unsigned setId) const override;
   HttpResponse createLoginResponse(const std::string &username, const std::string &token) const override;
   std::optional<Scores> scoresOf(const std::string &username) const override;
 
@@ -31,7 +33,7 @@ public:
   [[nodiscard]] unsigned unconfirmedHardcoreIn(int64_t sessionId) const override;
   void demote(int64_t sessionId) override;
   void demoteAll() override;
-  void saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) override;
+  bool saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) override;
 
   /// ----- Achievement data -----
   std::optional<GameSummary> getGameSummary(const std::string &username, const std::string &contentHash) const override;

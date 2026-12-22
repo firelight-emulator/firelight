@@ -305,7 +305,10 @@ void RcheevosClient::saveProgress() {
     return;
   }
 
-  m_log.saveProgress(user->username, changed);
+  if (!m_log.saveProgress(user->username, changed)) {
+    return;
+  }
+
   for (const auto &[achievementId, progress] : changed) {
     m_savedProgress[achievementId] = progress.text;
   }

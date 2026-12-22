@@ -177,6 +177,52 @@ TEST_F(BuiltSessionTest, UnlockResetOnTheServerIsLeftOut) {
   EXPECT_FALSE(listHas(session["HardcoreUnlocks"], FIRST_CORE));
 }
 
+TEST_F(BuiltSessionTest, UnlockResetBeforeAnotherHashWasLoadedIsLeftOut) {
+  GameBuilder(server, GAME_ID).hash(OTHER_HASH, {CORE_SET});
+  server.giveUnlock(USERNAME, FIRST_CORE, false);
+  askAndSave(sessionRequest());
+
+  server.resetUnlock(USERNAME, FIRST_CORE);
+  askAndSave(gameDataRequest(OTHER_HASH));
+  askAndSave(sessionRequest(OTHER_HASH));
+
+  EXPECT_FALSE(listHas(buildSession()["Unlocks"], FIRST_CORE));
+}
+
+TEST_F(BuiltSessionTest, UnlockTheServerSentForAnotherHashIsAdded) {
+  GameBuilder(server, GAME_ID).hash(OTHER_HASH, {CORE_SET});
+  askAndSave(sessionRequest());
+
+  server.giveUnlock(USERNAME, FIRST_CORE, true);
+  askAndSave(gameDataRequest(OTHER_HASH));
+  askAndSave(sessionRequest(OTHER_HASH));
+
+  EXPECT_TRUE(listHas(buildSession()["HardcoreUnlocks"], FIRST_CORE));
+}
+
+TEST_F(BuiltSessionTest, SetTheOtherHashDoesNotHaveKeepsItsUnlocks) {
+  GameBuilder(server, GAME_ID).hash(OTHER_HASH, {CORE_SET});
+  server.giveUnlock(USERNAME, BONUS, false);
+  askAndSave(sessionRequest());
+
+  askAndSave(gameDataRequest(OTHER_HASH));
+  askAndSave(sessionRequest(OTHER_HASH));
+
+  EXPECT_TRUE(listHas(buildSession()["Unlocks"], BONUS));
+}
+
+TEST_F(BuiltSessionTest, UnlockLoggedBeforeAnotherHashsSessionIsNotAddedAgain) {
+  GameBuilder(server, GAME_ID).hash(OTHER_HASH, {CORE_SET});
+  askAndSave(sessionRequest());
+  sendUnlock(awardRequest(FIRST_CORE, false));
+
+  server.resetUnlock(USERNAME, FIRST_CORE);
+  askAndSave(gameDataRequest(OTHER_HASH));
+  askAndSave(sessionRequest(OTHER_HASH));
+
+  EXPECT_FALSE(listHas(buildSession()["Unlocks"], FIRST_CORE));
+}
+
 TEST_F(BuiltSessionTest, RefusedUnlockIsLeftOut) {
   askAndSave(sessionRequest());
   server.respondTo(ServerCall::AwardAchievement, {200, R"({"Success":false,"Error":"Achievement is not active"})"});

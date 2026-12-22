@@ -446,6 +446,21 @@ TEST_F(AchievementDataRepositoryTest, DemotedEntryCountsAsCasual) {
   EXPECT_EQ(set(CORE_SET).numEarnedHardcore, 0u);
 }
 
+TEST_F(AchievementDataRepositoryTest, AcceptedEntryDoesNotRebuildTheGame) {
+  checkRebuildAtEnd = false;
+  loadOnline();
+  const auto award = awardRequest(FIRST_CORE, true);
+  const auto entry = logUnlock(award);
+  ASSERT_TRUE(entry.has_value());
+  SQLite::Database(databasePath().string(), SQLite::OPEN_READWRITE, 5000)
+      .exec("UPDATE achievements SET title = 'Kept'");
+
+  ASSERT_TRUE(repository().recordResult(*entry, ask(award)));
+
+  EXPECT_EQ(achievement(FIRST_CORE).title, "Kept");
+  EXPECT_TRUE(achievement(FIRST_CORE).earnedHardcoreAt.has_value());
+}
+
 TEST_F(AchievementDataRepositoryTest, RefusedEntryIsNotShown) {
   loadOnline();
   const auto entry = logUnlock(awardRequest(FIRST_CORE, false));
