@@ -1,7 +1,5 @@
 #include "repository_test.hpp"
 
-#include <fstream>
-#include <iterator>
 #include <rc_api_request.h>
 #include <set>
 #include <thread>
@@ -13,6 +11,13 @@ TEST_F(RepositoryTest, CreatesTheDatabaseFile) {
   repository();
 
   EXPECT_TRUE(std::filesystem::exists(databasePath()));
+}
+
+TEST_F(RepositoryTest, UsesWriteAheadLogging) {
+  repository();
+
+  SQLite::Database other(databasePath().string(), SQLite::OPEN_READWRITE);
+  EXPECT_EQ(other.execAndGet("PRAGMA journal_mode").getString(), "wal");
 }
 
 TEST_F(RepositoryTest, OpensAnExistingDatabase) {
@@ -37,7 +42,7 @@ TEST_F(RepositoryTest, SavedGameDataIsReturnedAsReceived) {
   EXPECT_EQ(saved->body, reply.body);
 }
 
-TEST_F(RepositoryTest, GameDataIsKeptPerFile) {
+TEST_F(RepositoryTest, GameDataIsKeptPerHash) {
   const auto game = askAndSave(gameDataRequest(GAME_HASH));
   const auto empty = askAndSave(gameDataRequest(EMPTY_GAME_HASH));
 
@@ -124,7 +129,7 @@ TEST_F(RepositoryTest, SavedSessionIsFoundAfterTheTokenRenews) {
   EXPECT_EQ(saved->body, reply.body);
 }
 
-TEST_F(RepositoryTest, SessionIsKeptPerUserAndFile) {
+TEST_F(RepositoryTest, SessionIsKeptPerUserAndHash) {
   askAndSave(sessionRequest(GAME_HASH, USERNAME));
 
   ASSERT_TRUE(repository().getResponse(sessionRequest(GAME_HASH, USERNAME)).has_value());
@@ -199,10 +204,47 @@ TEST_F(RepositoryTest, SavedSignInDoesNotKeepTheToken) {
   ASSERT_TRUE(saved.has_value());
   EXPECT_NE(parseReply(*saved)["Token"], token);
 
-  closeRepository();
-  std::ifstream file(databasePath(), std::ios::binary);
-  const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  EXPECT_EQ(bytes.find(token), std::string::npos);
+  EXPECT_EQ(databaseBytes().find(token), std::string::npos);
+}
+
+class BusyDatabaseTest : public RepositoryTest {
+protected:
+  void whileAnotherConnectionWrites(const std::function<void()> &work) {
+    repository();
+    SQLite::Database other(databasePath().string(), SQLite::OPEN_READWRITE, 5000);
+    other.exec("BEGIN IMMEDIATE");
+
+    const std::jthread finish([&other] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      other.exec("COMMIT");
+    });
+    work();
+  }
+};
+
+TEST_F(BusyDatabaseTest, UnlockIsStillLogged) {
+  whileAnotherConnectionWrites([this] { EXPECT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value()); });
+
+  EXPECT_EQ(repository().unsentOf(USERNAME).size(), 1u);
+}
+
+TEST_F(BusyDatabaseTest, AnswerToAnUnlockIsStillSaved) {
+  const auto award = awardRequest(FIRST_CORE, true);
+  const auto entry = logUnlock(award);
+  ASSERT_TRUE(entry.has_value());
+  const auto reply = ask(award);
+
+  whileAnotherConnectionWrites([&] { EXPECT_TRUE(repository().recordResult(*entry, reply)); });
+
+  EXPECT_TRUE(repository().unsentOf(USERNAME).empty());
+}
+
+TEST_F(BusyDatabaseTest, HardcoreUnlockIsStillDemoted) {
+  ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value());
+
+  whileAnotherConnectionWrites([this] { repository().demote(SESSION_ID); });
+
+  EXPECT_EQ(repository().unconfirmedHardcoreIn(SESSION_ID), 0u);
 }
 
 TEST_F(RepositoryTest, UnlockCanBeWrittenToTheLog) {
@@ -559,7 +601,7 @@ TEST_F(OfflineScoreTest, HardcoreUnlockOfOneTheServerKeptAsCasualMovesItsPoints)
   expectSameAsTheServerAfter({hardcore});
 }
 
-TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnFile) {
+TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnHash) {
   GameBuilder(server, GAME_ID).hash(OTHER_HASH);
   askAndSave(passwordSignInRequest());
   askAndSave(gameDataRequest());

@@ -3,7 +3,10 @@
 #include "achievements_test.hpp"
 
 #include <atomic>
+#include <constants.hpp>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -64,6 +67,12 @@ protected:
 
   [[nodiscard]] std::filesystem::path databasePath() const { return m_dir / "achievements.db"; }
 
+  std::string databaseBytes() {
+    closeRepository();
+    std::ifstream file(databasePath(), std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  }
+
   Request passwordSignInRequest(const std::string &username = USERNAME, const std::string &password = PASSWORD) const {
     return request(RequestType::Login, "login2", {{"u", username}, {"p", password}});
   }
@@ -94,7 +103,9 @@ protected:
                     {"m", hash}});
   }
 
-  HttpResponse ask(const Request &request) { return server.post(request.url, request.body, request.contentType); }
+  HttpResponse ask(const Request &request) {
+    return server.post(request.url, request.body, request.contentType, USER_AGENT);
+  }
 
   HttpResponse askAndSave(const Request &request) {
     auto reply = ask(request);

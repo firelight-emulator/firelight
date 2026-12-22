@@ -30,7 +30,7 @@ TEST_F(AccountTest, SignedInUserMatchesTheProfile) {
 TEST_F(AccountTest, PasswordSignInSavesTheToken) {
   ASSERT_TRUE(signIn().has_value());
 
-  const auto saved = credentials.load();
+  const auto saved = credentials.loadCredentials();
   ASSERT_TRUE(saved.has_value());
   EXPECT_EQ(saved->username, USERNAME);
   EXPECT_EQ(saved->token, server.tokenOf(USERNAME));
@@ -76,7 +76,7 @@ TEST_F(AccountTest, FailedSignInPublishesTheReason) {
 TEST_F(AccountTest, FailedSignInSavesNothing) {
   ASSERT_FALSE(signIn(USERNAME, "not-the-password").has_value());
 
-  EXPECT_FALSE(credentials.load().has_value());
+  EXPECT_FALSE(credentials.loadCredentials().has_value());
 }
 
 TEST_F(AccountTest, BannedUserFailsAsAccessDenied) {
@@ -107,7 +107,7 @@ TEST_F(AccountTest, SavedTokenSignsInAtStartup) {
 
 TEST_F(AccountTest, ExpiredSavedTokenFailsAsExpiredToken) {
   server.expireToken(USERNAME);
-  credentials.save({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+  credentials.saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
 
   service();
 
@@ -132,7 +132,7 @@ TEST_F(AccountTest, PasswordSignInAfterTheTokenExpiredSavesTheNewToken) {
 
   ASSERT_TRUE(signIn().has_value());
 
-  EXPECT_EQ(credentials.load()->token, server.tokenOf(USERNAME));
+  EXPECT_EQ(credentials.loadCredentials()->token, server.tokenOf(USERNAME));
 }
 
 TEST_F(AccountTest, SignOutForgetsTheUser) {
@@ -148,7 +148,7 @@ TEST_F(AccountTest, SignOutClearsTheSavedToken) {
 
   account().signOut();
 
-  EXPECT_FALSE(credentials.load().has_value());
+  EXPECT_FALSE(credentials.loadCredentials().has_value());
 }
 
 TEST_F(AccountTest, SignOutPublishesSignedOut) {
@@ -186,7 +186,7 @@ TEST_F(AccountTest, SigningOutJustAsSignInFinishesLeavesNobodySignedIn) {
 
   EXPECT_FALSE(result.has_value());
   EXPECT_FALSE(account().user().has_value());
-  EXPECT_FALSE(credentials.load().has_value());
+  EXPECT_FALSE(credentials.loadCredentials().has_value());
   EXPECT_FALSE(events.has<SignedInEvent>());
 }
 
@@ -204,14 +204,14 @@ TEST_F(AccountTest, SavedTokenSignsInOfflineFromTheLastAnswer) {
 
 TEST_F(AccountTest, OfflineSignInKeepsTheSavedToken) {
   ASSERT_TRUE(signIn().has_value());
-  const auto token = credentials.load()->token;
+  const auto token = credentials.loadCredentials()->token;
   server.disconnect();
 
   restartService();
   ASSERT_TRUE(waitUntil([this] { return account().user().has_value(); }));
 
-  ASSERT_TRUE(credentials.load().has_value());
-  EXPECT_EQ(credentials.load()->token, token);
+  ASSERT_TRUE(credentials.loadCredentials().has_value());
+  EXPECT_EQ(credentials.loadCredentials()->token, token);
 }
 
 } // namespace firelight::achievements

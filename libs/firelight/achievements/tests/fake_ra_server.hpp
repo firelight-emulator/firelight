@@ -133,7 +133,8 @@ public:
   [[nodiscard]] bool waitForUnanswered(ServerCall call, std::size_t count = 1,
                                        std::chrono::milliseconds timeout = WAIT) const;
 
-  HttpResponse post(const std::string &url, const std::string &body, const std::string &contentType) override;
+  HttpResponse post(const std::string &url, const std::string &body, const std::string &contentType,
+                    const std::string &userAgent) override;
 
 private:
   friend class GameBuilder;

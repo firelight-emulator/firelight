@@ -134,9 +134,9 @@ TEST_F(SessionFlowTest, CoreSetComesFirstWhicheverOrderTheServerSends) {
   EXPECT_EQ(sets[1].type, SetType::Bonus);
 }
 
-TEST_F(SessionFlowTest, FileLoadsOnlyItsOwnSets) {
+TEST_F(SessionFlowTest, HashLoadsOnlyItsOwnSets) {
   const std::string hash = "33333333333333333333333333333333";
-  server.addGame(4800, "Core Only File")
+  server.addGame(4800, "Core Only Game")
       .set(4801, SetType::Core)
       .achievement(4810, 5)
       .set(4802, SetType::Bonus, "Bonus")
@@ -150,7 +150,7 @@ TEST_F(SessionFlowTest, FileLoadsOnlyItsOwnSets) {
   EXPECT_EQ(sets[0].setId, 4801u);
 }
 
-TEST_F(SessionFlowTest, SpecialtyFileTypesItsSetAsSpecialty) {
+TEST_F(SessionFlowTest, SpecialtyHashTypesItsSetAsSpecialty) {
   const std::string hash = "44444444444444444444444444444444";
   server.addGame(4400, "Specialty Game")
       .set(4401, SetType::Core)
@@ -167,7 +167,7 @@ TEST_F(SessionFlowTest, SpecialtyFileTypesItsSetAsSpecialty) {
   EXPECT_EQ(sets[1].type, SetType::Specialty);
 }
 
-TEST_F(SessionFlowTest, ExclusiveFileTypesItsSetAsExclusive) {
+TEST_F(SessionFlowTest, ExclusiveHashTypesItsSetAsExclusive) {
   const std::string hash = "55555555555555555555555555555555";
   server.addGame(4500, "Exclusive Game")
       .set(4501, SetType::Core)
@@ -184,7 +184,7 @@ TEST_F(SessionFlowTest, ExclusiveFileTypesItsSetAsExclusive) {
   EXPECT_EQ(sets[0].type, SetType::Exclusive);
 }
 
-TEST_F(SessionFlowTest, UnknownFileFailsAsUnknownGame) {
+TEST_F(SessionFlowTest, UnknownHashFailsAsUnknownGame) {
   startGame(UNKNOWN_HASH);
 
   EXPECT_EQ(session().getLoadResult(), LoadResult::UnknownGame);

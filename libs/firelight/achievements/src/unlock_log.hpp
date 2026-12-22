@@ -2,7 +2,10 @@
 
 #include "request.hpp"
 
+#include <firelight/achievements/types.hpp>
+
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -12,7 +15,7 @@ namespace firelight::achievements {
 struct LoggedUnlock {
   int64_t id = 0;
   uint32_t achievementId = 0;
-  std::string fileHash;
+  std::string contentHash;
   bool hardcore = false;
   bool demoted = false;
   bool sent = false;
@@ -43,6 +46,10 @@ public:
 
   virtual void demote(int64_t sessionId) = 0;
   virtual void demoteAll() = 0;
+
+  /// Replaces what was saved for each achievement given, by achievement id. Achievements left out keep theirs.
+  /// Returns false when nothing was saved
+  virtual bool saveProgress(const std::string &username, const std::map<uint32_t, Progress> &progress) = 0;
 };
 
 } // namespace firelight::achievements

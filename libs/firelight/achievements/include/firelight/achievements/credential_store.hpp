@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -14,9 +15,9 @@ class ICredentialStore {
 public:
   virtual ~ICredentialStore() = default;
 
-  [[nodiscard]] virtual std::optional<Credentials> load() const = 0;
-  virtual void save(const Credentials &credentials) = 0;
-  virtual void clear() = 0;
+  [[nodiscard]] virtual std::optional<Credentials> loadCredentials() const = 0;
+  virtual void saveCredentials(const Credentials &credentials) = 0;
+  virtual void clearCredentials() = 0;
 };
 
 }

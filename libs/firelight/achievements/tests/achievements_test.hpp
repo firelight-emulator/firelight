@@ -46,6 +46,8 @@ protected:
   AchievementsTest();
   ~AchievementsTest() override;
 
+  [[nodiscard]] std::filesystem::path databasePath() const { return m_dir / "achievements.db"; }
+
   IAchievementService &service();
   IAccount &account();
   void restartService();
@@ -72,6 +74,7 @@ protected:
   FakeCredentialStore credentials;
   FakeCoreMemory memory;
   EventRecorder events;
+  std::chrono::milliseconds progressInterval = std::chrono::seconds(30);
 
 private:
   std::filesystem::path m_dir;

@@ -287,6 +287,7 @@ add_library(firelight_lib
         src/gui/focus/focus_navigator.hpp
         src/gui/focus/spatial_resolver.cpp
         src/gui/focus/spatial_resolver.hpp
+        src/app/cpr_http_client.cpp
 )
 
 target_compile_definitions(firelight_lib PUBLIC FL_VERSION="${FL_VER_FULL}")

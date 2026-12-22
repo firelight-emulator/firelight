@@ -47,8 +47,10 @@ AchievementsTest::~AchievementsTest() {
 
 IAchievementService &AchievementsTest::service() {
   if (!m_service) {
-    m_service = createAchievementService(
-        {.databasePath = (m_dir / "achievements.db").string(), .httpClient = server, .credentialStore = credentials});
+    m_service = createAchievementService({.databasePath = databasePath().string(),
+                                          .httpClient = server,
+                                          .credentialStore = credentials,
+                                          .progressInterval = progressInterval});
   }
   return *m_service;
 }
@@ -81,7 +83,7 @@ std::expected<UserProfile, SignInError> AchievementsTest::signIn(const std::stri
 }
 
 bool AchievementsTest::signInWithSavedToken() {
-  credentials.save({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+  credentials.saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
   return waitUntil([this] { return account().user().has_value(); });
 }
 
