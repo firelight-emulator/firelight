@@ -218,7 +218,7 @@ void RcheevosGateway::startSending() {
 
 // One entry per task, so a long backlog doesn't hold up the requests queued behind it
 void RcheevosGateway::sendNextUnsent() {
-  const auto credentials = m_credentialStore.load();
+  const auto credentials = m_credentialStore.loadCredentials();
   const auto unsent = credentials ? m_log.unsentOf(credentials->username) : std::vector<LoggedUnlock>{};
   if (unsent.empty() || m_thread.get_stop_token().stop_requested()) {
     m_sending = false;

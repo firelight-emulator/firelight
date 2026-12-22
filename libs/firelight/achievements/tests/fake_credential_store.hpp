@@ -8,17 +8,17 @@ namespace firelight::achievements {
 
 class FakeCredentialStore final : public ICredentialStore {
 public:
-  [[nodiscard]] std::optional<Credentials> load() const override {
+  [[nodiscard]] std::optional<Credentials> loadCredentials() const override {
     const std::lock_guard lock(m_mutex);
     return m_credentials;
   }
 
-  void save(const Credentials &credentials) override {
+  void saveCredentials(const Credentials &credentials) override {
     const std::lock_guard lock(m_mutex);
     m_credentials = credentials;
   }
 
-  void clear() override {
+  void clearCredentials() override {
     const std::lock_guard lock(m_mutex);
     m_credentials.reset();
   }

@@ -14,7 +14,6 @@ struct ServiceConfig {
   std::string databasePath;
   IHttpClient &httpClient;
   ICredentialStore &credentialStore;
-
   std::chrono::milliseconds progressInterval = std::chrono::seconds(30);
 };
 

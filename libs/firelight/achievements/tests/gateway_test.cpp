@@ -29,7 +29,7 @@ class GatewayTest : public testing::Test {
 protected:
   GatewayTest() {
     addTestContent(server);
-    credentials.save({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+    credentials.saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
   }
 
   ~GatewayTest() override { server.releaseRequests(); }
@@ -165,7 +165,7 @@ TEST_F(GatewayTest, OfflineTokenSignInIsReplayedFromTheCache) {
 TEST_F(GatewayTest, OfflineTokenSignInIsAnsweredAfterTheStoreIsCleared) {
   send("login2", {{"u", USERNAME}, {"p", PASSWORD}});
   goOffline();
-  credentials.clear();
+  credentials.clearCredentials();
 
   const auto reply = send("login2");
 

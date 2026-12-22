@@ -83,7 +83,7 @@ std::expected<UserProfile, SignInError> AchievementsTest::signIn(const std::stri
 }
 
 bool AchievementsTest::signInWithSavedToken() {
-  credentials.save({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+  credentials.saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
   return waitUntil([this] { return account().user().has_value(); });
 }
 

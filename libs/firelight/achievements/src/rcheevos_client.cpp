@@ -61,7 +61,7 @@ RcheevosClient::RcheevosClient(RcheevosGateway &gateway, ICredentialStore &crede
   rc_client_enable_logging(m_client, RC_CLIENT_LOG_LEVEL_VERBOSE, logCallback);
   rc_client_set_allow_background_memory_reads(m_client, 0);
 
-  if (const auto creds = m_credentialStore.load()) {
+  if (const auto creds = m_credentialStore.loadCredentials()) {
     rc_client_begin_login_with_token(
         m_client, creds->username.c_str(), creds->token.c_str(),
         [](const int result, const char *errorMessage, rc_client_t *client, void *userdata) {
@@ -99,7 +99,7 @@ void RcheevosClient::signOut() {
   m_loadResult = LoadResult::NotSignedIn;
   {
     const std::lock_guard lock(m_userMutex);
-    m_credentialStore.clear();
+    m_credentialStore.clearCredentials();
     rc_client_logout(m_client);
     m_user.reset();
   }
@@ -420,7 +420,7 @@ void RcheevosClient::handleSignInResult(bool usingToken, const int result, const
                              .avatarUrl = userInfo->avatar_url,
                              .score = userInfo->score,
                              .casualScore = userInfo->score_casual};
-        m_credentialStore.save({userInfo->username, userInfo->token});
+        m_credentialStore.saveCredentials({userInfo->username, userInfo->token});
         signedIn = m_user;
       }
     }

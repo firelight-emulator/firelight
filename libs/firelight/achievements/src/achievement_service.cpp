@@ -16,7 +16,7 @@ const IAchievementData &AchievementService::getData() const { return m_repositor
 void AchievementService::syncNow() { m_gateway.sync(); }
 
 unsigned AchievementService::unsentUnlocks() const {
-  const auto credentials = m_credentialStore.load();
+  const auto credentials = m_credentialStore.loadCredentials();
   return credentials ? static_cast<unsigned>(m_repository.unsentOf(credentials->username).size()) : 0;
 }
 
