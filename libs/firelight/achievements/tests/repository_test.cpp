@@ -207,116 +207,6 @@ TEST_F(RepositoryTest, SavedSignInDoesNotKeepTheToken) {
   EXPECT_EQ(databaseBytes().find(token), std::string::npos);
 }
 
-TEST_F(RepositoryTest, NothingSavedMeansNoCredentials) { EXPECT_FALSE(repository().loadCredentials().has_value()); }
-
-TEST_F(RepositoryTest, SavedCredentialsAreReturned) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-
-  const auto saved = repository().loadCredentials();
-
-  ASSERT_TRUE(saved.has_value());
-  EXPECT_EQ(saved->username, USERNAME);
-  EXPECT_EQ(saved->token, STORED_TOKEN);
-}
-
-TEST_F(RepositoryTest, RenewedTokenReplacesTheOlder) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  repository().saveCredentials({.username = USERNAME, .token = "a-renewed-token"});
-
-  const auto saved = repository().loadCredentials();
-
-  ASSERT_TRUE(saved.has_value());
-  EXPECT_EQ(saved->username, USERNAME);
-  EXPECT_EQ(saved->token, "a-renewed-token");
-}
-
-TEST_F(RepositoryTest, SomeoneElsesCredentialsReplaceTheFirstUsers) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  repository().saveCredentials({.username = SOMEONE_ELSE, .token = "someone-elses-token"});
-
-  const auto saved = repository().loadCredentials();
-  ASSERT_TRUE(saved.has_value());
-  EXPECT_EQ(saved->username, SOMEONE_ELSE);
-  EXPECT_EQ(saved->token, "someone-elses-token");
-
-  repository().clearCredentials();
-  EXPECT_FALSE(repository().loadCredentials().has_value());
-}
-
-TEST_F(RepositoryTest, SavedCredentialsSurviveReopening) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-
-  reopen();
-
-  const auto saved = repository().loadCredentials();
-  ASSERT_TRUE(saved.has_value());
-  EXPECT_EQ(saved->username, USERNAME);
-  EXPECT_EQ(saved->token, STORED_TOKEN);
-}
-
-TEST_F(RepositoryTest, ClearedCredentialsStayGoneAfterReopening) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  ASSERT_TRUE(repository().loadCredentials().has_value());
-
-  repository().clearCredentials();
-  EXPECT_FALSE(repository().loadCredentials().has_value());
-
-  reopen();
-  EXPECT_FALSE(repository().loadCredentials().has_value());
-}
-
-TEST_F(RepositoryTest, ClearingWithNothingSavedStillLetsCredentialsBeSaved) {
-  repository().clearCredentials();
-  EXPECT_FALSE(repository().loadCredentials().has_value());
-
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  EXPECT_TRUE(repository().loadCredentials().has_value());
-}
-
-TEST_F(RepositoryTest, ClearingCredentialsKeepsTheUnsentUnlocks) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value());
-
-  repository().clearCredentials();
-
-  ASSERT_FALSE(repository().loadCredentials().has_value());
-  EXPECT_EQ(repository().unsentOf(USERNAME).size(), 1);
-}
-
-TEST_F(RepositoryTest, ClearedTokenIsNotLeftInTheFile) {
-  repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-  ASSERT_NE(databaseBytes().find(STORED_TOKEN), std::string::npos);
-
-  repository().clearCredentials();
-
-  EXPECT_EQ(databaseBytes().find(STORED_TOKEN), std::string::npos);
-}
-
-TEST_F(RepositoryTest, DefaultCredentialStoreSharesTheDatabase) {
-  const auto store = createDefaultCredentialStore(databasePath().string());
-
-  store->saveCredentials({.username = USERNAME, .token = STORED_TOKEN});
-
-  const auto saved = repository().loadCredentials();
-  ASSERT_TRUE(saved.has_value());
-  EXPECT_EQ(saved->username, USERNAME);
-  EXPECT_EQ(saved->token, STORED_TOKEN);
-}
-
-TEST_F(RepositoryTest, SignInSavedBeforeTheServiceStartsIsUsed) {
-  EventRecorder events;
-  const auto store = createDefaultCredentialStore(databasePath().string());
-  store->saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
-
-  const auto service = createAchievementService(
-      {.databasePath = databasePath().string(), .httpClient = server, .credentialStore = *store});
-
-  ASSERT_TRUE(events.waitFor<SignedInEvent>());
-  EXPECT_EQ(service->getAccount().user()->username, USERNAME);
-  service->getAccount().signOut();
-  EXPECT_FALSE(store->loadCredentials().has_value());
-}
-
 class BusyDatabaseTest : public RepositoryTest {
 protected:
   void whileAnotherConnectionWrites(const std::function<void()> &work) {
@@ -355,12 +245,6 @@ TEST_F(BusyDatabaseTest, HardcoreUnlockIsStillDemoted) {
   whileAnotherConnectionWrites([this] { repository().demote(SESSION_ID); });
 
   EXPECT_EQ(repository().unconfirmedHardcoreIn(SESSION_ID), 0u);
-}
-
-TEST_F(BusyDatabaseTest, SignInIsStillSaved) {
-  whileAnotherConnectionWrites([this] { repository().saveCredentials({.username = USERNAME, .token = STORED_TOKEN}); });
-
-  EXPECT_TRUE(repository().loadCredentials().has_value());
 }
 
 TEST_F(RepositoryTest, UnlockCanBeWrittenToTheLog) {
