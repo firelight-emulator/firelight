@@ -37,7 +37,7 @@ TEST_F(RepositoryTest, SavedGameDataIsReturnedAsReceived) {
   EXPECT_EQ(saved->body, reply.body);
 }
 
-TEST_F(RepositoryTest, GameDataIsKeptPerFile) {
+TEST_F(RepositoryTest, GameDataIsKeptPerHash) {
   const auto game = askAndSave(gameDataRequest(GAME_HASH));
   const auto empty = askAndSave(gameDataRequest(EMPTY_GAME_HASH));
 
@@ -124,7 +124,7 @@ TEST_F(RepositoryTest, SavedSessionIsFoundAfterTheTokenRenews) {
   EXPECT_EQ(saved->body, reply.body);
 }
 
-TEST_F(RepositoryTest, SessionIsKeptPerUserAndFile) {
+TEST_F(RepositoryTest, SessionIsKeptPerUserAndHash) {
   askAndSave(sessionRequest(GAME_HASH, USERNAME));
 
   ASSERT_TRUE(repository().getResponse(sessionRequest(GAME_HASH, USERNAME)).has_value());
@@ -559,7 +559,7 @@ TEST_F(OfflineScoreTest, HardcoreUnlockOfOneTheServerKeptAsCasualMovesItsPoints)
   expectSameAsTheServerAfter({hardcore});
 }
 
-TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnFile) {
+TEST_F(OfflineScoreTest, EachUnlockIsComparedWithTheSessionOfItsOwnHash) {
   GameBuilder(server, GAME_ID).hash(OTHER_HASH);
   askAndSave(passwordSignInRequest());
   askAndSave(gameDataRequest());

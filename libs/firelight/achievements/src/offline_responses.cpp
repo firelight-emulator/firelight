@@ -111,12 +111,12 @@ HttpResponse generateStartSessionResponse(const Request &request, const IReplyCa
   const auto username = paramOf(params, PARAM_USER);
   const auto contentHash = paramOf(params, PARAM_GAME_HASH);
 
-  std::set<uint32_t> inThisFile;
+  std::set<uint32_t> inThisHash;
   for (const auto &set : setsIn(savedGameData(replyCache, contentHash))) {
-    inThisFile.insert(set.begin(), set.end());
+    inThisHash.insert(set.begin(), set.end());
   }
   const auto unlocks = knownUnlocks(replyCache, log, username, contentHash, [&](const LoggedUnlock &logged) {
-    return inThisFile.contains(logged.achievementId) || logged.contentHash == contentHash;
+    return inThisHash.contains(logged.achievementId) || logged.contentHash == contentHash;
   });
 
   auto hardcore = nlohmann::json::array();

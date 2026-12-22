@@ -120,7 +120,7 @@ TEST_F(BuiltSessionTest, LoggedUnlocksAreAddedWithoutASavedSession) {
   EXPECT_TRUE(listHas(buildSession()["Unlocks"], THIRD_CORE));
 }
 
-TEST_F(BuiltSessionTest, UnlockLoggedFromAnotherFileOfTheGameIsAdded) {
+TEST_F(BuiltSessionTest, UnlockLoggedFromAnotherHashOfTheGameIsAdded) {
   askAndSave(sessionRequest());
 
   logUnlock(awardRequest(FIRST_CORE, false, OTHER_HASH));

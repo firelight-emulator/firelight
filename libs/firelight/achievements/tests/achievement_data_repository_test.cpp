@@ -21,8 +21,8 @@ constexpr unsigned SPECIALTY_SET = 9200;
 constexpr unsigned MULTI_FIRST = 91;
 constexpr unsigned MULTI_SECOND = 92;
 constexpr unsigned SPECIALTY = 93;
-const std::string BASE_FILE = "33333333333333333333333333333333";
-const std::string SPECIALTY_FILE = "44444444444444444444444444444444";
+const std::string BASE_HASH = "33333333333333333333333333333333";
+const std::string SPECIALTY_HASH = "44444444444444444444444444444444";
 
 const HttpResponse REFUSED{200, R"({"Success":false,"Error":"Unofficial achievements cannot be unlocked"})"};
 
@@ -63,8 +63,8 @@ protected:
         .achievement(MULTI_SECOND, 10)
         .set(SPECIALTY_SET, SetType::Specialty, "Specialty")
         .achievement({.id = SPECIALTY, .points = 20, .type = "progression"})
-        .hash(BASE_FILE, {MULTI_CORE_SET})
-        .hash(SPECIALTY_FILE, {MULTI_CORE_SET, SPECIALTY_SET});
+        .hash(BASE_HASH, {MULTI_CORE_SET})
+        .hash(SPECIALTY_HASH, {MULTI_CORE_SET, SPECIALTY_SET});
   }
 
   void TearDown() override {
@@ -132,7 +132,7 @@ protected:
   Rows screenRows() const {
     SQLite::Database db(databasePath().string(), SQLite::OPEN_READONLY);
     Rows rows;
-    for (const auto *table : {"games", "files", "hash_sets", "sets", "achievements", "user_unlocks"}) {
+    for (const auto *table : {"games", "hashes", "hash_sets", "sets", "achievements", "user_unlocks"}) {
       SQLite::Statement query(db, std::string("SELECT * FROM ") + table);
       auto &tableRows = rows[table];
       while (query.executeStep()) {
@@ -154,7 +154,7 @@ protected:
   }
 
   void backToVersionOne() {
-    changeDatabase("DROP TABLE games; DROP TABLE files; DROP TABLE sets; DROP TABLE hash_sets; "
+    changeDatabase("DROP TABLE games; DROP TABLE hashes; DROP TABLE sets; DROP TABLE hash_sets; "
                    "DROP TABLE achievements; DROP TABLE user_unlocks; DROP TABLE progress; PRAGMA user_version = 1;");
   }
 
@@ -207,13 +207,13 @@ TEST_F(AchievementDataRepositoryTest, GameDataShowsItsGameAndSets) {
   EXPECT_EQ(bonus.points, 50u);
 }
 
-TEST_F(AchievementDataRepositoryTest, FileWithoutSavedGameDataIsUnknown) {
+TEST_F(AchievementDataRepositoryTest, HashWithoutSavedGameDataIsUnknown) {
   askAndSave(gameDataRequest());
 
   EXPECT_FALSE(game(OTHER_HASH).has_value());
 }
 
-TEST_F(AchievementDataRepositoryTest, UnknownGameAnswerLeavesTheFileUnknown) {
+TEST_F(AchievementDataRepositoryTest, UnknownGameAnswerLeavesTheHashUnknown) {
   askAndSave(gameDataRequest(UNKNOWN_HASH));
 
   EXPECT_FALSE(game(UNKNOWN_HASH).has_value());
@@ -257,7 +257,7 @@ TEST_F(AchievementDataRepositoryTest, AchievementKeepsTheServersDetails) {
 }
 
 TEST_F(AchievementDataRepositoryTest, AchievementTypeComesFromTheServer) {
-  askAndSave(gameDataRequest(SPECIALTY_FILE));
+  askAndSave(gameDataRequest(SPECIALTY_HASH));
 
   const auto found = achievement(SPECIALTY, SPECIALTY_SET);
 
@@ -305,7 +305,7 @@ TEST_F(AchievementDataRepositoryTest, AchievementTheServerRemovedGoesAway) {
   EXPECT_EQ(set(CORE_SET).numAchievements, 2u);
 }
 
-TEST_F(AchievementDataRepositoryTest, FileMovedToAnotherGameShowsItsNewGame) {
+TEST_F(AchievementDataRepositoryTest, HashMovedToAnotherGameShowsItsNewGame) {
   askAndSave(gameDataRequest(GAME_HASH));
 
   saveGameData(GAME_HASH, parseReply(ask(gameDataRequest(EMPTY_GAME_HASH))));
@@ -315,7 +315,7 @@ TEST_F(AchievementDataRepositoryTest, FileMovedToAnotherGameShowsItsNewGame) {
   EXPECT_TRUE(list(CORE_SET).empty());
 }
 
-TEST_F(AchievementDataRepositoryTest, FileTheServerNoLongerKnowsIsUnknown) {
+TEST_F(AchievementDataRepositoryTest, HashTheServerNoLongerKnowsIsUnknown) {
   askAndSave(gameDataRequest());
   server.respondTo(ServerCall::AchievementSets, {404, R"({"Success":false,"Code":"not_found"})"});
 
@@ -326,21 +326,21 @@ TEST_F(AchievementDataRepositoryTest, FileTheServerNoLongerKnowsIsUnknown) {
 }
 
 TEST_F(AchievementDataRepositoryTest, SharedSetComesFromTheNewestGameData) {
-  askAndSave(gameDataRequest(SPECIALTY_FILE));
-  auto reply = parseReply(ask(gameDataRequest(BASE_FILE)));
+  askAndSave(gameDataRequest(SPECIALTY_HASH));
+  auto reply = parseReply(ask(gameDataRequest(BASE_HASH)));
   reply["Sets"][0]["Achievements"][0]["Title"] = "Renamed";
 
-  saveGameData(BASE_FILE, reply);
+  saveGameData(BASE_HASH, reply);
 
   EXPECT_EQ(achievement(MULTI_FIRST, MULTI_CORE_SET).title, "Renamed");
 }
 
-TEST_F(AchievementDataRepositoryTest, EachFileShowsOnlyTheSetsItLoads) {
-  askAndSave(gameDataRequest(BASE_FILE));
-  askAndSave(gameDataRequest(SPECIALTY_FILE));
+TEST_F(AchievementDataRepositoryTest, EachHashShowsOnlyTheSetsItLoads) {
+  askAndSave(gameDataRequest(BASE_HASH));
+  askAndSave(gameDataRequest(SPECIALTY_HASH));
 
-  const auto base = game(BASE_FILE);
-  const auto specialty = game(SPECIALTY_FILE);
+  const auto base = game(BASE_HASH);
+  const auto specialty = game(SPECIALTY_HASH);
 
   ASSERT_TRUE(base.has_value());
   ASSERT_TRUE(specialty.has_value());
@@ -352,13 +352,13 @@ TEST_F(AchievementDataRepositoryTest, EachFileShowsOnlyTheSetsItLoads) {
 }
 
 TEST_F(AchievementDataRepositoryTest, CoreSetComesFirstWhateverTheServersOrder) {
-  auto reply = parseReply(ask(gameDataRequest(SPECIALTY_FILE)));
+  auto reply = parseReply(ask(gameDataRequest(SPECIALTY_HASH)));
   std::reverse(reply["Sets"].begin(), reply["Sets"].end());
 
-  saveGameData(SPECIALTY_FILE, reply);
+  saveGameData(SPECIALTY_HASH, reply);
 
-  ASSERT_TRUE(game(SPECIALTY_FILE).has_value());
-  EXPECT_EQ(setIdsOf(*game(SPECIALTY_FILE)), (std::vector{MULTI_CORE_SET, SPECIALTY_SET}));
+  ASSERT_TRUE(game(SPECIALTY_HASH).has_value());
+  EXPECT_EQ(setIdsOf(*game(SPECIALTY_HASH)), (std::vector{MULTI_CORE_SET, SPECIALTY_SET}));
 }
 
 TEST_F(AchievementDataRepositoryTest, SessionReplyShowsWhatThePlayerEarned) {
@@ -527,25 +527,25 @@ TEST_F(AchievementDataRepositoryTest, HardcoreEntryOnACasualUnlockKeepsBothTimes
   EXPECT_NEAR(unixOf(*found.earnedHardcoreAt), unixNow(), 5);
 }
 
-TEST_F(AchievementDataRepositoryTest, UnlockCountsInEveryFileThatLoadsItsSet) {
+TEST_F(AchievementDataRepositoryTest, UnlockCountsInEveryHashThatLoadsItsSet) {
   server.giveUnlock(USERNAME, MULTI_FIRST, false);
-  loadOnline(BASE_FILE);
+  loadOnline(BASE_HASH);
 
-  askAndSave(gameDataRequest(SPECIALTY_FILE));
+  askAndSave(gameDataRequest(SPECIALTY_HASH));
 
-  EXPECT_EQ(set(MULTI_CORE_SET, SPECIALTY_FILE).numEarned, 1u);
+  EXPECT_EQ(set(MULTI_CORE_SET, SPECIALTY_HASH).numEarned, 1u);
 }
 
-TEST_F(AchievementDataRepositoryTest, NewestSessionOfAnyFileDecidesTheSet) {
+TEST_F(AchievementDataRepositoryTest, NewestSessionOfAnyHashDecidesTheSet) {
   server.giveUnlock(USERNAME, MULTI_FIRST, false);
   server.giveUnlock(USERNAME, SPECIALTY, false);
-  loadOnline(SPECIALTY_FILE);
+  loadOnline(SPECIALTY_HASH);
   server.resetUnlock(USERNAME, MULTI_FIRST);
 
-  loadOnline(BASE_FILE);
+  loadOnline(BASE_HASH);
 
-  EXPECT_EQ(set(MULTI_CORE_SET, SPECIALTY_FILE).numEarned, 0u);
-  EXPECT_EQ(set(SPECIALTY_SET, SPECIALTY_FILE).numEarned, 1u);
+  EXPECT_EQ(set(MULTI_CORE_SET, SPECIALTY_HASH).numEarned, 0u);
+  EXPECT_EQ(set(SPECIALTY_SET, SPECIALTY_HASH).numEarned, 1u);
   EXPECT_FALSE(achievement(MULTI_FIRST, MULTI_CORE_SET).earnedAt.has_value());
 }
 
@@ -595,7 +595,7 @@ TEST_F(AchievementDataRepositoryTest, UnlockInAGameWithNoSavedDataPublishesNothi
   EXPECT_FALSE(events.has<AchievementDataChangedEvent>());
 }
 
-TEST_F(AchievementDataRepositoryTest, FileMovedToAnotherGamePublishesBothGames) {
+TEST_F(AchievementDataRepositoryTest, HashMovedToAnotherGamePublishesBothGames) {
   askAndSave(gameDataRequest(GAME_HASH));
   events.clear();
 
@@ -669,14 +669,14 @@ TEST_F(AchievementDataRepositoryTest, RebuildingGivesTheSameRowsAsRefreshing) {
 
   loadOnline(GAME_HASH, USERNAME);
   loadOnline(GAME_HASH, SOMEONE_ELSE);
-  loadOnline(SPECIALTY_FILE);
-  loadOnline(BASE_FILE);
+  loadOnline(SPECIALTY_HASH);
+  loadOnline(BASE_HASH);
   loadOnline(EMPTY_GAME_HASH);
   askAndSave(gameDataRequest(UNKNOWN_HASH));
 
   sendUnlock(awardRequest(SECOND_CORE, false));
   const auto unsent = logUnlock(awardRequest(THIRD_CORE, true));
-  const auto refused = logUnlock(awardRequest(MULTI_SECOND, false, BASE_FILE));
+  const auto refused = logUnlock(awardRequest(MULTI_SECOND, false, BASE_HASH));
   ASSERT_TRUE(unsent.has_value());
   ASSERT_TRUE(refused.has_value());
   repository().recordResult(*refused, REFUSED);
