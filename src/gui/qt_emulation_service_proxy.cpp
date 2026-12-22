@@ -139,13 +139,7 @@ void QtEmulationServiceProxy::loadEntry(const int entryId) {
   QThreadPool::globalInstance()->start(
       [this, entryId] { m_emulationService->loadEntry(entryId); });
 }
-void QtEmulationServiceProxy::stopEmulation() {
-  m_emulationService->stopEmulation();
-}
-void QtEmulationServiceProxy::resetGame() {
-  const auto instance = m_emulationService->getCurrentEmulatorInstance();
-  if (instance) {
-    instance->reset();
-  }
-}
+void QtEmulationServiceProxy::stopEmulation() { m_emulationService->stopEmulation(); }
+
+void QtEmulationServiceProxy::resetGame() { m_emulationService->resetGame(); }
 } // namespace firelight::gui

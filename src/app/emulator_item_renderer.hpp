@@ -5,11 +5,12 @@
 #include <QMediaRecorder>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
-#include <QQueue>
 #include <QQuickRhiItemRenderer>
 #include <QSGRenderNode>
 #include <QVideoFrameInput>
+#include <deque>
 #include <firelight/libretro/video_data_receiver.hpp>
+#include <mutex>
 #include <qsgrendererinterface.h>
 #include <rhi/qrhi.h>
 
@@ -82,25 +83,11 @@ public:
   bool m_gameReady;
   float m_playbackMultiplier = 1;
 
-  enum EmulatorCommandType {
-    WriteRewindPoint,
-    EmitRewindPoints,
-    LoadRewindPoint,
-    WriteSuspendPoint,
-    LoadSuspendPoint,
-    UndoLoadSuspendPoint,
-    SetPlaybackMultiplier,
-    RunFrame
-  };
+  using EmulatorCommand = firelight::emulation::EmulatorCommand;
 
-  struct EmulatorCommand {
-    EmulatorCommandType type;
-    int suspendPointIndex;
-    int rewindPointIndex;
-    float playbackMultiplier;
-  };
+  void enqueueCommand(const firelight::emulation::EmulatorCommand &command);
 
-  void submitCommand(EmulatorCommand command);
+  void handleCommand(const firelight::emulation::EmulatorCommand &command);
 
 protected:
   ~EmulatorItemRenderer() override;
@@ -112,6 +99,9 @@ protected:
   void render(QRhiCommandBuffer *cb) override;
 
 private:
+  void drainOwnCommands();
+  void showWhilePaused(const firelight::Image &image);
+
   QWindow *m_window = nullptr;
   EmulatorItem *m_emulatorItem;
   // firelight::av::VideoEncoder *m_encoder = nullptr;
@@ -122,12 +112,11 @@ private:
 
   QRhiResourceUpdateBatch *m_currentUpdateBatch = nullptr;
 
-  QQueue<EmulatorCommand> m_commandQueue;
+  std::mutex m_pendingCommandsMutex;
+  std::deque<EmulatorCommand> m_pendingCommands;
 
   QImage m_overlayImage;
   QImage m_currentImage;
-
-  SuspendPoint m_beforeLastLoadSuspendPoint;
 
   QList<QString> m_rewindImageUrls{};
 
@@ -135,6 +124,7 @@ private:
   firelight::activity::PlaySession m_playSession{};
 
   bool m_quitting = false;
+  bool m_hooksInstalled = false;
   bool m_shouldRunFrame = true;
 
   QElapsedTimer m_emulationTimer{};
@@ -158,8 +148,6 @@ private:
 
   int m_currentWaitFrames = 0;
   int m_waitFrames = 0;
-
-  QList<SuspendPoint> m_rewindPoints;
 
   std::function<void(int, int, float, double)> m_geometryChangedCallback =
       nullptr;

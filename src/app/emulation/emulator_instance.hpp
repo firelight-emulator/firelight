@@ -1,13 +1,17 @@
 #pragma once
+#include "emulator_command.hpp"
 #include "service_accessor.hpp"
 
 #include <audio/audio_manager.hpp>
+#include <deque>
 #include <firelight/event_dispatcher.hpp>
+#include <functional>
 #include <future>
 #include <firelight/libretro/core_input_adapter.hpp>
 #include <firelight/libretro/icore.hpp>
 #include <manager_accessor.hpp>
 #include <memory>
+#include <mutex>
 #include <firelight/saves/suspend_point.hpp>
 #include <string>
 
@@ -15,6 +19,8 @@ namespace firelight::emulation {
 
 class EmulatorInstance : public ManagerAccessor, public ServiceAccessor {
 public:
+  static constexpr size_t MAX_REWIND_POINTS = 10;
+
   EmulatorInstance(std::unique_ptr<::libretro::ICore>, std::string contentPath,
                    std::string contentHash, int platformId, int saveSlotNumber,
                    std::vector<uint8_t> gameData,
@@ -50,12 +56,56 @@ public:
   void setIntegerScale(int integerScale);
   int getIntegerScale() const;
 
+  void submitCommand(const EmulatorCommand &command);
+
+  void drainCommands();
+
+  void setCommandSink(std::function<void(const EmulatorCommand &)> sink) {
+    std::lock_guard lock(m_hooksMutex);
+    m_commandSink = std::move(sink);
+  }
+
+  void setThumbnailProvider(std::function<Image()> provider) {
+    std::lock_guard lock(m_hooksMutex);
+    m_thumbnailProvider = std::move(provider);
+  }
+
+  void setFrameRestorer(std::function<void(const Image &)> restorer) {
+    std::lock_guard lock(m_hooksMutex);
+    m_frameRestorer = std::move(restorer);
+  }
+
+  struct RewindPointPicture {
+    int64_t timestamp = 0;
+    Image image;
+  };
+
+  [[nodiscard]] std::vector<RewindPointPicture> getRewindPointPictures() const;
+
+  [[nodiscard]] bool canUndoLoadSuspendPoint() const;
+
   std::vector<uint8_t> serializeState();
   void deserializeState(const std::vector<uint8_t> &state);
 
   ::libretro::ICore *getCore();
 
 private:
+  void handleCommand(const EmulatorCommand &command);
+  void restoreFrame(const Image &image);
+  [[nodiscard]] SuspendPoint capturePoint();
+
+  std::mutex m_commandQueueMutex;
+  std::deque<EmulatorCommand> m_commandQueue;
+  std::function<void(const EmulatorCommand &)> m_commandSink;
+  std::function<Image()> m_thumbnailProvider;
+  std::function<void(const Image &)> m_frameRestorer;
+  mutable std::mutex m_hooksMutex;
+
+  // Newest first
+  std::deque<SuspendPoint> m_rewindPoints;
+  SuspendPoint m_beforeLastLoadSuspendPoint;
+  mutable std::mutex m_rewindPointsMutex;
+
   bool m_initialized = false;
   bool m_failedToStart = false;
 
@@ -65,7 +115,6 @@ private:
   std::vector<uint8_t> m_gameData;
   std::vector<uint8_t> m_saveData;
 
-  std::vector<SuspendPoint> m_rewindSuspendPoints;
   std::chrono::time_point<std::chrono::steady_clock> m_lastSaveTime;
   int m_saveIntervalSeconds = 10;
 

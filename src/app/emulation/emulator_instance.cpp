@@ -9,6 +9,7 @@
 #include <firelight/saves/savefile.hpp>
 
 #include <audio/audio_manager.hpp>
+#include <chrono>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <spdlog/spdlog.h>
@@ -71,6 +72,13 @@ EmulatorInstance::EmulatorInstance(
 
 EmulatorInstance::~EmulatorInstance() {
   spdlog::info("[EmulatorInstance] Shutting down");
+
+  if (m_initialized) {
+    if (const auto achievements = getAchievementManager(); achievements) {
+      achievements->unloadGame();
+    }
+  }
+
   save().wait();
 }
 
@@ -130,9 +138,194 @@ void EmulatorInstance::runFrame() {
   m_core->run(0);
   getAchievementManager()->doFrame(m_core.get());
 }
+
+void EmulatorInstance::submitCommand(const EmulatorCommand &command) {
+  std::lock_guard lock(m_commandQueueMutex);
+  m_commandQueue.push_back(command);
+}
+
+void EmulatorInstance::drainCommands() {
+  std::deque<EmulatorCommand> pending;
+
+  {
+    std::lock_guard lock(m_commandQueueMutex);
+    pending.swap(m_commandQueue);
+  }
+
+  while (!pending.empty()) {
+    const auto command = pending.front();
+    pending.pop_front();
+    handleCommand(command);
+  }
+}
+
+SuspendPoint EmulatorInstance::capturePoint() {
+  SuspendPoint point;
+  point.state = serializeState();
+  point.timestamp =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count();
+  point.saveSlot = m_saveSlotNumber;
+
+  const auto thumbnailProvider = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_thumbnailProvider;
+  }();
+
+  if (thumbnailProvider) {
+    point.image = thumbnailProvider();
+  }
+
+  if (const auto achievements = getAchievementManager()) {
+    point.retroachievementsState = achievements->serializeState();
+  }
+
+  return point;
+}
+
+void EmulatorInstance::restoreFrame(const Image &image) {
+  const auto frameRestorer = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_frameRestorer;
+  }();
+
+  if (frameRestorer && !image.isNull()) {
+    frameRestorer(image);
+  }
+}
+
+std::vector<EmulatorInstance::RewindPointPicture> EmulatorInstance::getRewindPointPictures() const {
+  std::lock_guard lock(m_rewindPointsMutex);
+  std::vector<RewindPointPicture> pictures;
+  pictures.reserve(m_rewindPoints.size());
+
+  for (const auto &point : m_rewindPoints) {
+    pictures.push_back({.timestamp = point.timestamp, .image = point.image});
+  }
+
+  return pictures;
+}
+
+bool EmulatorInstance::canUndoLoadSuspendPoint() const {
+  std::lock_guard lock(m_rewindPointsMutex);
+  return !m_beforeLastLoadSuspendPoint.state.empty();
+}
+
+void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
+  const auto sink = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_commandSink;
+  }();
+
+  switch (command.type) {
+  case EmulatorCommandType::WriteRewindPoint: {
+    auto point = capturePoint();
+    std::lock_guard lock(m_rewindPointsMutex);
+    m_rewindPoints.push_front(std::move(point));
+
+    if (m_rewindPoints.size() > MAX_REWIND_POINTS) {
+      m_rewindPoints.pop_back();
+    }
+  } break;
+
+  case EmulatorCommandType::LoadRewindPoint: {
+    const auto index = static_cast<size_t>(command.rewindPointIndex - 1);
+    SuspendPoint point;
+
+    {
+      std::lock_guard lock(m_rewindPointsMutex);
+
+      if (index >= m_rewindPoints.size()) {
+        break;
+      }
+
+      point = m_rewindPoints.at(index);
+    }
+
+    deserializeState(point.state);
+
+    if (const auto achievements = getAchievementManager(); achievements && !point.retroachievementsState.empty()) {
+      achievements->deserializeState(point.retroachievementsState);
+    }
+
+    restoreFrame(point.image);
+  } break;
+
+  case EmulatorCommandType::WriteSuspendPoint: {
+    if (!getSaveManager()) {
+      break;
+    }
+
+    getSaveManager()->writeSuspendPoint(m_contentHash, m_saveSlotNumber, command.suspendPointIndex, capturePoint());
+  } break;
+
+  case EmulatorCommandType::LoadSuspendPoint: {
+    if (!getSaveManager()) {
+      break;
+    }
+
+    const auto point = getSaveManager()->readSuspendPoint(m_contentHash, m_saveSlotNumber, command.suspendPointIndex);
+    if (!point.has_value()) {
+      break;
+    }
+
+    {
+      auto before = capturePoint();
+      std::lock_guard lock(m_rewindPointsMutex);
+      m_beforeLastLoadSuspendPoint = std::move(before);
+    }
+
+    deserializeState(point->state);
+
+    if (const auto achievements = getAchievementManager(); achievements && !point->retroachievementsState.empty()) {
+      achievements->deserializeState(point->retroachievementsState);
+    }
+
+    restoreFrame(point->image);
+  } break;
+
+  case EmulatorCommandType::UndoLoadSuspendPoint: {
+    SuspendPoint before;
+
+    {
+      std::lock_guard lock(m_rewindPointsMutex);
+      before = std::move(m_beforeLastLoadSuspendPoint);
+      m_beforeLastLoadSuspendPoint = {};
+    }
+
+    if (before.state.empty()) {
+      break;
+    }
+
+    deserializeState(before.state);
+
+    if (const auto achievements = getAchievementManager(); achievements && !before.retroachievementsState.empty()) {
+      achievements->deserializeState(before.retroachievementsState);
+    }
+
+    restoreFrame(before.image);
+  } break;
+
+  // The renderer still runs the frames
+  case EmulatorCommandType::RunFrame:
+  case EmulatorCommandType::SetPlaybackMultiplier:
+  case EmulatorCommandType::EmitRewindPoints:
+    if (sink) {
+      sink(command);
+    }
+    break;
+
+  case EmulatorCommandType::ResetGame:
+    reset();
+    break;
+  }
+}
+
 void EmulatorInstance::reset() {
   m_core->reset();
-  getAchievementManager()->reset();
+  if (const auto achievements = getAchievementManager()) {
+    achievements->reset();
+  }
 }
 
 std::future<bool> EmulatorInstance::save() {

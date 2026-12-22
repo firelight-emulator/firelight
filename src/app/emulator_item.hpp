@@ -195,6 +195,8 @@ private:
   Qt::MouseButtons m_mouseButtons;
   std::optional<QPoint> m_lastGamePixel;
 
+  static void submitToEmulator(const firelight::emulation::EmulatorCommand &command);
+
   void mouseMovedTo(QPointF position);
   void mouseLeft();
   void mouseButtonsChanged(Qt::MouseButtons buttons);
