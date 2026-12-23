@@ -11,6 +11,7 @@
 #include <firelight/util/timer.hpp>
 
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -18,6 +19,8 @@
 #include <rc_client.h>
 #include <rc_libretro.h>
 #include <spdlog/spdlog.h>
+#include <stop_token>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -30,7 +33,8 @@ using LoadGameCallback = std::function<void(std::expected<GameSummary, LoadResul
 class RcheevosClient final : public IAccount {
 public:
   RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore, const IReplyCache &replyCache,
-                 IUnlockLog &unlockLog, std::chrono::milliseconds progressInterval);
+                 IUnlockLog &unlockLog, std::chrono::milliseconds progressInterval,
+                 std::chrono::milliseconds idleInterval);
   ~RcheevosClient() override;
   RcheevosClient(const RcheevosClient &) = delete;
   RcheevosClient &operator=(const RcheevosClient &) = delete;
@@ -47,7 +51,6 @@ public:
   [[nodiscard]] std::optional<GameSummary> getLoadedGame() const;
 
   void doFrame(uint64_t sessionId, ICoreMemory &memory);
-  void idle(uint64_t sessionId, ICoreMemory &memory);
   void reset();
 
   [[nodiscard]] std::vector<uint8_t> saveState() const;
@@ -64,6 +67,7 @@ private:
   const IReplyCache &m_replyCache;
   IUnlockLog &m_log;
   const std::chrono::milliseconds m_progressInterval;
+  const std::chrono::milliseconds m_idleInterval;
 
   mutable std::mutex m_userMutex;
   std::optional<UserProfile> m_user;
@@ -88,19 +92,17 @@ private:
   util::Timer m_progressTimer;
   std::map<uint32_t, std::string> m_savedProgress;
 
+  std::jthread m_idleThread;
+
   // Always unload regardless of session ID
   void unloadGame();
 
-  void runFrame(uint64_t sessionId, ICoreMemory &memory, void (*step)(rc_client_t *));
+  void runIdleThread(const std::stop_token &stopToken);
+  void idleIfDue();
 
   // Call with m_frameMutex held
   void saveProgress();
-
-  template <typename TEvent> static void publish(TEvent event) {
-    publishOrHold([event = std::move(event)] { EventDispatcher::instance().publish(event); });
-  }
-
-  static void publishOrHold(std::function<void()> publishEvent);
+  void saveProgressIfDue();
 
   void handleSignInResult(bool usingToken, int result, const char *errorMessage, const SignInCallback *callback);
   [[nodiscard]] UserProfile withCurrentScores(UserProfile profile) const;

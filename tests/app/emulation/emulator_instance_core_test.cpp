@@ -358,16 +358,6 @@ TEST_F(AchievementSessionTest, EachFrameIsCheckedAfterTheCoreRunsIt) {
   EXPECT_EQ(m_session.ramSeenByFrames, (std::vector<uint8_t>{1, 2}));
 }
 
-TEST_F(AchievementSessionTest, IdlingKeepsTheSessionGoingWithoutAFrame) {
-  start();
-
-  m_instance->idle();
-
-  EXPECT_EQ(m_session.idles, 1);
-  EXPECT_TRUE(m_session.ramSeenByFrames.empty());
-  EXPECT_EQ(m_core->frames, 0);
-}
-
 TEST_F(AchievementSessionTest, ResettingTheGameResetsTheSession) {
   start();
 
@@ -468,7 +458,6 @@ TEST_F(EmulatorCommandTest, WithoutAchievementsNothingIsLimited) {
   ASSERT_TRUE(m_instance->initialize(nullptr));
 
   m_instance->runFrame();
-  m_instance->idle();
 
   EXPECT_FALSE(m_instance->hardcoreModeActive());
 }

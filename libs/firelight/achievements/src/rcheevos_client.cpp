@@ -14,27 +14,6 @@ namespace firelight::achievements {
 
 namespace {
 
-thread_local std::vector<std::function<void()>> *t_heldEvents = nullptr;
-
-class HoldEvents {
-public:
-  explicit HoldEvents(std::vector<std::function<void()>> &events) : m_previous(t_heldEvents) { t_heldEvents = &events; }
-
-  ~HoldEvents() { t_heldEvents = m_previous; }
-
-  HoldEvents(const HoldEvents &) = delete;
-  HoldEvents &operator=(const HoldEvents &) = delete;
-
-private:
-  std::vector<std::function<void()>> *m_previous;
-};
-
-void publishAll(const std::vector<std::function<void()>> &events) {
-  for (const auto &publishEvent : events) {
-    publishEvent();
-  }
-}
-
 SetType setTypeNamed(const std::string &name) {
   static const std::unordered_map<std::string, SetType> TYPES{{"core", SetType::Core},
                                                               {"bonus", SetType::Bonus},
@@ -51,10 +30,11 @@ SetType setTypeNamed(const std::string &name) {
 
 RcheevosClient::RcheevosClient(RcheevosGateway &gateway, ICredentialStore &credentialStore,
                                const IReplyCache &replyCache, IUnlockLog &unlockLog,
-                               const std::chrono::milliseconds progressInterval)
+                               const std::chrono::milliseconds progressInterval,
+                               const std::chrono::milliseconds idleInterval)
     : m_client(rc_client_create(readMemoryCallback, httpCallback)), m_gateway(gateway),
       m_credentialStore(credentialStore), m_replyCache(replyCache), m_log(unlockLog),
-      m_progressInterval(progressInterval) {
+      m_progressInterval(progressInterval), m_idleInterval(idleInterval) {
   rc_client_set_userdata(m_client, this);
   m_gateway.setScoresChangedHandler([this] { publishScoresIfChanged(); });
   rc_client_set_event_handler(m_client, eventCallback);
@@ -71,9 +51,14 @@ RcheevosClient::RcheevosClient(RcheevosGateway &gateway, ICredentialStore &crede
         },
         nullptr);
   }
+
+  m_idleThread = std::jthread([this](const std::stop_token &stopToken) { runIdleThread(stopToken); });
 }
 
 RcheevosClient::~RcheevosClient() {
+  m_idleThread.request_stop();
+  m_idleThread.join();
+
   m_gateway.setScoresChangedHandler({});
   unloadGame();
   m_gateway.stop();
@@ -144,7 +129,7 @@ void RcheevosClient::publishScoresIfChanged() {
     m_publishedScores = current;
   }
 
-  publish(ScoresChangedEvent{.score = current.first, .casualScore = current.second});
+  EventDispatcher::instance().publish(ScoresChangedEvent{.score = current.first, .casualScore = current.second});
 }
 
 void RcheevosClient::unloadGame(const uint64_t sessionId) {
@@ -239,34 +224,50 @@ std::optional<GameSummary> RcheevosClient::getLoadedGame() const {
 }
 
 void RcheevosClient::doFrame(const uint64_t sessionId, ICoreMemory &memory) {
-  runFrame(sessionId, memory, rc_client_do_frame);
-}
+  const std::lock_guard lock(m_frameMutex);
 
-void RcheevosClient::idle(const uint64_t sessionId, ICoreMemory &memory) {
-  runFrame(sessionId, memory, rc_client_idle);
-}
-
-void RcheevosClient::runFrame(const uint64_t sessionId, ICoreMemory &memory, void (*step)(rc_client_t *)) {
-  std::vector<std::function<void()>> events;
-  {
-    const std::lock_guard lock(m_frameMutex);
-
-    if (sessionId != m_sessionId) {
-      return;
-    }
-
-    const HoldEvents hold(events);
-    m_memory = &memory;
-    step(m_client);
-    m_memory = nullptr;
-
-    if (m_progressTimer.elapsed() >= m_progressInterval) {
-      saveProgress();
-      m_progressTimer.restart();
-    }
+  if (sessionId != m_sessionId) {
+    return;
   }
 
-  publishAll(events);
+  m_memory = &memory;
+  rc_client_do_frame(m_client);
+  m_memory = nullptr;
+
+  m_idleTimer.restart();
+  saveProgressIfDue();
+}
+
+void RcheevosClient::runIdleThread(const std::stop_token &stopToken) {
+  std::mutex mutex;
+  std::condition_variable_any wake;
+  std::unique_lock lock(mutex);
+
+  while (!stopToken.stop_requested()) {
+    wake.wait_for(lock, stopToken, m_idleInterval, [] { return false; });
+    if (!stopToken.stop_requested()) {
+      idleIfDue();
+    }
+  }
+}
+
+void RcheevosClient::idleIfDue() {
+  const std::lock_guard lock(m_frameMutex);
+
+  // A load that finishes in idle without readable memory would disable the game's achievements
+  if (!m_memoryReady || m_idleTimer.elapsed() < m_idleInterval) {
+    return;
+  }
+
+  rc_client_idle(m_client);
+  saveProgressIfDue();
+}
+
+void RcheevosClient::saveProgressIfDue() {
+  if (m_progressTimer.elapsed() >= m_progressInterval) {
+    saveProgress();
+    m_progressTimer.restart();
+  }
 }
 
 void RcheevosClient::saveProgress() {
@@ -312,15 +313,6 @@ void RcheevosClient::saveProgress() {
   for (const auto &[achievementId, progress] : changed) {
     m_savedProgress[achievementId] = progress.text;
   }
-}
-
-void RcheevosClient::publishOrHold(std::function<void()> publishEvent) {
-  if (t_heldEvents != nullptr) {
-    t_heldEvents->push_back(std::move(publishEvent));
-    return;
-  }
-
-  publishEvent();
 }
 
 void RcheevosClient::reset() { rc_client_reset(m_client); }
@@ -379,10 +371,8 @@ HardcoreState RcheevosClient::getHardcoreState() const {
 
 void RcheevosClient::unloadGame() {
   bool hadGame = false;
-  std::vector<std::function<void()>> events;
   {
     const std::lock_guard lock(m_frameMutex);
-    const HoldEvents hold(events);
 
     saveProgress();
     m_savedProgress.clear();
@@ -404,7 +394,6 @@ void RcheevosClient::unloadGame() {
     m_achievementSets.clear();
   }
 
-  publishAll(events);
   if (hadGame) {
     EventDispatcher::instance().publish(GameUnloadedEvent{});
   }
@@ -514,12 +503,16 @@ AchievementInfo RcheevosClient::infoOf(const rc_client_achievement_t *achievemen
 
 uint32_t RcheevosClient::readMemoryCallback(uint32_t address, uint8_t *buffer, uint32_t numBytes, rc_client_t *client) {
   const auto self = static_cast<RcheevosClient *>(rc_client_get_userdata(client));
-  const auto game = rc_client_get_game_info(client);
-  if (!self || !self->m_memory || !game) {
+  if (!self) {
     return 0;
   }
 
   if (!self->m_memoryReady) {
+    const auto game = rc_client_get_game_info(client);
+    if (!self->m_memory || !game) {
+      return 0;
+    }
+
     thread_local const ICoreMemory *memory;
     memory = self->m_memory;
 

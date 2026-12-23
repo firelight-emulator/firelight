@@ -148,13 +148,6 @@ void EmulatorInstance::runFrame() {
   }
 }
 
-void EmulatorInstance::idle() {
-  if (m_achievementSession) {
-    CoreMemory memory(*m_core);
-    m_achievementSession->idle(memory);
-  }
-}
-
 void EmulatorInstance::submitCommand(const EmulatorCommand &command) {
   std::lock_guard lock(m_commandQueueMutex);
   m_commandQueue.push_back(command);

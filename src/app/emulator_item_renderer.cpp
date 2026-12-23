@@ -495,10 +495,6 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
 
   if (m_emulatorInstance && m_emulatorInstance->isInitialized()) {
     m_emulatorInstance->drainCommands();
-
-    if (m_paused) {
-      m_emulatorInstance->idle();
-    }
   }
 
   drainOwnCommands();

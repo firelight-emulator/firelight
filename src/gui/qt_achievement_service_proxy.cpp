@@ -4,8 +4,6 @@
 
 #include <firelight/achievements/achievement_service.hpp>
 
-#include <utility>
-
 namespace firelight::gui {
 
 QtAchievementServiceProxy::QtAchievementServiceProxy(QObject *parent) : QObject(parent) {
@@ -15,79 +13,74 @@ QtAchievementServiceProxy::QtAchievementServiceProxy(QObject *parent) : QObject(
   m_progressNotificationsEnabled = m_settings.value("ProgressNotificationsEnabled", true).toBool();
   m_challengeIndicatorsEnabled = m_settings.value("ChallengeIndicatorsEnabled", true).toBool();
 
-  m_signedIn = onUiThread<achievements::SignedInEvent>([this](const auto &event) {
-    setUser(event.user);
-    emit loginSucceeded();
-  });
-  m_signedOut = onUiThread<achievements::SignedOutEvent>([this](const auto &) {
-    setUser(std::nullopt);
-    emit inHardcoreModeChanged();
-  });
-  m_signInFailed = onUiThread<achievements::SignInFailedEvent>([this](const auto &event) {
-    switch (event.reason) {
-    case achievements::SignInError::WrongPassword:
-      emit loginFailedWithInvalidCredentials();
-      break;
-    case achievements::SignInError::ExpiredToken:
-      emit loginFailedWithExpiredToken();
-      break;
-    case achievements::SignInError::AccessDenied:
-      emit loginFailedWithAccessDenied();
-      break;
-    case achievements::SignInError::Offline:
-    case achievements::SignInError::ServerError:
-    case achievements::SignInError::Unknown:
-      emit loginFailedWithInternalError();
-      break;
-    }
-  });
-  m_scoresChanged = onUiThread<achievements::ScoresChangedEvent>([this](const auto &event) {
-    if (m_user) {
-      m_user->score = event.score;
-      m_user->casualScore = event.casualScore;
-      emit pointsChanged();
-    }
-  });
+  m_signedIn =
+      EventDispatcher::instance().subscribe<achievements::SignedInEvent>([this](const achievements::SignedInEvent &) {
+        emit loggedInChanged();
+        emit pointsChanged();
+        emit loginSucceeded();
+      });
+  m_signedOut =
+      EventDispatcher::instance().subscribe<achievements::SignedOutEvent>([this](const achievements::SignedOutEvent &) {
+        emit loggedInChanged();
+        emit pointsChanged();
+        emit inHardcoreModeChanged();
+      });
+  m_signInFailed = EventDispatcher::instance().subscribe<achievements::SignInFailedEvent>(
+      [this](const achievements::SignInFailedEvent &event) {
+        switch (event.reason) {
+        case achievements::SignInError::WrongPassword:
+          emit loginFailedWithInvalidCredentials();
+          break;
+        case achievements::SignInError::ExpiredToken:
+          emit loginFailedWithExpiredToken();
+          break;
+        case achievements::SignInError::AccessDenied:
+          emit loginFailedWithAccessDenied();
+          break;
+        case achievements::SignInError::Offline:
+        case achievements::SignInError::ServerError:
+        case achievements::SignInError::Unknown:
+          emit loginFailedWithInternalError();
+          break;
+        }
+      });
+  m_scoresChanged = EventDispatcher::instance().subscribe<achievements::ScoresChangedEvent>(
+      [this](const achievements::ScoresChangedEvent &) { emit pointsChanged(); });
 
   const auto hardcoreModeMayHaveChanged = [this](const auto &) { emit inHardcoreModeChanged(); };
-  m_emulationStarted = onUiThread<emulation::EmulationStartedEvent>(hardcoreModeMayHaveChanged);
-  m_emulationStopped = onUiThread<emulation::EmulationStoppedEvent>(hardcoreModeMayHaveChanged);
-  m_gameLoaded = onUiThread<achievements::GameLoadedEvent>(hardcoreModeMayHaveChanged);
-  m_gameLoadFailed = onUiThread<achievements::GameLoadFailedEvent>(hardcoreModeMayHaveChanged);
-  m_hardcoreStateChanged = onUiThread<achievements::HardcoreStateChangedEvent>(hardcoreModeMayHaveChanged);
-
-  // The saved sign-in can finish before this exists
-  m_user = getAchievementService()->getAccount().user();
+  m_emulationStarted =
+      EventDispatcher::instance().subscribe<emulation::EmulationStartedEvent>(hardcoreModeMayHaveChanged);
+  m_emulationStopped =
+      EventDispatcher::instance().subscribe<emulation::EmulationStoppedEvent>(hardcoreModeMayHaveChanged);
+  m_gameLoaded = EventDispatcher::instance().subscribe<achievements::GameLoadedEvent>(hardcoreModeMayHaveChanged);
+  m_gameLoadFailed =
+      EventDispatcher::instance().subscribe<achievements::GameLoadFailedEvent>(hardcoreModeMayHaveChanged);
+  m_hardcoreStateChanged =
+      EventDispatcher::instance().subscribe<achievements::HardcoreStateChangedEvent>(hardcoreModeMayHaveChanged);
 }
 
-template <typename TEvent>
-ScopedConnection QtAchievementServiceProxy::onUiThread(std::function<void(const TEvent &)> handle) {
-  return EventDispatcher::instance().subscribe<TEvent>([this, handle = std::move(handle)](const TEvent &event) {
-    QMetaObject::invokeMethod(this, [handle, event] { handle(event); }, Qt::QueuedConnection);
-  });
+std::optional<achievements::UserProfile> QtAchievementServiceProxy::user() const {
+  return getAchievementService()->getAccount().user();
 }
 
-bool QtAchievementServiceProxy::isLoggedIn() const { return m_user.has_value(); }
+bool QtAchievementServiceProxy::isLoggedIn() const { return user().has_value(); }
 
 QString QtAchievementServiceProxy::displayName() const {
-  return m_user ? QString::fromStdString(m_user->displayName) : QString();
+  const auto profile = user();
+  return profile ? QString::fromStdString(profile->displayName) : QString();
 }
 
 QString QtAchievementServiceProxy::avatarUrl() const {
-  return m_user ? QString::fromStdString(m_user->avatarUrl) : QString();
+  const auto profile = user();
+  return profile ? QString::fromStdString(profile->avatarUrl) : QString();
 }
 
 int QtAchievementServiceProxy::points() const {
-  if (!m_user) {
+  const auto profile = user();
+  if (!profile) {
     return 0;
   }
-  return static_cast<int>(m_defaultToHardcore ? m_user->score : m_user->casualScore);
-}
-
-void QtAchievementServiceProxy::setUser(std::optional<achievements::UserProfile> user) {
-  m_user = std::move(user);
-  emit loggedInChanged();
-  emit pointsChanged();
+  return static_cast<int>(m_defaultToHardcore ? profile->score : profile->casualScore);
 }
 
 void QtAchievementServiceProxy::logInUserWithPassword(const QString &username, const QString &password) {

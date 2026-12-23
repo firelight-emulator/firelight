@@ -40,7 +40,6 @@ public:
 
   // Must be called from the render thread (with active graphics context)
   void runFrame();
-  void idle();
   void reset();
   std::future<bool> save();
 

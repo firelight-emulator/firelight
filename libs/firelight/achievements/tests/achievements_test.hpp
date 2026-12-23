@@ -68,13 +68,13 @@ protected:
 
   bool waitUntil(const std::function<bool()> &condition, std::chrono::milliseconds timeout = WAIT);
   bool framesUntil(const std::function<bool()> &condition, std::chrono::milliseconds timeout = WAIT);
-  bool idleUntil(const std::function<bool()> &condition, std::chrono::milliseconds timeout = WAIT);
 
   FakeRaServer server;
   FakeCredentialStore credentials;
   FakeCoreMemory memory;
   EventRecorder events;
   std::chrono::milliseconds progressInterval = std::chrono::seconds(30);
+  std::chrono::milliseconds idleInterval = std::chrono::seconds(2);
 
 private:
   std::filesystem::path m_dir;

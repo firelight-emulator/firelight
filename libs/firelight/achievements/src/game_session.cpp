@@ -16,10 +16,6 @@ void GameSession::doFrame(ICoreMemory &memory) {
   m_client.doFrame(m_sessionId, memory);
 }
 
-void GameSession::idle(ICoreMemory &memory) {
-  m_client.idle(m_sessionId, memory);
-}
-
 void GameSession::reset() {
   if (m_client.isCurrent(m_sessionId)) {
     m_client.reset();

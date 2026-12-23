@@ -43,7 +43,6 @@ struct FakeSessionState {
   bool acceptsProgress = true;
 
   std::vector<uint8_t> ramSeenByFrames;
-  int idles = 0;
   int resets = 0;
 };
 
@@ -56,8 +55,6 @@ public:
   void doFrame(ICoreMemory &memory) override {
     m_state.ramSeenByFrames.push_back(*static_cast<uint8_t *>(memory.memoryData(RETRO_MEMORY_SYSTEM_RAM)));
   }
-
-  void idle(ICoreMemory &) override { ++m_state.idles; }
 
   void reset() override {
     ++m_state.resets;

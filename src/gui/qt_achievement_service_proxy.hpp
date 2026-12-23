@@ -6,7 +6,6 @@
 
 #include <QObject>
 #include <QSettings>
-#include <functional>
 #include <optional>
 
 namespace firelight::gui {
@@ -79,9 +78,7 @@ signals:
   void hideChallengeIndicator(int id);
 
 private:
-  template <typename TEvent> ScopedConnection onUiThread(std::function<void(const TEvent &)> handle);
-
-  void setUser(std::optional<achievements::UserProfile> user);
+  [[nodiscard]] std::optional<achievements::UserProfile> user() const;
   void setNotificationSetting(bool &setting, const QString &key, bool enabled);
 
   QSettings m_settings;
@@ -89,7 +86,6 @@ private:
   bool m_unlockNotificationsEnabled = true;
   bool m_progressNotificationsEnabled = true;
   bool m_challengeIndicatorsEnabled = true;
-  std::optional<achievements::UserProfile> m_user;
 
   ScopedConnection m_signedIn;
   ScopedConnection m_signedOut;

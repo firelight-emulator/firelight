@@ -52,7 +52,6 @@ protected:
   void signInAsPlayer() {
     service.account.current = PLAYER;
     publishFromAnotherThread(achievements::SignedInEvent{PLAYER});
-    QCoreApplication::processEvents();
   }
 
   QTemporaryDir settingsDir;
@@ -90,16 +89,6 @@ TEST_F(QtAchievementServiceProxyTest, SigningInShowsTheUser) {
   EXPECT_EQ(proxy.displayName(), "Player");
 }
 
-TEST_F(QtAchievementServiceProxyTest, EventsFromOtherThreadsWaitForTheEventLoop) {
-  const QtAchievementServiceProxy proxy;
-  const QSignalSpy changed(&proxy, &QtAchievementServiceProxy::loggedInChanged);
-
-  publishFromAnotherThread(achievements::SignedInEvent{PLAYER});
-
-  EXPECT_FALSE(proxy.isLoggedIn());
-  EXPECT_EQ(changed.count(), 0);
-}
-
 TEST_F(QtAchievementServiceProxyTest, LogInPassesOnTheUsernameAndPassword) {
   QtAchievementServiceProxy proxy;
 
@@ -115,7 +104,6 @@ TEST_F(QtAchievementServiceProxyTest, LogOutRemovesTheUser) {
   const QSignalSpy changed(&proxy, &QtAchievementServiceProxy::loggedInChanged);
 
   proxy.logout();
-  QCoreApplication::processEvents();
 
   EXPECT_FALSE(service.account.current.has_value());
   EXPECT_FALSE(proxy.isLoggedIn());
@@ -139,7 +127,6 @@ TEST_F(QtAchievementServiceProxyTest, EachSignInErrorHasItsSignal) {
     const QSignalSpy failed(&proxy, signal);
 
     publishFromAnotherThread(achievements::SignInFailedEvent{error, "message"});
-    QCoreApplication::processEvents();
 
     EXPECT_EQ(failed.count(), 1) << "Error " << static_cast<int>(error);
   }
@@ -162,8 +149,8 @@ TEST_F(QtAchievementServiceProxyTest, NewScoresUpdateThePoints) {
   const QtAchievementServiceProxy proxy;
   const QSignalSpy changed(&proxy, &QtAchievementServiceProxy::pointsChanged);
 
+  service.account.current->score = 510;
   publishFromAnotherThread(achievements::ScoresChangedEvent{.score = 510, .casualScore = 20});
-  QCoreApplication::processEvents();
 
   EXPECT_EQ(proxy.points(), 510);
   EXPECT_EQ(changed.count(), 1);
@@ -207,7 +194,6 @@ TEST_F(QtAchievementServiceProxyTest, HardcoreModeIsCheckedAgainWheneverItCouldC
   publishFromAnotherThread(achievements::HardcoreStateChangedEvent{});
   publishFromAnotherThread(achievements::SignedOutEvent{});
   publishFromAnotherThread(emulation::EmulationStoppedEvent{});
-  QCoreApplication::processEvents();
 
   EXPECT_EQ(changed.count(), 6);
 }
