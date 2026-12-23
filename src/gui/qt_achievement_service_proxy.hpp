@@ -96,6 +96,11 @@ private:
   ScopedConnection m_gameLoaded;
   ScopedConnection m_gameLoadFailed;
   ScopedConnection m_hardcoreStateChanged;
+  ScopedConnection m_achievementUnlocked;
+  ScopedConnection m_gameCompleted;
+  ScopedConnection m_progressShown;
+  ScopedConnection m_challengeShown;
+  ScopedConnection m_challengeHidden;
 };
 
 } // namespace firelight::gui

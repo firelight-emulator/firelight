@@ -5,7 +5,6 @@
 namespace firelight {
 db::IUserdataDatabase *ManagerAccessor::m_userdataDatabase;
 db::ILibraryDatabase *ManagerAccessor::m_libraryDatabase;
-achievements::RAClient *ManagerAccessor::m_achievementManager;
 library::IUserLibrary *ManagerAccessor::m_userLibrary;
 activity::IActivityLog *ManagerAccessor::m_activityLog;
 std::string ManagerAccessor::m_coreSystemDirectory;
@@ -15,11 +14,6 @@ discord::DiscordManager *ManagerAccessor::m_discordManager;
 void ManagerAccessor::setUserdataManager(
     db::IUserdataDatabase *t_userdataManager) {
   m_userdataDatabase = t_userdataManager;
-}
-
-void ManagerAccessor::setAchievementManager(
-    achievements::RAClient *t_achievementManager) {
-  m_achievementManager = t_achievementManager;
 }
 
 void ManagerAccessor::setUserLibrary(library::IUserLibrary *t_userLibrary) {
@@ -47,10 +41,6 @@ db::IUserdataDatabase *ManagerAccessor::getUserdataManager() {
 
 db::ILibraryDatabase *ManagerAccessor::getLibraryDatabase() {
   return m_libraryDatabase;
-}
-
-achievements::RAClient *ManagerAccessor::getAchievementManager() {
-  return m_achievementManager;
 }
 
 library::IUserLibrary *ManagerAccessor::getUserLibrary() {

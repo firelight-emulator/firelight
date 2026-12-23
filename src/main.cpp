@@ -18,7 +18,6 @@
 #include "app/library/sqlite_user_library.hpp"
 #include "app/mods/SqliteModRepository.h"
 #include "app/mods/gui/ModInfoItem.hpp"
-#include "app/rcheevos/ra_client.hpp"
 #include "app/saves/gui/suspend_points_item.hpp"
 #include "cli/cli_app.hpp"
 #include "cli/data_dirs.hpp"
@@ -275,8 +274,6 @@ int main(int argc, char *argv[]) {
 
   std::unique_ptr<firelight::achievements::IAchievementService> achievementService2 = createAchievementService(config);
 
-  firelight::achievements::RAClient raClient;
-  firelight::ManagerAccessor::setAchievementManager(&raClient);
   firelight::ServiceAccessor::setAchievementService(achievementService2.get());
 
   // Set up the models for QML

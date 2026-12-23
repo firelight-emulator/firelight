@@ -394,6 +394,17 @@ bool EmulatorInstance::hardcoreModeActive() const {
 
   return m_achievementSession->getHardcoreState() == achievements::HardcoreState::ON;
 }
+
+bool EmulatorInstance::inHardcoreSession() const {
+  return m_initialized && m_achievementSession &&
+         m_achievementSession->getLoadResult() == achievements::LoadResult::Loaded &&
+         m_achievementSession->getHardcoreState() == achievements::HardcoreState::ON;
+}
+
+unsigned EmulatorInstance::unconfirmedHardcoreUnlocks() const {
+  return m_initialized && m_achievementSession ? m_achievementSession->unconfirmedHardcoreUnlocks() : 0;
+}
+
 void EmulatorInstance::setPictureMode(const std::string &pictureMode) {
   m_pictureMode = pictureMode;
 }

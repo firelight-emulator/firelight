@@ -50,6 +50,8 @@ public:
   bool isRewindEnabled() const;
 
   [[nodiscard]] bool hardcoreModeActive() const;
+  [[nodiscard]] bool inHardcoreSession() const;
+  [[nodiscard]] unsigned unconfirmedHardcoreUnlocks() const;
 
   void setPictureMode(const std::string &pictureMode);
   std::string getPictureMode() const;

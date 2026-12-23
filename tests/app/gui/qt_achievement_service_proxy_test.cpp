@@ -12,7 +12,6 @@
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 #include <memory>
-#include <rcheevos/ra_client.hpp>
 #include <string>
 #include <thread>
 #include <utility>
@@ -27,6 +26,19 @@ const achievements::UserProfile PLAYER{.username = "player",
                                        .avatarUrl = "https://example.com/player.png",
                                        .score = 500,
                                        .casualScore = 20};
+
+const achievements::AchievementInfo ACHIEVEMENT{.id = 42,
+                                                .title = "Collector",
+                                                .description = "Collect 100 coins",
+                                                .badgeUrl = "https://example.com/badge.png",
+                                                .badgeLockedUrl = "https://example.com/badge_lock.png"};
+
+const achievements::GameSummary GAME{
+    .gameId = 7,
+    .title = "Coin Game",
+    .iconUrl = "https://example.com/game.png",
+    .sets = {{.setId = 1, .numAchievements = 30, .numEarned = 12, .numEarnedHardcore = 5},
+             {.setId = 2, .type = achievements::SetType::Bonus, .numAchievements = 10, .numEarned = 3}}};
 
 } // namespace
 
@@ -182,11 +194,14 @@ TEST_F(QtAchievementServiceProxyTest, HardcoreModeNeedsARunningGame) {
 
   EXPECT_TRUE(proxy.defaultToHardcore());
   EXPECT_FALSE(proxy.inHardcoreMode());
+  EXPECT_FALSE(proxy.inHardcoreSession());
+  EXPECT_EQ(proxy.numCurrentSessionHardcoreUnlocks(), 0u);
 }
 
 TEST_F(QtAchievementServiceProxyTest, HardcoreModeIsCheckedAgainWheneverItCouldChange) {
   const QtAchievementServiceProxy proxy;
-  const QSignalSpy changed(&proxy, &QtAchievementServiceProxy::inHardcoreModeChanged);
+  const QSignalSpy modeChanged(&proxy, &QtAchievementServiceProxy::inHardcoreModeChanged);
+  const QSignalSpy sessionChanged(&proxy, &QtAchievementServiceProxy::inHardcoreSessionChanged);
 
   publishFromAnotherThread(emulation::EmulationStartedEvent{});
   publishFromAnotherThread(achievements::GameLoadedEvent{});
@@ -195,19 +210,81 @@ TEST_F(QtAchievementServiceProxyTest, HardcoreModeIsCheckedAgainWheneverItCouldC
   publishFromAnotherThread(achievements::SignedOutEvent{});
   publishFromAnotherThread(emulation::EmulationStoppedEvent{});
 
-  EXPECT_EQ(changed.count(), 6);
+  EXPECT_EQ(modeChanged.count(), 6);
+  EXPECT_EQ(sessionChanged.count(), 6);
 }
 
-TEST_F(QtAchievementServiceProxyTest, EmulatorSeesHardcoreOnlyWhileSignedIn) {
-  const achievements::RAClient client;
-  QtAchievementServiceProxy proxy;
-  EXPECT_FALSE(client.hardcoreModeActive());
+TEST_F(QtAchievementServiceProxyTest, LoadedGameShowsWhatWasEarnedInItsCoreSet) {
+  const QtAchievementServiceProxy proxy;
+  QSignalSpy loaded(&proxy, &QtAchievementServiceProxy::gameLoadSucceeded);
 
-  service.account.current = PLAYER;
-  EXPECT_TRUE(client.hardcoreModeActive());
+  publishFromAnotherThread(achievements::GameLoadedEvent{GAME, achievements::HardcoreState::OFF});
+  publishFromAnotherThread(achievements::GameLoadedEvent{GAME, achievements::HardcoreState::ON});
 
-  proxy.setDefaultToHardcore(false);
-  EXPECT_FALSE(client.hardcoreModeActive());
+  ASSERT_EQ(loaded.count(), 2);
+  EXPECT_EQ(loaded[0], (QVariantList{"https://example.com/game.png", "Coin Game", 12, 30}));
+  EXPECT_EQ(loaded[1], (QVariantList{"https://example.com/game.png", "Coin Game", 5, 30}));
+}
+
+TEST_F(QtAchievementServiceProxyTest, UnlockShowsTheAchievement) {
+  const QtAchievementServiceProxy proxy;
+  QSignalSpy unlocked(&proxy, &QtAchievementServiceProxy::achievementUnlocked);
+
+  publishFromAnotherThread(achievements::AchievementUnlockedEvent{ACHIEVEMENT, true});
+
+  ASSERT_EQ(unlocked.count(), 1);
+  EXPECT_EQ(unlocked[0], (QVariantList{"https://example.com/badge.png", "Collector", "Collect 100 coins"}));
+}
+
+TEST_F(QtAchievementServiceProxyTest, CompletedGameIsMasteredOnlyInHardcore) {
+  const QtAchievementServiceProxy proxy;
+  QSignalSpy beaten(&proxy, &QtAchievementServiceProxy::gameBeaten);
+  QSignalSpy mastered(&proxy, &QtAchievementServiceProxy::gameMastered);
+
+  publishFromAnotherThread(achievements::GameCompletedEvent{GAME, false});
+  EXPECT_EQ(beaten.count(), 1);
+  EXPECT_EQ(mastered.count(), 0);
+
+  publishFromAnotherThread(achievements::GameCompletedEvent{GAME, true});
+  EXPECT_EQ(beaten.count(), 1);
+  ASSERT_EQ(mastered.count(), 1);
+  EXPECT_EQ(mastered[0], (QVariantList{"https://example.com/game.png", "Coin Game",
+                                       "You got all the achievements in hardcore mode!"}));
+}
+
+TEST_F(QtAchievementServiceProxyTest, ProgressShowsTheCount) {
+  const QtAchievementServiceProxy proxy;
+  QSignalSpy progressed(&proxy, &QtAchievementServiceProxy::achievementProgressUpdated);
+
+  publishFromAnotherThread(
+      achievements::ProgressShownEvent{ACHIEVEMENT, {.value = 40, .target = 100, .text = "40/100"}});
+
+  ASSERT_EQ(progressed.count(), 1);
+  EXPECT_EQ(progressed[0],
+            (QVariantList{"https://example.com/badge_lock.png", 42, "Collector", "Collect 100 coins", 40, 100}));
+}
+
+TEST_F(QtAchievementServiceProxyTest, ProgressMeasuredAsAPercentageIsNotShown) {
+  const QtAchievementServiceProxy proxy;
+  const QSignalSpy progressed(&proxy, &QtAchievementServiceProxy::achievementProgressUpdated);
+
+  publishFromAnotherThread(achievements::ProgressShownEvent{ACHIEVEMENT, {.value = 40, .target = 100, .text = "40%"}});
+
+  EXPECT_EQ(progressed.count(), 0);
+}
+
+TEST_F(QtAchievementServiceProxyTest, ChallengeIsShownThenHidden) {
+  const QtAchievementServiceProxy proxy;
+  QSignalSpy shown(&proxy, &QtAchievementServiceProxy::showChallengeIndicator);
+  QSignalSpy hidden(&proxy, &QtAchievementServiceProxy::hideChallengeIndicator);
+
+  publishFromAnotherThread(achievements::ChallengeShownEvent{ACHIEVEMENT});
+  publishFromAnotherThread(achievements::ChallengeHiddenEvent{ACHIEVEMENT.id});
+
+  ASSERT_EQ(shown.count(), 1);
+  EXPECT_EQ(shown[0], (QVariantList{42, "https://example.com/badge.png", "Collector", "Collect 100 coins"}));
+  ASSERT_EQ(hidden.count(), 1);
+  EXPECT_EQ(hidden[0], (QVariantList{42}));
 }
 
 } // namespace firelight::gui

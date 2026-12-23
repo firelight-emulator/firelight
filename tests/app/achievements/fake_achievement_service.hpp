@@ -39,6 +39,7 @@ struct FakeSessionState {
 
   std::optional<LoadResult> loadResult = LoadResult::Loaded;
   HardcoreState hardcore = HardcoreState::OFF;
+  unsigned unconfirmedHardcoreUnlocks = 0;
   std::vector<uint8_t> progress;
   bool acceptsProgress = true;
 
@@ -78,7 +79,7 @@ public:
 
   [[nodiscard]] std::optional<GameSummary> getLoadedGame() const override { return std::nullopt; }
 
-  [[nodiscard]] unsigned unconfirmedHardcoreUnlocks() const override { return 0; }
+  [[nodiscard]] unsigned unconfirmedHardcoreUnlocks() const override { return m_state.unconfirmedHardcoreUnlocks; }
 
 private:
   FakeSessionState &m_state;

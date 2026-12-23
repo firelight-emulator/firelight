@@ -213,7 +213,6 @@ add_library(firelight_lib
         src/app/db/sqlite_userdata_database.cpp
         src/app/input/gui/controller_list_model.cpp
         src/app/saves/gui/savefile_list_model.cpp
-        src/app/rcheevos/ra_client.cpp
         src/gui/eventhandlers/window_resize_handler.cpp
         src/gui/eventhandlers/windows_frame_filter.cpp
         src/gui/eventhandlers/windows_frame_filter.hpp

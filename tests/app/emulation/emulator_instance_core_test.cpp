@@ -454,12 +454,41 @@ TEST_F(AchievementSessionTest, HardcoreLimitsApplyUntilTheGameHasStarted) {
   EXPECT_TRUE(m_instance->isRewindEnabled());
 }
 
+TEST_F(AchievementSessionTest, HardcoreSessionNeedsALoadedGameInHardcore) {
+  m_session.hardcore = HardcoreState::ON;
+  EXPECT_FALSE(m_instance->inHardcoreSession());
+
+  start();
+  EXPECT_TRUE(m_instance->inHardcoreSession());
+
+  m_session.hardcore = HardcoreState::OFF_WHILE_OFFLINE;
+  EXPECT_FALSE(m_instance->inHardcoreSession());
+
+  m_session.hardcore = HardcoreState::ON;
+  m_session.loadResult = std::nullopt;
+  EXPECT_FALSE(m_instance->inHardcoreSession());
+
+  m_session.loadResult = LoadResult::NoAchievements;
+  EXPECT_FALSE(m_instance->inHardcoreSession());
+}
+
+TEST_F(AchievementSessionTest, UnconfirmedHardcoreUnlocksComeFromTheSession) {
+  m_session.unconfirmedHardcoreUnlocks = 2;
+  EXPECT_EQ(m_instance->unconfirmedHardcoreUnlocks(), 0u);
+
+  start();
+
+  EXPECT_EQ(m_instance->unconfirmedHardcoreUnlocks(), 2u);
+}
+
 TEST_F(EmulatorCommandTest, WithoutAchievementsNothingIsLimited) {
   ASSERT_TRUE(m_instance->initialize(nullptr));
 
   m_instance->runFrame();
 
   EXPECT_FALSE(m_instance->hardcoreModeActive());
+  EXPECT_FALSE(m_instance->inHardcoreSession());
+  EXPECT_EQ(m_instance->unconfirmedHardcoreUnlocks(), 0u);
 }
 
 } // namespace firelight::emulation
