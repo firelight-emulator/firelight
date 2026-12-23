@@ -20,7 +20,7 @@ class QtAchievementServiceProxy : public QObject, public ServiceAccessor {
   Q_PROPERTY(bool inHardcoreSession READ inHardcoreSession NOTIFY inHardcoreSessionChanged)
   Q_PROPERTY(unsigned numCurrentSessionHardcoreUnlocks READ numCurrentSessionHardcoreUnlocks NOTIFY
                  numCurrentSessionHardcoreUnlocksChanged)
-  Q_PROPERTY(bool inHardcoreMode READ defaultToHardcore NOTIFY defaultModeChanged)
+  Q_PROPERTY(bool inHardcoreMode READ inHardcoreMode NOTIFY inHardcoreModeChanged)
   Q_PROPERTY(bool defaultToHardcore READ defaultToHardcore WRITE setDefaultToHardcore NOTIFY defaultModeChanged)
   Q_PROPERTY(bool unlockNotificationsEnabled READ unlockNotificationsEnabled WRITE setUnlockNotificationsEnabled NOTIFY
                  notificationSettingsChanged)
@@ -40,6 +40,7 @@ public:
   [[nodiscard]] bool inHardcoreSession() const;
   [[nodiscard]] unsigned numCurrentSessionHardcoreUnlocks() const;
 
+  [[nodiscard]] bool inHardcoreMode() const;
   [[nodiscard]] bool defaultToHardcore() const;
   void setDefaultToHardcore(bool hardcore);
   [[nodiscard]] bool unlockNotificationsEnabled() const;
@@ -58,6 +59,7 @@ signals:
   void pointsChanged();
   void inHardcoreSessionChanged();
   void numCurrentSessionHardcoreUnlocksChanged();
+  void inHardcoreModeChanged();
   void defaultModeChanged();
   void notificationSettingsChanged();
 
@@ -93,6 +95,11 @@ private:
   ScopedConnection m_signedOut;
   ScopedConnection m_signInFailed;
   ScopedConnection m_scoresChanged;
+  ScopedConnection m_emulationStarted;
+  ScopedConnection m_emulationStopped;
+  ScopedConnection m_gameLoaded;
+  ScopedConnection m_gameLoadFailed;
+  ScopedConnection m_hardcoreStateChanged;
 };
 
 } // namespace firelight::gui

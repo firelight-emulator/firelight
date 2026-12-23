@@ -2,6 +2,8 @@
 
 #include "emulation/emulation_service.hpp"
 
+#include <firelight/achievements/events.hpp>
+
 #include <qtconcurrentrun.h>
 #include <spdlog/spdlog.h>
 
@@ -24,6 +26,7 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
       EventDispatcher::instance().subscribe<emulation::EmulationStartedEvent>(
           [this](const emulation::EmulationStartedEvent &) {
             emit gameRunningChanged(true);
+            emit rewindEnabledChanged();
           });
 
   m_emulationStoppedConnection =
@@ -50,6 +53,15 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
                   emit integerScaleChanged();
                 }
               });
+
+  m_achievementsLoadedConnection = EventDispatcher::instance().subscribe<achievements::GameLoadedEvent>(
+      [this](const achievements::GameLoadedEvent &) { emit rewindEnabledChanged(); });
+  m_achievementsLoadFailedConnection = EventDispatcher::instance().subscribe<achievements::GameLoadFailedEvent>(
+      [this](const achievements::GameLoadFailedEvent &) { emit rewindEnabledChanged(); });
+  m_hardcoreStateChangedConnection = EventDispatcher::instance().subscribe<achievements::HardcoreStateChangedEvent>(
+      [this](const achievements::HardcoreStateChangedEvent &) { emit rewindEnabledChanged(); });
+  m_signedOutConnection = EventDispatcher::instance().subscribe<achievements::SignedOutEvent>(
+      [this](const achievements::SignedOutEvent &) { emit rewindEnabledChanged(); });
 }
 QtEmulationServiceProxy::~QtEmulationServiceProxy() = default;
 

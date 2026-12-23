@@ -8,6 +8,7 @@
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <QLibrary>
+#include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
 
@@ -243,6 +244,43 @@ TEST_F(CoreTest, KeysReachACoreThatAskedForThem) {
   EXPECT_EQ(m_report->key_events, 1);
   EXPECT_EQ(m_report->last_key, static_cast<unsigned>(RETROK_a));
   EXPECT_EQ(m_report->last_key_down, 1);
+}
+
+TEST_F(CoreTest, AMemoryRegionWithNoAddressIsKept) {
+  const auto core = makeCore();
+  std::array<uint8_t, 4> ram{};
+  std::array<uint8_t, 8> rom{};
+  const std::array regions = {retro_memory_descriptor{.ptr = ram.data(), .start = 0x1000, .len = ram.size()},
+                              retro_memory_descriptor{.ptr = nullptr, .start = 0x2000, .len = 16},
+                              retro_memory_descriptor{.ptr = rom.data(), .start = 0x3000, .len = rom.size()}};
+  retro_memory_map map{.descriptors = regions.data(), .num_descriptors = regions.size()};
+
+  EXPECT_TRUE(core->handleEnvironmentCall(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &map));
+
+  const auto *kept = core->getMemoryMap();
+  ASSERT_EQ(kept->num_descriptors, regions.size());
+  for (size_t i = 0; i < regions.size(); ++i) {
+    EXPECT_EQ(kept->descriptors[i].ptr, regions[i].ptr) << i;
+    EXPECT_EQ(kept->descriptors[i].start, regions[i].start) << i;
+    EXPECT_EQ(kept->descriptors[i].len, regions[i].len) << i;
+  }
+}
+
+TEST_F(CoreTest, ANewMemoryMapReplacesTheOldOne) {
+  const auto core = makeCore();
+  std::array<uint8_t, 4> oldRam{};
+  std::array<uint8_t, 8> newRam{};
+  const retro_memory_descriptor oldRegion{.ptr = oldRam.data(), .len = oldRam.size()};
+  const retro_memory_descriptor newRegion{.ptr = newRam.data(), .len = newRam.size()};
+  retro_memory_map oldMap{.descriptors = &oldRegion, .num_descriptors = 1};
+  retro_memory_map newMap{.descriptors = &newRegion, .num_descriptors = 1};
+
+  core->handleEnvironmentCall(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &oldMap);
+  core->handleEnvironmentCall(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &newMap);
+
+  ASSERT_EQ(core->getMemoryMap()->num_descriptors, 1);
+  EXPECT_EQ(core->getMemoryMap()->descriptors[0].ptr, newRam.data());
+  EXPECT_EQ(core->getMemoryMap()->descriptors[0].len, newRam.size());
 }
 
 TEST_F(CoreTest, DestroyingTheCoreUnloadsTheGameThenDeinitsOnce) {

@@ -2,8 +2,10 @@
 #include "emulator_command.hpp"
 #include "service_accessor.hpp"
 
+#include <atomic>
 #include <audio/audio_manager.hpp>
 #include <deque>
+#include <firelight/achievements/game_session.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <functional>
 #include <future>
@@ -38,6 +40,7 @@ public:
 
   // Must be called from the render thread (with active graphics context)
   void runFrame();
+  void idle();
   void reset();
   std::future<bool> save();
 
@@ -46,6 +49,8 @@ public:
 
   void setRewindEnabled(bool enabled);
   bool isRewindEnabled() const;
+
+  [[nodiscard]] bool hardcoreModeActive() const;
 
   void setPictureMode(const std::string &pictureMode);
   std::string getPictureMode() const;
@@ -93,6 +98,7 @@ private:
   void handleCommand(const EmulatorCommand &command);
   void restoreFrame(const Image &image);
   [[nodiscard]] SuspendPoint capturePoint();
+  void restoreAchievementProgress(const std::vector<uint8_t> &progress);
 
   std::mutex m_commandQueueMutex;
   std::deque<EmulatorCommand> m_commandQueue;
@@ -106,11 +112,12 @@ private:
   SuspendPoint m_beforeLastLoadSuspendPoint;
   mutable std::mutex m_rewindPointsMutex;
 
-  bool m_initialized = false;
+  std::atomic<bool> m_initialized = false;
   bool m_failedToStart = false;
 
   std::unique_ptr<libretro::CoreInputAdapter> m_input;
   std::unique_ptr<::libretro::ICore> m_core;
+  std::unique_ptr<achievements::IGameSession> m_achievementSession;
   std::shared_ptr<AudioManager> m_audioManager;
   std::vector<uint8_t> m_gameData;
   std::vector<uint8_t> m_saveData;
@@ -137,6 +144,7 @@ private:
   ScopedConnection m_gameSettingResetConnection;
   ScopedConnection m_globalSettingChangedConnection;
   ScopedConnection m_globalSettingResetConnection;
+  ScopedConnection m_resetRequestedConnection;
 };
 
 } // namespace firelight::emulation

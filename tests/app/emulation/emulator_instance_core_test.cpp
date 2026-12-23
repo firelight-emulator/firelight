@@ -1,3 +1,4 @@
+#include "../achievements/fake_achievement_service.hpp"
 #include "fake_core.hpp"
 
 #include <firelight/controls/fixed_port_setup_source.hpp>
@@ -8,7 +9,12 @@
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
 
+#include <emulation/core_memory.hpp>
 #include <emulation/emulator_instance.hpp>
+#include <firelight/achievements/events.hpp>
+#include <QCoreApplication>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <gtest/gtest.h>
 #include <map>
 #include <tuple>
@@ -269,6 +275,202 @@ TEST_F(EmulatorCommandTest, ARewindPointThatIsNotThereChangesNothing) {
   run({.type = EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = 2});
 
   EXPECT_EQ(m_core->frames, 9);
+}
+
+TEST(CoreMemoryTest, ReadsTheCoresOwnMemory) {
+  FakeCore core;
+  const CoreMemory memory(core);
+
+  EXPECT_EQ(memory.memoryData(RETRO_MEMORY_SYSTEM_RAM), core.systemRam.data());
+  EXPECT_EQ(memory.memorySize(RETRO_MEMORY_SYSTEM_RAM), core.systemRam.size());
+  EXPECT_EQ(memory.memoryData(RETRO_MEMORY_VIDEO_RAM), nullptr);
+  EXPECT_EQ(memory.memorySize(RETRO_MEMORY_VIDEO_RAM), 0);
+  EXPECT_EQ(memory.memoryMap(), &core.memoryMap);
+}
+
+class AchievementSessionTest : public EmulatorCommandTest {
+protected:
+  using LoadResult = achievements::LoadResult;
+  using HardcoreState = achievements::HardcoreState;
+
+  void SetUp() override {
+    QCoreApplication::setOrganizationName("firelight-tests");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    firelight::ServiceAccessor::setAchievementService(&m_achievements);
+    EmulatorCommandTest::SetUp();
+  }
+
+  void TearDown() override {
+    EmulatorCommandTest::TearDown();
+    firelight::ServiceAccessor::setAchievementService(nullptr);
+    QSettings::setDefaultFormat(QSettings::NativeFormat);
+    QCoreApplication::setOrganizationName({});
+  }
+
+  void start() { ASSERT_TRUE(m_instance->initialize(nullptr)); }
+
+  QTemporaryDir m_settingsDir;
+  achievements::FakeAchievementService m_achievements;
+  achievements::FakeSessionState &m_session = m_achievements.session;
+};
+
+TEST_F(AchievementSessionTest, StartingTheGameStartsItsSession) {
+  EXPECT_FALSE(m_session.running);
+
+  start();
+
+  EXPECT_TRUE(m_session.running);
+  EXPECT_EQ(m_session.contentHash, "hash");
+  EXPECT_TRUE(m_session.startedInHardcore);
+}
+
+TEST_F(AchievementSessionTest, TheSessionStartsInTheDefaultMode) {
+  QSettings().setValue("RetroAchievements/DefaultToHardcore", false);
+
+  start();
+
+  EXPECT_FALSE(m_session.startedInHardcore);
+}
+
+TEST_F(AchievementSessionTest, AGameTheCoreWontLoadHasNoSession) {
+  m_core->loads = false;
+
+  EXPECT_FALSE(m_instance->initialize(nullptr));
+
+  EXPECT_FALSE(m_session.running);
+}
+
+TEST_F(AchievementSessionTest, ClosingTheGameEndsItsSession) {
+  start();
+
+  m_instance.reset();
+
+  EXPECT_FALSE(m_session.running);
+}
+
+TEST_F(AchievementSessionTest, EachFrameIsCheckedAfterTheCoreRunsIt) {
+  start();
+
+  m_instance->runFrame();
+  m_instance->runFrame();
+
+  EXPECT_EQ(m_session.ramSeenByFrames, (std::vector<uint8_t>{1, 2}));
+}
+
+TEST_F(AchievementSessionTest, IdlingKeepsTheSessionGoingWithoutAFrame) {
+  start();
+
+  m_instance->idle();
+
+  EXPECT_EQ(m_session.idles, 1);
+  EXPECT_TRUE(m_session.ramSeenByFrames.empty());
+  EXPECT_EQ(m_core->frames, 0);
+}
+
+TEST_F(AchievementSessionTest, ResettingTheGameResetsTheSession) {
+  start();
+
+  run({.type = EmulatorCommandType::ResetGame});
+
+  EXPECT_EQ(m_session.resets, 1);
+}
+
+TEST_F(AchievementSessionTest, AResetTheSessionAsksForWaitsForTheFrameThread) {
+  start();
+  playTo(5);
+
+  EventDispatcher::instance().publish(achievements::ResetRequestedEvent{});
+  EXPECT_EQ(m_core->frames, 5);
+
+  m_instance->drainCommands();
+  EXPECT_EQ(m_core->frames, 0);
+  EXPECT_EQ(m_session.resets, 1);
+}
+
+TEST_F(AchievementSessionTest, ProgressGoesBackWithTheGame) {
+  start();
+  m_session.progress = {1, 2, 3};
+  run({.type = EmulatorCommandType::WriteSuspendPoint, .suspendPointIndex = 4});
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+
+  m_session.progress = {9};
+  run({.type = EmulatorCommandType::LoadSuspendPoint, .suspendPointIndex = 4});
+  EXPECT_EQ(m_session.progress, (std::vector<uint8_t>{1, 2, 3}));
+
+  run({.type = EmulatorCommandType::UndoLoadSuspendPoint});
+  EXPECT_EQ(m_session.progress, (std::vector<uint8_t>{9}));
+
+  run({.type = EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = 1});
+  EXPECT_EQ(m_session.progress, (std::vector<uint8_t>{1, 2, 3}));
+}
+
+TEST_F(AchievementSessionTest, APointWithoutProgressClearsWhatCameAfterIt) {
+  start();
+  m_session.loadResult = std::nullopt;
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+  m_session.loadResult = LoadResult::Loaded;
+  m_session.progress = {9};
+
+  run({.type = EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = 1});
+
+  EXPECT_TRUE(m_session.progress.empty());
+}
+
+TEST_F(AchievementSessionTest, ProgressTheSessionRefusesIsCleared) {
+  start();
+  m_session.progress = {1};
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+  m_session.progress = {9};
+  m_session.acceptsProgress = false;
+
+  run({.type = EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = 1});
+
+  EXPECT_TRUE(m_session.progress.empty());
+}
+
+TEST_F(AchievementSessionTest, HardcoreLimitsFollowTheSession) {
+  start();
+
+  const std::vector<std::tuple<std::optional<LoadResult>, HardcoreState, bool>> cases = {
+      {std::nullopt, HardcoreState::ON, true},
+      {LoadResult::Loaded, HardcoreState::ON, true},
+      {LoadResult::Loaded, HardcoreState::OFF, false},
+      {LoadResult::Loaded, HardcoreState::OFF_WHILE_OFFLINE, false},
+      {std::nullopt, HardcoreState::OFF, false},
+      {LoadResult::NoAchievements, HardcoreState::ON, false},
+      {LoadResult::UnknownGame, HardcoreState::ON, false},
+      {LoadResult::NotSignedIn, HardcoreState::ON, false},
+      {LoadResult::NotAvailableOffline, HardcoreState::ON, false},
+      {LoadResult::Failed, HardcoreState::ON, false}};
+
+  for (const auto &[loadResult, hardcore, limited] : cases) {
+    m_session.loadResult = loadResult;
+    m_session.hardcore = hardcore;
+
+    const auto result = loadResult ? std::to_string(static_cast<int>(*loadResult)) : "loading";
+    EXPECT_EQ(m_instance->hardcoreModeActive(), limited) << result << ", " << static_cast<int>(hardcore);
+    EXPECT_EQ(m_instance->isRewindEnabled(), !limited) << result << ", " << static_cast<int>(hardcore);
+  }
+}
+
+TEST_F(AchievementSessionTest, HardcoreLimitsApplyUntilTheGameHasStarted) {
+  EXPECT_TRUE(m_instance->hardcoreModeActive());
+  EXPECT_FALSE(m_instance->isRewindEnabled());
+
+  start();
+
+  EXPECT_FALSE(m_instance->hardcoreModeActive());
+  EXPECT_TRUE(m_instance->isRewindEnabled());
+}
+
+TEST_F(EmulatorCommandTest, WithoutAchievementsNothingIsLimited) {
+  ASSERT_TRUE(m_instance->initialize(nullptr));
+
+  m_instance->runFrame();
+  m_instance->idle();
+
+  EXPECT_FALSE(m_instance->hardcoreModeActive());
 }
 
 } // namespace firelight::emulation

@@ -329,6 +329,18 @@ void EmulatorItem::setPlaybackMultiplier(float playbackMultiplier) {
   }
 }
 
+void EmulatorItem::decrementPlaybackMultiplier() {
+  if (m_playbackMultiplier > 1) {
+    setPlaybackMultiplier(m_playbackMultiplier - 1);
+    return;
+  }
+
+  const auto emulator = firelight::emulation::EmulationService::getInstance()->getCurrentEmulatorInstance();
+  if (emulator && !emulator->hardcoreModeActive()) {
+    setPlaybackMultiplier(m_playbackMultiplier / 2);
+  }
+}
+
 void EmulatorItem::hoverMoveEvent(QHoverEvent *event) { mouseMovedTo(event->position()); }
 
 void EmulatorItem::hoverLeaveEvent(QHoverEvent *event) { mouseLeft(); }

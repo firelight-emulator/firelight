@@ -1,5 +1,7 @@
 #include "qt_achievement_service_proxy.hpp"
 
+#include "emulation/emulation_service.hpp"
+
 #include <firelight/achievements/achievement_service.hpp>
 
 #include <utility>
@@ -17,7 +19,10 @@ QtAchievementServiceProxy::QtAchievementServiceProxy(QObject *parent) : QObject(
     setUser(event.user);
     emit loginSucceeded();
   });
-  m_signedOut = onUiThread<achievements::SignedOutEvent>([this](const auto &) { setUser(std::nullopt); });
+  m_signedOut = onUiThread<achievements::SignedOutEvent>([this](const auto &) {
+    setUser(std::nullopt);
+    emit inHardcoreModeChanged();
+  });
   m_signInFailed = onUiThread<achievements::SignInFailedEvent>([this](const auto &event) {
     switch (event.reason) {
     case achievements::SignInError::WrongPassword:
@@ -43,6 +48,13 @@ QtAchievementServiceProxy::QtAchievementServiceProxy(QObject *parent) : QObject(
       emit pointsChanged();
     }
   });
+
+  const auto hardcoreModeMayHaveChanged = [this](const auto &) { emit inHardcoreModeChanged(); };
+  m_emulationStarted = onUiThread<emulation::EmulationStartedEvent>(hardcoreModeMayHaveChanged);
+  m_emulationStopped = onUiThread<emulation::EmulationStoppedEvent>(hardcoreModeMayHaveChanged);
+  m_gameLoaded = onUiThread<achievements::GameLoadedEvent>(hardcoreModeMayHaveChanged);
+  m_gameLoadFailed = onUiThread<achievements::GameLoadFailedEvent>(hardcoreModeMayHaveChanged);
+  m_hardcoreStateChanged = onUiThread<achievements::HardcoreStateChangedEvent>(hardcoreModeMayHaveChanged);
 
   // The saved sign-in can finish before this exists
   m_user = getAchievementService()->getAccount().user();
@@ -87,6 +99,12 @@ void QtAchievementServiceProxy::logout() { getAchievementService()->getAccount()
 bool QtAchievementServiceProxy::inHardcoreSession() const { return false; }
 
 unsigned QtAchievementServiceProxy::numCurrentSessionHardcoreUnlocks() const { return 0; }
+
+bool QtAchievementServiceProxy::inHardcoreMode() const {
+  const auto emulationService = emulation::EmulationService::getInstance();
+  const auto emulator = emulationService ? emulationService->getCurrentEmulatorInstance() : nullptr;
+  return emulator && emulator->hardcoreModeActive();
+}
 
 bool QtAchievementServiceProxy::defaultToHardcore() const { return m_defaultToHardcore; }
 

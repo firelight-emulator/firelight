@@ -1,5 +1,8 @@
 #include "gui/qt_achievement_service_proxy.hpp"
 
+#include "../achievements/fake_achievement_service.hpp"
+#include "emulation/emulation_service.hpp"
+
 #include <firelight/achievements/achievement_service.hpp>
 #include <firelight/achievements/events.hpp>
 #include <firelight/event_dispatcher.hpp>
@@ -10,7 +13,6 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <rcheevos/ra_client.hpp>
-#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -25,41 +27,6 @@ const achievements::UserProfile PLAYER{.username = "player",
                                        .avatarUrl = "https://example.com/player.png",
                                        .score = 500,
                                        .casualScore = 20};
-
-class FakeAccount final : public achievements::IAccount {
-public:
-  void signIn(const std::string &username, const std::string &password,
-              std::function<void(std::expected<achievements::UserProfile, achievements::SignInError>)>) override {
-    signIns.emplace_back(username, password);
-  }
-
-  void signOut() override {
-    current.reset();
-    EventDispatcher::instance().publish(achievements::SignedOutEvent{});
-  }
-
-  [[nodiscard]] std::optional<achievements::UserProfile> user() const override { return current; }
-
-  std::optional<achievements::UserProfile> current;
-  std::vector<std::pair<std::string, std::string>> signIns;
-};
-
-class FakeAchievementService final : public achievements::IAchievementService {
-public:
-  achievements::IAccount &getAccount() override { return account; }
-
-  [[nodiscard]] const achievements::IAchievementData &getData() const override { throw std::logic_error("Not used"); }
-
-  [[nodiscard]] std::unique_ptr<achievements::IGameSession> startSession(const std::string &, bool) override {
-    return nullptr;
-  }
-
-  void syncNow() override {}
-
-  [[nodiscard]] unsigned unsentUnlocks() const override { return 0; }
-
-  FakeAccount account;
-};
 
 } // namespace
 
@@ -89,7 +56,7 @@ protected:
   }
 
   QTemporaryDir settingsDir;
-  FakeAchievementService service;
+  achievements::FakeAchievementService service;
 };
 
 TEST_F(QtAchievementServiceProxyTest, NobodyIsLoggedInAtFirst) {
@@ -221,6 +188,28 @@ TEST_F(QtAchievementServiceProxyTest, SettingsAreKept) {
   EXPECT_FALSE(proxy.unlockNotificationsEnabled());
   EXPECT_FALSE(proxy.progressNotificationsEnabled());
   EXPECT_FALSE(proxy.challengeIndicatorsEnabled());
+}
+
+TEST_F(QtAchievementServiceProxyTest, HardcoreModeNeedsARunningGame) {
+  const QtAchievementServiceProxy proxy;
+
+  EXPECT_TRUE(proxy.defaultToHardcore());
+  EXPECT_FALSE(proxy.inHardcoreMode());
+}
+
+TEST_F(QtAchievementServiceProxyTest, HardcoreModeIsCheckedAgainWheneverItCouldChange) {
+  const QtAchievementServiceProxy proxy;
+  const QSignalSpy changed(&proxy, &QtAchievementServiceProxy::inHardcoreModeChanged);
+
+  publishFromAnotherThread(emulation::EmulationStartedEvent{});
+  publishFromAnotherThread(achievements::GameLoadedEvent{});
+  publishFromAnotherThread(achievements::GameLoadFailedEvent{});
+  publishFromAnotherThread(achievements::HardcoreStateChangedEvent{});
+  publishFromAnotherThread(achievements::SignedOutEvent{});
+  publishFromAnotherThread(emulation::EmulationStoppedEvent{});
+  QCoreApplication::processEvents();
+
+  EXPECT_EQ(changed.count(), 6);
 }
 
 TEST_F(QtAchievementServiceProxyTest, EmulatorSeesHardcoreOnlyWhileSignedIn) {

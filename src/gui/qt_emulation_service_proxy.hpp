@@ -70,6 +70,11 @@ private:
   ScopedConnection m_emulationStoppedConnection;
 
   ScopedConnection m_emulationSettingChangedConnection;
+
+  ScopedConnection m_achievementsLoadedConnection;
+  ScopedConnection m_achievementsLoadFailedConnection;
+  ScopedConnection m_hardcoreStateChangedConnection;
+  ScopedConnection m_signedOutConnection;
 };
 
 } // namespace firelight::gui

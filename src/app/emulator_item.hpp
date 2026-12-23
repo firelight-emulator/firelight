@@ -120,13 +120,7 @@ public:
     }
   }
 
-  Q_INVOKABLE void decrementPlaybackMultiplier() {
-    if (m_playbackMultiplier > 1) {
-      setPlaybackMultiplier(m_playbackMultiplier - 1);
-    } else if (!getAchievementManager()->hardcoreModeActive()) {
-      setPlaybackMultiplier(m_playbackMultiplier / 2);
-    }
-  }
+  Q_INVOKABLE void decrementPlaybackMultiplier();
 
 protected:
   void hoverMoveEvent(QHoverEvent *event) override;
