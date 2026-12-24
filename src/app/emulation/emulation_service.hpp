@@ -4,6 +4,7 @@
 
 #include <library/entry.hpp>
 #include <manager_accessor.hpp>
+#include <mutex>
 #include <string>
 
 namespace firelight::emulation {
@@ -39,6 +40,10 @@ public:
   void stopEmulation();
   EmulatorInstance *getCurrentEmulatorInstance();
 
+  void resetGame();
+
+  bool submitToCurrentEmulator(const EmulatorCommand &command);
+
   [[nodiscard]] bool isGameRunning() const;
 
   // Information about the currently running game, if any
@@ -53,6 +58,7 @@ private:
   library::IUserLibrary &m_library;
 
   std::unique_ptr<EmulatorInstance> m_emulatorInstance;
+  std::mutex m_instanceMutex;
 
   library::Entry m_currentEntry;
   std::string m_currentContentHash;

@@ -1,6 +1,7 @@
 #include "game_activity_list_model.hpp"
 
 #include <firelight/platforms/platform_catalog.hpp>
+#include <spdlog/spdlog.h>
 
 namespace firelight::activity {
 GameActivityListModel::GameActivityListModel(QObject *parent)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QAbstractListModel>
 #include <firelight/input/input_service.hpp>
 #include "service_accessor.hpp"
 

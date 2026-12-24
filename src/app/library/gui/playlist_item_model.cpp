@@ -1,5 +1,7 @@
 #include "playlist_item_model.hpp"
 
+#include <spdlog/spdlog.h>
+
 namespace firelight::gui {
 
 bool LibraryFolderListModel::setData(const QModelIndex &index,

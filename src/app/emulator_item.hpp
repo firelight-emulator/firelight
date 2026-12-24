@@ -7,6 +7,7 @@
 #include "libretro/core_configuration.hpp"
 #include "manager_accessor.hpp"
 
+#include <QJsonObject>
 #include <QThreadPool>
 #include <qchronotimer.h>
 
@@ -119,13 +120,7 @@ public:
     }
   }
 
-  Q_INVOKABLE void decrementPlaybackMultiplier() {
-    if (m_playbackMultiplier > 1) {
-      setPlaybackMultiplier(m_playbackMultiplier - 1);
-    } else if (!getAchievementManager()->hardcoreModeActive()) {
-      setPlaybackMultiplier(m_playbackMultiplier / 2);
-    }
-  }
+  Q_INVOKABLE void decrementPlaybackMultiplier();
 
 protected:
   void hoverMoveEvent(QHoverEvent *event) override;
@@ -193,6 +188,8 @@ private:
 
   Qt::MouseButtons m_mouseButtons;
   std::optional<QPoint> m_lastGamePixel;
+
+  static void submitToEmulator(const firelight::emulation::EmulatorCommand &command);
 
   void mouseMovedTo(QPointF position);
   void mouseLeft();

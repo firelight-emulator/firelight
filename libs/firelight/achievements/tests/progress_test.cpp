@@ -61,10 +61,6 @@ protected:
   bool framesUntilShown(const unsigned id, const std::string &text) {
     return framesUntil([&] { return shown(id) == text; });
   }
-
-  bool idleUntilShown(const unsigned id, const std::string &text) {
-    return idleUntil([&] { return shown(id) == text; });
-  }
 };
 
 TEST_F(ProgressTest, ProgressIsSavedWhenTheGameCloses) {
@@ -113,8 +109,9 @@ TEST_F(ProgressTest, NextSaveWaitsAFullInterval) {
   EXPECT_TRUE(framesUntilShown(COINS, "4/10"));
 }
 
-TEST_F(ProgressTest, IdleSavesProgressWhenItsDue) {
+TEST_F(ProgressTest, PausedGameSavesProgressWhenItsDue) {
   progressInterval = SHORT_INTERVAL;
+  idleInterval = std::chrono::milliseconds(20);
   startCollecting();
   memory.set(COINS_ADDRESS, 3);
   ASSERT_TRUE(framesUntilShown(COINS, "3/10"));
@@ -123,7 +120,7 @@ TEST_F(ProgressTest, IdleSavesProgressWhenItsDue) {
   frame();
   ASSERT_EQ(shown(COINS), "3/10");
 
-  EXPECT_TRUE(idleUntilShown(COINS, "4/10"));
+  EXPECT_TRUE(waitUntil([this] { return shown(COINS) == "4/10"; }));
 }
 
 TEST_F(ProgressTest, FailedSaveIsTriedAgain) {
@@ -184,7 +181,7 @@ TEST_F(ProgressTest, UnknownProgressAfterALoadLeavesTheSavedValue) {
 
   memory.set(COINS_ADDRESS, 5);
   beginGame(COLLECT_HASH);
-  ASSERT_TRUE(idleUntil([this] { return session().getLoadResult().has_value(); }));
+  ASSERT_TRUE(framesUntil([this] { return session().getLoadResult().has_value(); }));
   endGame();
 
   EXPECT_EQ(shown(COINS), "3/10");

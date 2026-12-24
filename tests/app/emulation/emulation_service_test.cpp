@@ -189,4 +189,8 @@ TEST_F(EmulationServiceTest, LoadValidRomInTarSucceeds) {
   ASSERT_EQ(3, currentEmulatorInstance->getPlatformId());
 }
 
+TEST_F(EmulationServiceTest, ACommandWithNoGameRunningIsRefused) {
+  EXPECT_FALSE(m_emulationService->submitToCurrentEmulator({.type = EmulatorCommandType::ResetGame}));
+}
+
 } // namespace firelight::emulation

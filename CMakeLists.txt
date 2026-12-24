@@ -213,7 +213,6 @@ add_library(firelight_lib
         src/app/db/sqlite_userdata_database.cpp
         src/app/input/gui/controller_list_model.cpp
         src/app/saves/gui/savefile_list_model.cpp
-        src/app/rcheevos/ra_client.cpp
         src/gui/eventhandlers/window_resize_handler.cpp
         src/gui/eventhandlers/windows_frame_filter.cpp
         src/gui/eventhandlers/windows_frame_filter.hpp
@@ -227,8 +226,6 @@ add_library(firelight_lib
         src/app/saves/gui/suspend_point_list_model.cpp
         src/gui/game_image_provider.cpp
         src/app/audio/SfxPlayer.cpp
-        src/app/rcheevos/regular_http_client.cpp
-        src/app/rcheevos/offline/rcheevos_offline_client.cpp
         src/gui/eventhandlers/input_method_detection_handler.cpp
         src/app/library/gui/entry_list_model.cpp
         src/app/emulator_item_renderer.cpp
@@ -236,6 +233,7 @@ add_library(firelight_lib
         src/app/input/gui/gamepad_status_item.cpp
         src/app/library/gui/library_entry_item.cpp
         src/app/achievements/gui/AchievementSetItem.cpp
+        src/app/achievements/gui/retro_achievements_game_item.cpp
         src/app/mods/gui/ModInfoItem.cpp
         src/app/mods/SqliteModRepository.cpp
         src/app/saves/gui/suspend_points_item.cpp
@@ -261,14 +259,6 @@ add_library(firelight_lib
         src/gui/models/game_activity_list_model.hpp
         src/app/service_accessor.cpp
         src/app/service_accessor.hpp
-        src/app/achievements/achievement_service.cpp
-        src/app/achievements/achievement_service.hpp
-        src/app/achievements/models/user_unlock.hpp
-        src/app/achievements/models/achievement_set.hpp
-        src/app/achievements/achievement_repository.hpp
-        src/app/achievements/sqlite_achievement_repository.cpp
-        src/app/achievements/sqlite_achievement_repository.hpp
-        src/app/achievements/models/achievement_progress.hpp
         src/gui/qt_achievement_service_proxy.cpp
         src/gui/qt_achievement_service_proxy.hpp
         src/gui/qt_save_manager_proxy.cpp
@@ -288,6 +278,7 @@ add_library(firelight_lib
         src/gui/focus/spatial_resolver.cpp
         src/gui/focus/spatial_resolver.hpp
         src/app/cpr_http_client.cpp
+        src/app/qt_credential_store.cpp
 )
 
 target_compile_definitions(firelight_lib PUBLIC FL_VERSION="${FL_VER_FULL}")
@@ -330,7 +321,7 @@ target_link_libraries(firelight_lib PUBLIC
         library
         rcheevos
         discord
-        firelight_util
+        firelight_achievements
         firelight_activity
         firelight_audio
         firelight_cores
@@ -341,6 +332,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_platforms
         firelight_saves
         firelight_settings
+        firelight_util
 )
 
 # qt_import_plugins(firelight_lib
@@ -474,7 +466,6 @@ add_executable(fl_test
         tests/app/library/sqlite_library_database_test.cpp
         tests/app/library/playlist_test.cpp
         tests/app/library/library_entry_test.cpp
-        tests/app/rcheevos/rcheevos_offline_client_test.cpp
         tests/app/libretro/core_configuration_test.cpp
         tests/gui/models/emulation_settings_model_test.cpp
         src/gui/models/emulation_settings_model.cpp
@@ -491,8 +482,6 @@ add_executable(fl_test
         tests/app/emulation/emulator_instance_test.cpp
         tests/app/emulation/emulator_instance_core_test.cpp
         tests/mocks/mock_library.hpp
-        tests/app/achievements/sqlite_achievement_repository_test.cpp
-        tests/app/achievements/achievement_service_test.cpp
         tests/app/cli/cli_app_test.cpp
         tests/app/cli/data_dirs_test.cpp
         tests/app/gui/focus_info_test.cpp
@@ -503,6 +492,8 @@ add_executable(fl_test
         tests/app/gui/focus/spatial_resolver_test.cpp
         tests/app/gui/input_method_detection_handler_test.cpp
         tests/app/gui/qt_input_service_proxy_test.cpp
+        tests/app/gui/qt_achievement_service_proxy_test.cpp
+        tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp
 )

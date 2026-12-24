@@ -57,9 +57,8 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
   m_rewindPointTimer.setInterval(3000);
   m_rewindPointTimer.setSingleShot(false);
   connect(&m_rewindPointTimer, &QTimer::timeout, [this] {
-    if (m_renderer) {
-      m_renderer->submitCommand(
-          {.type = EmulatorItemRenderer::WriteRewindPoint});
+    if (m_renderer && !m_paused) {
+      submitToEmulator({.type = firelight::emulation::EmulatorCommandType::WriteRewindPoint});
       update();
     }
   });
@@ -199,7 +198,7 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
     }
 
     if (m_renderer) {
-      m_renderer->submitCommand({.type = EmulatorItemRenderer::RunFrame});
+      m_renderer->enqueueCommand({.type = firelight::emulation::EmulatorCommandType::RunFrame});
     }
     QMetaObject::invokeMethod(this, "update", Qt::QueuedConnection);
   });
@@ -274,40 +273,41 @@ float EmulatorItem::audioBufferLevel() const {
   return m_audioManager ? m_audioManager->getBufferLevel() : 0.0f;
 }
 
+void EmulatorItem::submitToEmulator(const firelight::emulation::EmulatorCommand &command) {
+  firelight::emulation::EmulationService::getInstance()->submitToCurrentEmulator(command);
+}
+
 void EmulatorItem::writeSuspendPoint(const int index) {
   if (m_renderer) {
-    m_renderer->submitCommand({.type = EmulatorItemRenderer::WriteSuspendPoint,
-                               .suspendPointIndex = index});
+    submitToEmulator(
+        {.type = firelight::emulation::EmulatorCommandType::WriteSuspendPoint, .suspendPointIndex = index});
     update();
   }
 }
 
 void EmulatorItem::loadSuspendPoint(const int index) {
   if (m_renderer) {
-    m_renderer->submitCommand({.type = EmulatorItemRenderer::LoadSuspendPoint,
-                               .suspendPointIndex = index});
+    submitToEmulator({.type = firelight::emulation::EmulatorCommandType::LoadSuspendPoint, .suspendPointIndex = index});
     update();
   }
 }
 void EmulatorItem::undoLastLoadSuspendPoint() {
   if (m_renderer) {
-    m_renderer->submitCommand(
-        {.type = EmulatorItemRenderer::UndoLoadSuspendPoint});
+    submitToEmulator({.type = firelight::emulation::EmulatorCommandType::UndoLoadSuspendPoint});
     update();
   }
 }
 
 void EmulatorItem::createRewindPoints() {
   if (m_renderer) {
-    m_renderer->submitCommand({.type = EmulatorItemRenderer::EmitRewindPoints});
+    submitToEmulator({.type = firelight::emulation::EmulatorCommandType::EmitRewindPoints});
     update();
   }
 }
 
 void EmulatorItem::loadRewindPoint(const int index) {
   if (m_renderer) {
-    m_renderer->submitCommand({.type = EmulatorItemRenderer::LoadRewindPoint,
-                               .rewindPointIndex = index});
+    submitToEmulator({.type = firelight::emulation::EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = index});
     update();
   }
 }
@@ -322,11 +322,22 @@ void EmulatorItem::setPlaybackMultiplier(float playbackMultiplier) {
     emit playbackMultiplierChanged();
 
     if (m_renderer) {
-      m_renderer->submitCommand(
-          {.type = EmulatorItemRenderer::SetPlaybackMultiplier,
-           .playbackMultiplier = m_playbackMultiplier});
+      submitToEmulator({.type = firelight::emulation::EmulatorCommandType::SetPlaybackMultiplier,
+                        .playbackMultiplier = m_playbackMultiplier});
       update();
     }
+  }
+}
+
+void EmulatorItem::decrementPlaybackMultiplier() {
+  if (m_playbackMultiplier > 1) {
+    setPlaybackMultiplier(m_playbackMultiplier - 1);
+    return;
+  }
+
+  const auto emulator = firelight::emulation::EmulationService::getInstance()->getCurrentEmulatorInstance();
+  if (emulator && !emulator->hardcoreModeActive()) {
+    setPlaybackMultiplier(m_playbackMultiplier / 2);
   }
 }
 

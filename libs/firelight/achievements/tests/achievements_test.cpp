@@ -50,7 +50,8 @@ IAchievementService &AchievementsTest::service() {
     m_service = createAchievementService({.databasePath = databasePath().string(),
                                           .httpClient = server,
                                           .credentialStore = credentials,
-                                          .progressInterval = progressInterval});
+                                          .progressInterval = progressInterval,
+                                          .idleInterval = idleInterval});
   }
   return *m_service;
 }
@@ -89,7 +90,7 @@ bool AchievementsTest::signInWithSavedToken() {
 
 IGameSession &AchievementsTest::startGame(const std::string &hash, const bool hardcore) {
   beginGame(hash, hardcore);
-  if (!idleUntil([this] { return m_session->getLoadResult().has_value(); })) {
+  if (!framesUntil([this] { return m_session->getLoadResult().has_value(); })) {
     ADD_FAILURE() << "The game never finished loading";
   }
 
@@ -140,15 +141,6 @@ bool AchievementsTest::framesUntil(const std::function<bool()> &condition, const
   return waitUntil(
       [&] {
         frame();
-        return condition();
-      },
-      timeout);
-}
-
-bool AchievementsTest::idleUntil(const std::function<bool()> &condition, const std::chrono::milliseconds timeout) {
-  return waitUntil(
-      [&] {
-        m_session->idle(memory);
         return condition();
       },
       timeout);

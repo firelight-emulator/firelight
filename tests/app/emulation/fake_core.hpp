@@ -2,6 +2,7 @@
 
 #include <firelight/libretro/icore.hpp>
 
+#include <array>
 #include <cstring>
 
 namespace firelight::emulation {
@@ -21,7 +22,11 @@ public:
 
   void init() override { ++inits; }
   bool loadGame(::libretro::Game *) override { return loads; }
-  void run(double) override { ++frames; }
+
+  void run(double) override {
+    ++frames;
+    systemRam[0] = static_cast<uint8_t>(frames);
+  }
   void reset() override { frames = 0; }
 
   void writeMemoryData(const ::libretro::MemoryType type, const std::vector<char> &data) override {
@@ -47,9 +52,15 @@ public:
     return true;
   }
 
-  [[nodiscard]] void *getMemoryData(unsigned) const override { return nullptr; }
-  [[nodiscard]] std::size_t getMemorySize(unsigned) const override { return 0; }
-  retro_memory_map *getMemoryMap() override { return nullptr; }
+  [[nodiscard]] void *getMemoryData(const unsigned id) const override {
+    return id == RETRO_MEMORY_SYSTEM_RAM ? systemRam.data() : nullptr;
+  }
+
+  [[nodiscard]] std::size_t getMemorySize(const unsigned id) const override {
+    return id == RETRO_MEMORY_SYSTEM_RAM ? systemRam.size() : 0;
+  }
+
+  retro_memory_map *getMemoryMap() override { return &memoryMap; }
 
   [[nodiscard]] unsigned getDiskCount() const override { return 0; }
   [[nodiscard]] unsigned getCurrentDiskIndex() const override { return 0; }
@@ -70,6 +81,8 @@ public:
   bool loads = true;
   mutable int frames = 0;
   std::vector<char> saveRam;
+  mutable std::array<uint8_t, 16> systemRam{};
+  retro_memory_map memoryMap{};
 };
 
 } // namespace firelight::emulation

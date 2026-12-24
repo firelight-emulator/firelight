@@ -15,6 +15,7 @@ struct ServiceConfig {
   IHttpClient &httpClient;
   ICredentialStore &credentialStore;
   std::chrono::milliseconds progressInterval = std::chrono::seconds(30);
+  std::chrono::milliseconds idleInterval = std::chrono::seconds(2);
 };
 
 class IAchievementService {

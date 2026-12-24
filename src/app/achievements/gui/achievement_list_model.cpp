@@ -36,49 +36,43 @@ QVariant AchievementListModel::data(const QModelIndex &index, int role) const {
 
   const auto item = m_items.at(index.row());
 
+  const auto &earnedAt = m_hardcore ? item.earnedHardcoreAt : item.earnedAt;
+  const qint64 earnedSeconds = earnedAt ? std::chrono::system_clock::to_time_t(*earnedAt) : 0;
+
   switch (role) {
   case Id:
-    return QVariant::fromValue(item.achievement.id);
+    return item.id;
   case Name:
-    return QVariant::fromValue(QString::fromStdString(item.achievement.name));
+    return QString::fromStdString(item.title);
   case Description:
-    return QVariant::fromValue(
-        QString::fromStdString(item.achievement.description));
+    return QString::fromStdString(item.description);
   case ImageUrl:
-    return QVariant::fromValue(
-        QString::fromStdString(item.achievement.imageUrl));
+    return QString::fromStdString(item.badgeUrl);
   case Earned:
-    return QVariant::fromValue(m_hardcore ? item.unlockState.earnedHardcore
-                                          : item.unlockState.earned);
+    return earnedAt.has_value();
   case EarnedDate:
-    return QVariant::fromValue(
-        QDateTime::fromSecsSinceEpoch(
-            m_hardcore ? item.unlockState.unlockTimestampHardcore
-                       : item.unlockState.unlockTimestamp)
-            .toString("MM/dd/yyyy hh:mm ap"));
+    return QDateTime::fromSecsSinceEpoch(earnedSeconds).toString("MM/dd/yyyy hh:mm ap");
   case EarnedTimestamp:
-    return QVariant::fromValue(m_hardcore
-                                   ? item.unlockState.unlockTimestampHardcore
-                                   : item.unlockState.unlockTimestamp);
+    return earnedSeconds;
   case Points:
-    return QVariant::fromValue(item.achievement.points);
+    return item.points;
   case Type: {
-    if (item.achievement.type == "missable") {
-      return QVariant::fromValue(QString::fromStdString("Missable"));
+    if (item.type == "missable") {
+      return QStringLiteral("Missable");
     }
 
-    if (item.achievement.type == "progression") {
-      return QVariant::fromValue(QString::fromStdString("Progression"));
+    if (item.type == "progression") {
+      return QStringLiteral("Progression");
     }
 
-    if (item.achievement.type == "win_condition") {
-      return QVariant::fromValue(QString::fromStdString("Win condition"));
+    if (item.type == "win") {
+      return QStringLiteral("Win condition");
     }
 
-    return QVariant::fromValue(QString::fromStdString(item.achievement.type));
+    return QString::fromStdString(item.type);
   }
   case DisplayOrder:
-    return QVariant::fromValue(item.achievement.displayOrder);
+    return index.row();
   default:
     return {};
   }

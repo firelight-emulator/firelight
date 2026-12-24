@@ -5,7 +5,8 @@ namespace firelight::achievements {
 AchievementService::AchievementService(const ServiceConfig &config)
     : m_credentialStore(config.credentialStore), m_repository(config.databasePath),
       m_gateway(config.httpClient, m_credentialStore, m_repository, m_repository),
-      m_client(m_gateway, m_credentialStore, m_repository, m_repository, config.progressInterval) {}
+      m_client(m_gateway, m_credentialStore, m_repository, m_repository, config.progressInterval, config.idleInterval) {
+}
 
 IAccount &AchievementService::getAccount() { return m_client; }
 

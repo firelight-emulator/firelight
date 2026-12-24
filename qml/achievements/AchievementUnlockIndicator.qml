@@ -11,7 +11,7 @@ Popup {
     property string splashText: "Achievement Unlocked!"
 
     function openWith(imageUrl, title, description) {
-        if (!achievement_manager.unlockNotificationsEnabled) {
+        if (!AchievementService.unlockNotificationsEnabled) {
             return
         }
         popup.url = imageUrl

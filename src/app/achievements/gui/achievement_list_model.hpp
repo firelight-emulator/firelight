@@ -1,7 +1,6 @@
 #pragma once
 
-#include "achievements/models/achievement.hpp"
-#include "achievements/models/user_unlock.hpp"
+#include <firelight/achievements/types.hpp>
 
 #include <QAbstractListModel>
 
@@ -10,10 +9,7 @@ class AchievementListModel : public QAbstractListModel {
   Q_OBJECT
 
 public:
-  struct Item {
-    achievements::Achievement achievement;
-    achievements::UserUnlock unlockState;
-  };
+  using Item = achievements::AchievementInfo;
 
   explicit AchievementListModel(const QVector<Item> &items,
                                 QObject *parent = nullptr);

@@ -168,11 +168,15 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
 
     auto contentBytes = rom.getContentBytes();
 
-    m_emulatorInstance = std::make_unique<EmulatorInstance>(
-        std::move(m_core), rom.getFilePath().toStdString(),
-        m_currentContentHash, entry->platformId, entry->activeSaveSlot,
-        std::vector<uint8_t>(contentBytes.begin(), contentBytes.end()),
+    auto instance = std::make_unique<EmulatorInstance>(
+        std::move(m_core), rom.getFilePath().toStdString(), m_currentContentHash, entry->platformId,
+        entry->activeSaveSlot, std::vector<uint8_t>(contentBytes.begin(), contentBytes.end()),
         std::vector<uint8_t>(saveDataBytes.begin(), saveDataBytes.end()), std::move(input));
+
+    {
+      std::lock_guard lock(m_instanceMutex);
+      m_emulatorInstance = std::move(instance);
+    }
 
     EventDispatcher::instance().publish(GameLoadedEvent{});
     // return m_emulatorInstance.get();
@@ -223,9 +227,27 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
   });
 }
 void EmulationService::stopEmulation() {
-  m_emulatorInstance.reset();
+  {
+    std::lock_guard lock(m_instanceMutex);
+    m_emulatorInstance.reset();
+  }
   EventDispatcher::instance().publish(EmulationStoppedEvent{});
 }
+
+void EmulationService::resetGame() { submitToCurrentEmulator({.type = EmulatorCommandType::ResetGame}); }
+
+bool EmulationService::submitToCurrentEmulator(const EmulatorCommand &command) {
+  std::lock_guard lock(m_instanceMutex);
+
+  if (!m_emulatorInstance) {
+    return false;
+  }
+
+  m_emulatorInstance->submitCommand(command);
+
+  return true;
+}
+
 EmulatorInstance *EmulationService::getCurrentEmulatorInstance() {
   return m_emulatorInstance.get();
 }

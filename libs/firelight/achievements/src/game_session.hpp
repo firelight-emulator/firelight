@@ -13,7 +13,6 @@ public:
   ~GameSession() override;
 
   void doFrame(ICoreMemory &memory) override;
-  void idle(ICoreMemory &memory) override;
   void reset() override;
 
   [[nodiscard]] std::vector<uint8_t> saveState() const override;

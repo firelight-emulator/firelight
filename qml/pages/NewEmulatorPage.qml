@@ -21,7 +21,7 @@ FocusScope {
                 return
             }
 
-            if (shortcut === 0 && !achievement_manager.inHardcoreMode) {
+            if (shortcut === 0 && !AchievementService.inHardcoreMode) {
                 root.createRewindPoints()
             } else if (shortcut === 3) {
                 emulator.incrementPlaybackMultiplier()
@@ -305,10 +305,10 @@ FocusScope {
         id: gameLaunchPopup
 
         Connections {
-            target: achievement_manager
+            target: AchievementService
 
             function onGameLoadSucceeded(imageUrl, title, numEarned, numTotal) {
-                gameLaunchPopup.openWith(imageUrl, title, numEarned, numTotal, achievement_manager.defaultToHardcore)
+                gameLaunchPopup.openWith(imageUrl, title, numEarned, numTotal, AchievementService.defaultToHardcore)
             }
         }
     }
@@ -349,10 +349,10 @@ FocusScope {
         }
 
         Connections {
-            target: achievement_manager
+            target: AchievementService
 
             function onAchievementUnlocked(imageUrl, name, description) {
-                if (!achievement_manager.unlockNotificationsEnabled) {
+                if (!AchievementService.unlockNotificationsEnabled) {
                     return
                 }
 
@@ -368,7 +368,7 @@ FocusScope {
             }
 
             function onGameBeaten(imageUrl, name, description) {
-                if (!achievement_manager.unlockNotificationsEnabled) {
+                if (!AchievementService.unlockNotificationsEnabled) {
                     return
                 }
 
@@ -385,7 +385,7 @@ FocusScope {
             }
 
             function onGameMastered(imageUrl, name, description) {
-                if (!achievement_manager.unlockNotificationsEnabled) {
+                if (!AchievementService.unlockNotificationsEnabled) {
                     return
                 }
 
@@ -413,10 +413,10 @@ FocusScope {
         id: achievementProgressIndicator
 
         Connections {
-            target: achievement_manager
+            target: AchievementService
 
             function onAchievementProgressUpdated(imageUrl, id, name, description, current, desired) {
-                if (achievement_manager.progressNotificationsEnabled) {
+                if (AchievementService.progressNotificationsEnabled) {
                     achievementProgressIndicator.openWith(imageUrl, name, description, current, desired)
                 }
             }

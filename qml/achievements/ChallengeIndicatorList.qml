@@ -17,7 +17,7 @@ ListView {
     implicitHeight: 32
 
     Connections {
-        target: achievement_manager
+        target: AchievementService
 
         function onShowChallengeIndicator(id, imageUrl, name, description) {
             root.model.append({

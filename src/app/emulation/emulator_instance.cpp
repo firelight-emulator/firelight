@@ -1,6 +1,9 @@
 #include "emulator_instance.hpp"
 
+#include "core_memory.hpp"
 #include "emulation_service.hpp"
+#include <firelight/achievements/achievement_service.hpp>
+#include <firelight/achievements/events.hpp>
 #include <firelight/input/input_service.hpp>
 #include <firelight/libretro/game.hpp>
 
@@ -8,7 +11,9 @@
 #include <firelight/saves/isave_manager.hpp>
 #include <firelight/saves/savefile.hpp>
 
+#include <QSettings>
 #include <audio/audio_manager.hpp>
+#include <chrono>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <spdlog/spdlog.h>
@@ -66,11 +71,17 @@ EmulatorInstance::EmulatorInstance(
   m_globalSettingResetConnection = EventDispatcher::instance().subscribe<settings::GlobalSettingResetEvent>(
       [this](const settings::GlobalSettingResetEvent &) { refreshAllSettings(); });
 
+  m_resetRequestedConnection = EventDispatcher::instance().subscribe<achievements::ResetRequestedEvent>(
+      [this](const achievements::ResetRequestedEvent &) { submitCommand({.type = EmulatorCommandType::ResetGame}); });
+
   refreshAllSettings();
 }
 
 EmulatorInstance::~EmulatorInstance() {
   spdlog::info("[EmulatorInstance] Shutting down");
+
+  m_achievementSession.reset();
+
   save().wait();
 }
 
@@ -102,8 +113,10 @@ bool EmulatorInstance::initialize(
         std::vector<char>(m_saveData.begin(), m_saveData.end()));
   }
 
-  getAchievementManager()->loadGame(m_platformId,
-                                    QString::fromStdString(m_contentHash));
+  if (const auto achievements = getAchievementService()) {
+    const auto hardcore = QSettings().value("RetroAchievements/DefaultToHardcore", true).toBool();
+    m_achievementSession = achievements->startSession(m_contentHash, hardcore);
+  }
 
   m_initialized = true;
 
@@ -128,11 +141,204 @@ void EmulatorInstance::runFrame() {
   }
 
   m_core->run(0);
-  getAchievementManager()->doFrame(m_core.get());
+
+  if (m_achievementSession) {
+    CoreMemory memory(*m_core);
+    m_achievementSession->doFrame(memory);
+  }
 }
+
+void EmulatorInstance::submitCommand(const EmulatorCommand &command) {
+  std::lock_guard lock(m_commandQueueMutex);
+  m_commandQueue.push_back(command);
+}
+
+void EmulatorInstance::drainCommands() {
+  std::deque<EmulatorCommand> pending;
+
+  {
+    std::lock_guard lock(m_commandQueueMutex);
+    pending.swap(m_commandQueue);
+  }
+
+  while (!pending.empty()) {
+    const auto command = pending.front();
+    pending.pop_front();
+    handleCommand(command);
+  }
+}
+
+SuspendPoint EmulatorInstance::capturePoint() {
+  SuspendPoint point;
+  point.state = serializeState();
+  point.timestamp =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count();
+  point.saveSlot = m_saveSlotNumber;
+
+  const auto thumbnailProvider = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_thumbnailProvider;
+  }();
+
+  if (thumbnailProvider) {
+    point.image = thumbnailProvider();
+  }
+
+  if (m_achievementSession && m_achievementSession->getLoadResult() == achievements::LoadResult::Loaded) {
+    point.retroachievementsState = m_achievementSession->saveState();
+  }
+
+  return point;
+}
+
+void EmulatorInstance::restoreAchievementProgress(const std::vector<uint8_t> &progress) {
+  if (!m_achievementSession) {
+    return;
+  }
+
+  if (progress.empty() || !m_achievementSession->restoreState(progress)) {
+    m_achievementSession->reset();
+  }
+}
+
+void EmulatorInstance::restoreFrame(const Image &image) {
+  const auto frameRestorer = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_frameRestorer;
+  }();
+
+  if (frameRestorer && !image.isNull()) {
+    frameRestorer(image);
+  }
+}
+
+std::vector<EmulatorInstance::RewindPointPicture> EmulatorInstance::getRewindPointPictures() const {
+  std::lock_guard lock(m_rewindPointsMutex);
+  std::vector<RewindPointPicture> pictures;
+  pictures.reserve(m_rewindPoints.size());
+
+  for (const auto &point : m_rewindPoints) {
+    pictures.push_back({.timestamp = point.timestamp, .image = point.image});
+  }
+
+  return pictures;
+}
+
+bool EmulatorInstance::canUndoLoadSuspendPoint() const {
+  std::lock_guard lock(m_rewindPointsMutex);
+  return !m_beforeLastLoadSuspendPoint.state.empty();
+}
+
+void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
+  const auto sink = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_commandSink;
+  }();
+
+  switch (command.type) {
+  case EmulatorCommandType::WriteRewindPoint: {
+    auto point = capturePoint();
+    std::lock_guard lock(m_rewindPointsMutex);
+    m_rewindPoints.push_front(std::move(point));
+
+    if (m_rewindPoints.size() > MAX_REWIND_POINTS) {
+      m_rewindPoints.pop_back();
+    }
+  } break;
+
+  case EmulatorCommandType::LoadRewindPoint: {
+    const auto index = static_cast<size_t>(command.rewindPointIndex - 1);
+    SuspendPoint point;
+
+    {
+      std::lock_guard lock(m_rewindPointsMutex);
+
+      if (index >= m_rewindPoints.size()) {
+        break;
+      }
+
+      point = m_rewindPoints.at(index);
+    }
+
+    deserializeState(point.state);
+
+    restoreAchievementProgress(point.retroachievementsState);
+
+    restoreFrame(point.image);
+  } break;
+
+  case EmulatorCommandType::WriteSuspendPoint: {
+    if (!getSaveManager()) {
+      break;
+    }
+
+    getSaveManager()->writeSuspendPoint(m_contentHash, m_saveSlotNumber, command.suspendPointIndex, capturePoint());
+  } break;
+
+  case EmulatorCommandType::LoadSuspendPoint: {
+    if (!getSaveManager()) {
+      break;
+    }
+
+    const auto point = getSaveManager()->readSuspendPoint(m_contentHash, m_saveSlotNumber, command.suspendPointIndex);
+    if (!point.has_value()) {
+      break;
+    }
+
+    {
+      auto before = capturePoint();
+      std::lock_guard lock(m_rewindPointsMutex);
+      m_beforeLastLoadSuspendPoint = std::move(before);
+    }
+
+    deserializeState(point->state);
+
+    restoreAchievementProgress(point->retroachievementsState);
+
+    restoreFrame(point->image);
+  } break;
+
+  case EmulatorCommandType::UndoLoadSuspendPoint: {
+    SuspendPoint before;
+
+    {
+      std::lock_guard lock(m_rewindPointsMutex);
+      before = std::move(m_beforeLastLoadSuspendPoint);
+      m_beforeLastLoadSuspendPoint = {};
+    }
+
+    if (before.state.empty()) {
+      break;
+    }
+
+    deserializeState(before.state);
+
+    restoreAchievementProgress(before.retroachievementsState);
+
+    restoreFrame(before.image);
+  } break;
+
+  // The renderer still runs the frames
+  case EmulatorCommandType::RunFrame:
+  case EmulatorCommandType::SetPlaybackMultiplier:
+  case EmulatorCommandType::EmitRewindPoints:
+    if (sink) {
+      sink(command);
+    }
+    break;
+
+  case EmulatorCommandType::ResetGame:
+    reset();
+    break;
+  }
+}
+
 void EmulatorInstance::reset() {
   m_core->reset();
-  getAchievementManager()->reset();
+  if (m_achievementSession) {
+    m_achievementSession->reset();
+  }
 }
 
 std::future<bool> EmulatorInstance::save() {
@@ -169,13 +375,36 @@ bool EmulatorInstance::isRewindEnabled() const {
     return false;
   }
 
-  if (getAchievementManager()->loggedIn() &&
-      getAchievementManager()->hardcoreModeActive()) {
+  return !hardcoreModeActive();
+}
+
+bool EmulatorInstance::hardcoreModeActive() const {
+  if (!m_initialized) {
+    return true;
+  }
+
+  if (!m_achievementSession) {
     return false;
   }
 
-  return true;
+  const auto loadResult = m_achievementSession->getLoadResult();
+  if (loadResult && *loadResult != achievements::LoadResult::Loaded) {
+    return false;
+  }
+
+  return m_achievementSession->getHardcoreState() == achievements::HardcoreState::ON;
 }
+
+bool EmulatorInstance::inHardcoreSession() const {
+  return m_initialized && m_achievementSession &&
+         m_achievementSession->getLoadResult() == achievements::LoadResult::Loaded &&
+         m_achievementSession->getHardcoreState() == achievements::HardcoreState::ON;
+}
+
+unsigned EmulatorInstance::unconfirmedHardcoreUnlocks() const {
+  return m_initialized && m_achievementSession ? m_achievementSession->unconfirmedHardcoreUnlocks() : 0;
+}
+
 void EmulatorInstance::setPictureMode(const std::string &pictureMode) {
   m_pictureMode = pictureMode;
 }

@@ -10,7 +10,7 @@ controls::IControllerInput *ServiceAccessor::s_controllerInput;
 controls::IPortSetupSource *ServiceAccessor::s_portSetupSource;
 const controls::LayoutRegistry *ServiceAccessor::s_layoutRegistry;
 settings::SettingsService *ServiceAccessor::s_settingsService;
-achievements::AchievementService *ServiceAccessor::s_achievementService;
+achievements::IAchievementService *ServiceAccessor::s_achievementService;
 library::IUserLibrary *ServiceAccessor::s_libraryService;
 
 void ServiceAccessor::setGameImageProvider(gui::GameImageProvider *provider) {
@@ -32,7 +32,7 @@ void ServiceAccessor::setSettingsService(settings::SettingsService *service) {
   s_settingsService = service;
 }
 void ServiceAccessor::setAchievementService(
-    achievements::AchievementService *service) {
+    achievements::IAchievementService *service) {
   s_achievementService = service;
 }
 void ServiceAccessor::setLibraryService(library::IUserLibrary *service) { s_libraryService = service; }
@@ -55,7 +55,7 @@ const controls::LayoutRegistry *ServiceAccessor::getLayoutRegistry() { return s_
 settings::SettingsService *ServiceAccessor::getSettingsService() {
   return s_settingsService;
 }
-achievements::AchievementService *ServiceAccessor::getAchievementService() {
+achievements::IAchievementService *ServiceAccessor::getAchievementService() {
   return s_achievementService;
 }
 library::IUserLibrary *ServiceAccessor::getLibraryService() {

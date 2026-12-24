@@ -12,6 +12,7 @@
 #include <SQLiteCpp/Transaction.h>
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <ranges>
@@ -168,14 +169,11 @@ std::vector<LoggedUnlock> readLog(const SQLite::Database &db, const std::string 
   return readEntries(query);
 }
 
-std::vector<LoggedUnlock> readLogOfGame(const SQLite::Database &db, const std::string &username,
-                                        const unsigned gameId) {
-  SQLite::Statement query(
-      db, std::string(SELECT_LOG) +
-              "result IS NULL AND achievement_id IN "
-              "(SELECT a.id FROM achievements a JOIN sets s ON s.id = a.set_id WHERE s.game_id = :game_id)");
+std::vector<LoggedUnlock> readLogOfSet(const SQLite::Database &db, const std::string &username, const int64_t setId) {
+  SQLite::Statement query(db, std::string(SELECT_LOG) + "result IS NULL AND achievement_id IN "
+                                                        "(SELECT id FROM achievements WHERE set_id = :set_id)");
   query.bind(":username", username);
-  query.bind(":game_id", static_cast<int64_t>(gameId));
+  query.bind(":set_id", setId);
   return readEntries(query);
 }
 
@@ -280,6 +278,36 @@ void copyServerScores(const SQLite::Database &db, const std::string &username, c
 }
 
 using GameIds = std::set<unsigned>;
+using SetIds = std::set<int64_t>;
+
+constexpr auto SAVED_TABLES = R"(
+    CREATE TABLE server_replies (
+        type         TEXT    NOT NULL,
+        username     TEXT    NOT NULL DEFAULT '' COLLATE NOCASE,
+        content_hash TEXT    NOT NULL DEFAULT '',
+        status       INTEGER NOT NULL,
+        body         TEXT    NOT NULL,
+        saved_order  INTEGER NOT NULL,
+        PRIMARY KEY (type, username, content_hash)
+    );
+
+    CREATE TABLE unlock_log (
+        id             INTEGER PRIMARY KEY,
+        username       TEXT    NOT NULL COLLATE NOCASE,
+        achievement_id INTEGER NOT NULL,
+        content_hash   TEXT    NOT NULL,
+        hardcore       INTEGER NOT NULL,
+        session_id     INTEGER NOT NULL,
+        unlocked_at    INTEGER NOT NULL,
+        sent_at        INTEGER,
+        sent_order     INTEGER,
+        result         TEXT,
+        demoted_at     INTEGER
+    );
+
+    CREATE INDEX unlock_log_unsent ON unlock_log (username, id) WHERE sent_at IS NULL;
+    CREATE INDEX unlock_log_by_achievement ON unlock_log (achievement_id);
+)";
 
 constexpr auto DATA_TABLES = R"(
     CREATE TABLE games (
@@ -296,12 +324,10 @@ constexpr auto DATA_TABLES = R"(
 
     CREATE TABLE sets (
         id       INTEGER PRIMARY KEY,
-        game_id  INTEGER NOT NULL,
         type     INTEGER NOT NULL,
         title    TEXT    NOT NULL,
         icon_url TEXT    NOT NULL
     );
-    CREATE INDEX sets_by_game ON sets (game_id);
 
     CREATE TABLE hash_sets (
         content_hash TEXT    NOT NULL,
@@ -341,7 +367,6 @@ constexpr auto DATA_TABLES = R"(
         value          INTEGER NOT NULL,
         target         INTEGER NOT NULL,
         text           TEXT    NOT NULL,
-        saved_at       INTEGER NOT NULL,
         PRIMARY KEY (username, achievement_id)
     );
 )";
@@ -417,30 +442,55 @@ std::optional<unsigned> gameOfHash(const SQLite::Database &db, const std::string
   return query.executeStep() ? std::optional{static_cast<unsigned>(query.getColumn(0).getInt64())} : std::nullopt;
 }
 
-std::optional<unsigned> gameOfAchievement(const SQLite::Database &db, const int64_t achievementId) {
-  SQLite::Statement query(db, "SELECT s.game_id FROM achievements a JOIN sets s ON s.id = a.set_id WHERE a.id = :id");
-  query.bind(":id", achievementId);
-  return query.executeStep() ? std::optional{static_cast<unsigned>(query.getColumn(0).getInt64())} : std::nullopt;
+SetIds setsOfHash(const SQLite::Database &db, const std::string &contentHash) {
+  SQLite::Statement query(db, "SELECT set_id FROM hash_sets WHERE content_hash = :content_hash");
+  query.bind(":content_hash", contentHash);
+
+  SetIds setIds;
+  while (query.executeStep()) {
+    setIds.insert(query.getColumn(0).getInt64());
+  }
+  return setIds;
 }
 
-void clearGame(const SQLite::Database &db, const unsigned gameId) {
+std::optional<int64_t> setOfAchievement(const SQLite::Database &db, const int64_t achievementId) {
+  SQLite::Statement query(db, "SELECT set_id FROM achievements WHERE id = :id");
+  query.bind(":id", achievementId);
+  return query.executeStep() ? std::optional{query.getColumn(0).getInt64()} : std::nullopt;
+}
+
+// Usually one, but games can share a bonus set, like Pokemon Red and Blue do
+GameIds gamesWithSet(const SQLite::Database &db, const int64_t setId) {
+  SQLite::Statement query(db, "SELECT DISTINCT h.game_id FROM hash_sets hs "
+                              "JOIN hashes h ON h.content_hash = hs.content_hash WHERE hs.set_id = :set_id");
+  query.bind(":set_id", setId);
+
+  GameIds games;
+  while (query.executeStep()) {
+    games.insert(static_cast<unsigned>(query.getColumn(0).getInt64()));
+  }
+  return games;
+}
+
+GameIds gamesWithAchievement(const SQLite::Database &db, const int64_t achievementId) {
+  const auto setId = setOfAchievement(db, achievementId);
+  return setId ? gamesWithSet(db, *setId) : GameIds{};
+}
+
+void clearSet(const SQLite::Database &db, const int64_t setId) {
   for (const auto *sql : {"DELETE FROM user_unlocks WHERE achievement_id IN "
-                          "(SELECT a.id FROM achievements a JOIN sets s ON s.id = a.set_id WHERE s.game_id = :game_id)",
-                          "DELETE FROM achievements WHERE set_id IN (SELECT id FROM sets WHERE game_id = :game_id)",
-                          "DELETE FROM hash_sets WHERE set_id IN (SELECT id FROM sets WHERE game_id = :game_id) "
-                          "OR content_hash IN (SELECT content_hash FROM hashes WHERE game_id = :game_id)",
-                          "DELETE FROM sets WHERE game_id = :game_id", "DELETE FROM games WHERE id = :game_id"}) {
+                          "(SELECT id FROM achievements WHERE set_id = :set_id)",
+                          "DELETE FROM achievements WHERE set_id = :set_id", "DELETE FROM sets WHERE id = :set_id"}) {
     SQLite::Statement statement(db, sql);
-    statement.bind(":game_id", static_cast<int64_t>(gameId));
+    statement.bind(":set_id", setId);
     statement.exec();
   }
 }
 
-void writeSet(const SQLite::Database &db, const unsigned gameId, const rc_api_achievement_set_definition_t &set) {
-  SQLite::Statement insertSet(db, "INSERT OR IGNORE INTO sets (id, game_id, type, title, icon_url) "
-                                  "VALUES (:id, :game_id, :type, :title, :icon_url)");
+void writeSet(const SQLite::Database &db, const rc_api_achievement_set_definition_t &set) {
+  SQLite::Statement insertSet(db, "INSERT OR IGNORE INTO sets (id, type, title, icon_url) "
+                                  "VALUES (:id, :type, :title, :icon_url)");
   insertSet.bind(":id", static_cast<int64_t>(set.id));
-  insertSet.bind(":game_id", static_cast<int64_t>(gameId));
   insertSet.bind(":type", set.type);
   insertSet.bind(":title", textOf(set.title));
   insertSet.bind(":icon_url", textOf(set.image_url));
@@ -473,47 +523,48 @@ void writeSet(const SQLite::Database &db, const unsigned gameId, const rc_api_ac
   }
 }
 
-void writeGameData(SQLite::Database &db, const unsigned gameId) {
-  SQLite::Statement replies(db, "SELECT r.content_hash, r.status, r.body FROM server_replies r "
-                                "JOIN hashes h ON h.content_hash = r.content_hash "
-                                "WHERE r.type = :type AND h.game_id = :game_id ORDER BY r.saved_order DESC");
-  replies.bind(":type", std::string(GAME_DATA));
-  replies.bind(":game_id", static_cast<int64_t>(gameId));
+void writeHash(const SQLite::Database &db, const std::string &contentHash, const GameData &data) {
+  SQLite::Statement insertHash(db, "INSERT INTO hashes (content_hash, game_id) VALUES (:content_hash, :game_id)");
+  insertHash.bind(":content_hash", contentHash);
+  insertHash.bind(":game_id", static_cast<int64_t>(data.game().id));
+  insertHash.exec();
 
-  SQLite::Statement insertGame(db, "INSERT INTO games (id, title, icon_url) VALUES (:id, :title, :icon_url)");
-  SQLite::Statement insertHashSet(db, "INSERT OR IGNORE INTO hash_sets (content_hash, set_id, position) "
-                                      "VALUES (:content_hash, :set_id, :position)");
-
-  bool wroteGame = false;
-  std::set<uint32_t> wroteSets;
-  while (replies.executeStep()) {
-    const auto contentHash = replies.getColumn(0).getString();
-    const GameData data({.status = replies.getColumn(1).getInt(), .body = replies.getColumn(2).getString()});
-    if (!data.valid()) {
-      continue;
-    }
-
-    if (!wroteGame) {
-      insertGame.bind(":id", static_cast<int64_t>(gameId));
-      insertGame.bind(":title", textOf(data.game().title));
-      insertGame.bind(":icon_url", textOf(data.game().image_url));
-      insertGame.exec();
-      wroteGame = true;
-    }
-
-    const auto sets = data.sets();
-    for (size_t position = 0; position < sets.size(); ++position) {
-      insertHashSet.bind(":content_hash", contentHash);
-      insertHashSet.bind(":set_id", static_cast<int64_t>(sets[position].id));
-      insertHashSet.bind(":position", static_cast<int64_t>(position));
-      insertHashSet.exec();
-      insertHashSet.reset();
-
-      if (wroteSets.insert(sets[position].id).second) {
-        writeSet(db, gameId, sets[position]);
-      }
-    }
+  SQLite::Statement insertSet(db, "INSERT OR IGNORE INTO hash_sets (content_hash, set_id, position) "
+                                  "VALUES (:content_hash, :set_id, :position)");
+  const auto sets = data.sets();
+  for (size_t position = 0; position < sets.size(); ++position) {
+    insertSet.bind(":content_hash", contentHash);
+    insertSet.bind(":set_id", static_cast<int64_t>(sets[position].id));
+    insertSet.bind(":position", static_cast<int64_t>(position));
+    insertSet.exec();
+    insertSet.reset();
   }
+}
+
+void refreshGame(const SQLite::Database &db, const unsigned gameId) {
+  SQLite::Statement clear(db, "DELETE FROM games WHERE id = :id");
+  clear.bind(":id", static_cast<int64_t>(gameId));
+  clear.exec();
+
+  SQLite::Statement newest(db, "SELECT r.status, r.body FROM server_replies r "
+                               "JOIN hashes h ON h.content_hash = r.content_hash "
+                               "WHERE r.type = :type AND h.game_id = :game_id ORDER BY r.saved_order DESC LIMIT 1");
+  newest.bind(":type", std::string(GAME_DATA));
+  newest.bind(":game_id", static_cast<int64_t>(gameId));
+  if (!newest.executeStep()) {
+    return;
+  }
+
+  const GameData data({.status = newest.getColumn(0).getInt(), .body = newest.getColumn(1).getString()});
+  if (!data.valid()) {
+    return;
+  }
+
+  SQLite::Statement insert(db, "INSERT INTO games (id, title, icon_url) VALUES (:id, :title, :icon_url)");
+  insert.bind(":id", static_cast<int64_t>(gameId));
+  insert.bind(":title", textOf(data.game().title));
+  insert.bind(":icon_url", textOf(data.game().image_url));
+  insert.exec();
 }
 
 std::optional<SavedSession> findLatestSession(const SQLite::Database &db, const std::string &username,
@@ -597,39 +648,76 @@ void writeUnlocksIn(SQLite::Database &db, const std::string &username, const int
   }
 }
 
-void writeUnlocks(SQLite::Database &db, const unsigned gameId) {
-  SQLite::Statement players(db,
-                            "SELECT r.username FROM server_replies r JOIN hashes h ON h.content_hash = r.content_hash "
-                            "WHERE r.type = :type AND h.game_id = :game_id "
-                            "UNION SELECT l.username FROM unlock_log l "
-                            "JOIN achievements a ON a.id = l.achievement_id JOIN sets s ON s.id = a.set_id "
-                            "WHERE s.game_id = :game_id AND l.result IS NULL");
+void writeUnlocks(SQLite::Database &db, const int64_t setId) {
+  SQLite::Statement clear(db, "DELETE FROM user_unlocks WHERE achievement_id IN "
+                              "(SELECT id FROM achievements WHERE set_id = :set_id)");
+  clear.bind(":set_id", setId);
+  clear.exec();
+
+  SQLite::Statement players(db, "SELECT r.username FROM server_replies r "
+                                "JOIN hash_sets hs ON hs.content_hash = r.content_hash "
+                                "WHERE r.type = :type AND hs.set_id = :set_id "
+                                "UNION SELECT l.username FROM unlock_log l "
+                                "JOIN achievements a ON a.id = l.achievement_id "
+                                "WHERE a.set_id = :set_id AND l.result IS NULL");
   players.bind(":type", std::string(SESSION));
-  players.bind(":game_id", static_cast<int64_t>(gameId));
+  players.bind(":set_id", setId);
   std::vector<std::string> usernames;
   while (players.executeStep()) {
     usernames.push_back(players.getColumn(0).getString());
   }
 
-  SQLite::Statement sets(db, "SELECT id FROM sets WHERE game_id = :game_id");
-  sets.bind(":game_id", static_cast<int64_t>(gameId));
-  std::vector<int64_t> setIds;
-  while (sets.executeStep()) {
-    setIds.push_back(sets.getColumn(0).getInt64());
-  }
-
   for (const auto &username : usernames) {
-    const auto log = readLogOfGame(db, username, gameId);
-    for (const auto setId : setIds) {
-      writeUnlocksIn(db, username, setId, log);
-    }
+    writeUnlocksIn(db, username, setId, readLogOfSet(db, username, setId));
   }
 }
 
-void refreshGame(SQLite::Database &db, const unsigned gameId) {
-  clearGame(db, gameId);
-  writeGameData(db, gameId);
-  writeUnlocks(db, gameId);
+GameIds refreshUnlocks(SQLite::Database &db, const SetIds &setIds) {
+  GameIds games;
+  for (const auto setId : setIds) {
+    writeUnlocks(db, setId);
+    games.merge(gamesWithSet(db, setId));
+  }
+  return games;
+}
+
+GameIds refreshSets(SQLite::Database &db, const SetIds &setIds) {
+  struct Source {
+    std::string contentHash;
+    SetIds setIds;
+  };
+
+  // The newest reply with a set decides what's in it, whichever game that reply was for
+  std::map<int64_t, Source, std::greater<>> sources;
+  for (const auto setId : setIds) {
+    clearSet(db, setId);
+
+    SQLite::Statement newest(db, "SELECT r.saved_order, r.content_hash FROM server_replies r "
+                                 "JOIN hash_sets hs ON hs.content_hash = r.content_hash "
+                                 "WHERE r.type = :type AND hs.set_id = :set_id ORDER BY r.saved_order DESC LIMIT 1");
+    newest.bind(":type", std::string(GAME_DATA));
+    newest.bind(":set_id", setId);
+    if (newest.executeStep()) {
+      auto &source = sources[newest.getColumn(0).getInt64()];
+      source.contentHash = newest.getColumn(1).getString();
+      source.setIds.insert(setId);
+    }
+  }
+
+  for (const auto &[order, source] : sources) {
+    const auto reply = findReply(db, {std::string(GAME_DATA), "", source.contentHash});
+    if (!reply) {
+      continue;
+    }
+
+    const GameData data(*reply);
+    for (const auto &set : data.sets()) {
+      if (source.setIds.contains(set.id)) {
+        writeSet(db, set);
+      }
+    }
+  }
+  return refreshUnlocks(db, setIds);
 }
 
 GameIds refreshHash(SQLite::Database &db, const std::string &contentHash) {
@@ -637,6 +725,7 @@ GameIds refreshHash(SQLite::Database &db, const std::string &contentHash) {
   if (const auto old = gameOfHash(db, contentHash)) {
     games.insert(*old);
   }
+  auto setIds = setsOfHash(db, contentHash);
 
   for (const auto *sql : {"DELETE FROM hashes WHERE content_hash = :content_hash",
                           "DELETE FROM hash_sets WHERE content_hash = :content_hash"}) {
@@ -647,59 +736,33 @@ GameIds refreshHash(SQLite::Database &db, const std::string &contentHash) {
 
   if (const auto reply = findReply(db, {std::string(GAME_DATA), "", contentHash})) {
     if (const GameData data(*reply); data.valid()) {
-      SQLite::Statement insert(db, "INSERT INTO hashes (content_hash, game_id) VALUES (:content_hash, :game_id)");
-      insert.bind(":content_hash", contentHash);
-      insert.bind(":game_id", static_cast<int64_t>(data.game().id));
-      insert.exec();
+      writeHash(db, contentHash, data);
       games.insert(data.game().id);
     }
   }
+  setIds.merge(setsOfHash(db, contentHash));
 
   for (const auto gameId : games) {
     refreshGame(db, gameId);
   }
+  games.merge(refreshSets(db, setIds));
   return games;
 }
 
-void buildDataTables(SQLite::Database &db) {
-  SQLite::Statement replies(db, "SELECT content_hash, status, body FROM server_replies WHERE type = :type");
-  replies.bind(":type", std::string(GAME_DATA));
-  SQLite::Statement insert(db, "INSERT INTO hashes (content_hash, game_id) VALUES (:content_hash, :game_id)");
-
-  GameIds games;
-  while (replies.executeStep()) {
-    const GameData data({.status = replies.getColumn(1).getInt(), .body = replies.getColumn(2).getString()});
-    if (!data.valid()) {
-      continue;
-    }
-
-    insert.bind(":content_hash", replies.getColumn(0).getString());
-    insert.bind(":game_id", static_cast<int64_t>(data.game().id));
-    insert.exec();
-    insert.reset();
-    games.insert(data.game().id);
-  }
-
-  for (const auto gameId : games) {
-    refreshGame(db, gameId);
-  }
-}
-
-GameIds gamesWithUnsentHardcore(const SQLite::Database &db, const std::optional<int64_t> sessionId) {
-  SQLite::Statement query(db, std::string("SELECT DISTINCT s.game_id FROM unlock_log l "
+SetIds setsWithUnsentHardcore(const SQLite::Database &db, const std::optional<int64_t> sessionId) {
+  SQLite::Statement query(db, std::string("SELECT DISTINCT a.set_id FROM unlock_log l "
                                           "JOIN achievements a ON a.id = l.achievement_id "
-                                          "JOIN sets s ON s.id = a.set_id "
                                           "WHERE l.hardcore = 1 AND l.sent_at IS NULL AND l.demoted_at IS NULL") +
                                   (sessionId ? " AND l.session_id = :session_id" : ""));
   if (sessionId) {
     query.bind(":session_id", *sessionId);
   }
 
-  GameIds games;
+  SetIds setIds;
   while (query.executeStep()) {
-    games.insert(static_cast<unsigned>(query.getColumn(0).getInt64()));
+    setIds.insert(query.getColumn(0).getInt64());
   }
-  return games;
+  return setIds;
 }
 
 void publishChanged(const GameIds &gameIds) {
@@ -708,12 +771,12 @@ void publishChanged(const GameIds &gameIds) {
   }
 }
 
-template <typename Work> GameIds onDataTables(SQLite::Database &db, Work &&work) {
+template <typename Work> auto onDataTables(SQLite::Database &db, Work &&work) -> decltype(work()) {
   db.exec("SAVEPOINT data_tables");
   try {
-    auto games = work();
+    auto result = work();
     db.exec("RELEASE data_tables");
-    return games;
+    return result;
   } catch (const std::exception &e) {
     spdlog::error("Failed to update what the screens show: {}", e.what());
     db.exec("ROLLBACK TO data_tables");
@@ -727,45 +790,9 @@ template <typename Work> GameIds onDataTables(SQLite::Database &db, Work &&work)
 SqliteAchievementRepository::SqliteAchievementRepository(const std::string &dbPath) {
   m_db = std::make_unique<SQLite::Database>(dbPath, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE, BUSY_TIMEOUT_MS);
 
-  const std::vector<migrations::Migration> schema = {{1,
-                                                      [this] {
-                                                        m_db->exec(R"(
-           CREATE TABLE server_replies (
-               type         TEXT    NOT NULL,
-               username     TEXT    NOT NULL DEFAULT '' COLLATE NOCASE,
-               content_hash TEXT    NOT NULL DEFAULT '',
-               status       INTEGER NOT NULL,
-               body         TEXT    NOT NULL,
-               received_at  INTEGER NOT NULL,
-               saved_order  INTEGER NOT NULL,
-               PRIMARY KEY (type, username, content_hash)
-           );
-
-           CREATE TABLE unlock_log (
-               id             INTEGER PRIMARY KEY,
-               username       TEXT    NOT NULL COLLATE NOCASE,
-               achievement_id INTEGER NOT NULL,
-               content_hash   TEXT    NOT NULL,
-               hardcore       INTEGER NOT NULL,
-               session_id     INTEGER NOT NULL,
-               unlocked_at    INTEGER NOT NULL,
-               sent_at        INTEGER,
-               sent_order     INTEGER,
-               result         TEXT,
-               demoted_at     INTEGER
-           );
-
-           CREATE INDEX unlock_log_unsent ON unlock_log (username, id) WHERE sent_at IS NULL;
-           CREATE INDEX unlock_log_by_achievement ON unlock_log (achievement_id);
-         )");
-                                                      }},
-                                                     {2,
-                                                      [this] {
+  const std::vector<migrations::Migration> schema = {{1, [this] {
+                                                        m_db->exec(SAVED_TABLES);
                                                         m_db->exec(DATA_TABLES);
-                                                        onDataTables(*m_db, [this] {
-                                                          buildDataTables(*m_db);
-                                                          return GameIds{};
-                                                        });
                                                       }}};
 
   try {
@@ -812,16 +839,14 @@ void SqliteAchievementRepository::saveResponse(const Request &request, const Htt
     try {
       SQLite::Transaction transaction(*m_db);
 
-      SQLite::Statement query(*m_db,
-                              "INSERT OR REPLACE INTO server_replies "
-                              "(type, username, content_hash, status, body, received_at, saved_order) "
-                              "VALUES (:type, :username, :content_hash, :status, :body, :received_at, :saved_order)");
+      SQLite::Statement query(*m_db, "INSERT OR REPLACE INTO server_replies "
+                                     "(type, username, content_hash, status, body, saved_order) "
+                                     "VALUES (:type, :username, :content_hash, :status, :body, :saved_order)");
       query.bind(":type", key->type);
       query.bind(":username", key->username);
       query.bind(":content_hash", key->contentHash);
       query.bind(":status", response.status);
       query.bind(":body", request.type == RequestType::Login ? body.dump() : response.body);
-      query.bind(":received_at", unixNow());
       query.bind(":saved_order", ++m_lastWriteOrder);
       query.exec();
 
@@ -833,7 +858,7 @@ void SqliteAchievementRepository::saveResponse(const Request &request, const Htt
         GameIds games;
         if (request.type == RequestType::StartSession) {
           if (const auto game = gameOfHash(*m_db, key->contentHash)) {
-            refreshGame(*m_db, *game);
+            games = refreshUnlocks(*m_db, setsOfHash(*m_db, key->contentHash));
             games.insert(*game);
           }
         }
@@ -997,13 +1022,7 @@ std::optional<int64_t> SqliteAchievementRepository::record(const Request &reques
           show.bind(":earned_hardcore_at");
         }
 
-        GameIds games;
-        if (show.exec() > 0) {
-          if (const auto game = gameOfAchievement(*m_db, *achievementId)) {
-            games.insert(*game);
-          }
-        }
-        return games;
+        return show.exec() > 0 ? gamesWithAchievement(*m_db, *achievementId) : GameIds{};
       });
 
       transaction.commit();
@@ -1058,14 +1077,10 @@ bool SqliteAchievementRepository::recordResult(const int64_t entryId, const Http
       }
 
       auto refreshed = onDataTables(*m_db, [&] {
-        GameIds games;
-        if (const auto game = gameOfAchievement(*m_db, achievementId)) {
-          if (!accepted) {
-            refreshGame(*m_db, *game);
-          }
-          games.insert(*game);
+        if (const auto setId = setOfAchievement(*m_db, achievementId); setId && !accepted) {
+          return refreshUnlocks(*m_db, {*setId});
         }
-        return games;
+        return gamesWithAchievement(*m_db, achievementId);
       });
 
       transaction.commit();
@@ -1118,7 +1133,7 @@ void SqliteAchievementRepository::demote(const int64_t sessionId) {
     const std::lock_guard lock(m_mutex);
     try {
       SQLite::Transaction transaction(*m_db, SQLite::TransactionBehavior::IMMEDIATE);
-      const auto games = onDataTables(*m_db, [&] { return gamesWithUnsentHardcore(*m_db, sessionId); });
+      const auto setIds = onDataTables(*m_db, [&] { return setsWithUnsentHardcore(*m_db, sessionId); });
 
       SQLite::Statement update(*m_db, "UPDATE unlock_log SET demoted_at = :demoted_at WHERE session_id = :session_id "
                                       "AND hardcore = 1 AND sent_at IS NULL AND demoted_at IS NULL");
@@ -1126,12 +1141,7 @@ void SqliteAchievementRepository::demote(const int64_t sessionId) {
       update.bind(":session_id", sessionId);
       update.exec();
 
-      auto refreshed = onDataTables(*m_db, [&] {
-        for (const auto gameId : games) {
-          refreshGame(*m_db, gameId);
-        }
-        return games;
-      });
+      auto refreshed = onDataTables(*m_db, [&] { return refreshUnlocks(*m_db, setIds); });
 
       transaction.commit();
       changed = std::move(refreshed);
@@ -1148,19 +1158,14 @@ void SqliteAchievementRepository::demoteAll() {
     const std::lock_guard lock(m_mutex);
     try {
       SQLite::Transaction transaction(*m_db);
-      const auto games = onDataTables(*m_db, [&] { return gamesWithUnsentHardcore(*m_db, std::nullopt); });
+      const auto setIds = onDataTables(*m_db, [&] { return setsWithUnsentHardcore(*m_db, std::nullopt); });
 
       SQLite::Statement update(*m_db, "UPDATE unlock_log SET demoted_at = :demoted_at "
                                       "WHERE hardcore = 1 AND sent_at IS NULL AND demoted_at IS NULL");
       update.bind(":demoted_at", unixNow());
       update.exec();
 
-      auto refreshed = onDataTables(*m_db, [&] {
-        for (const auto gameId : games) {
-          refreshGame(*m_db, gameId);
-        }
-        return games;
-      });
+      auto refreshed = onDataTables(*m_db, [&] { return refreshUnlocks(*m_db, setIds); });
 
       transaction.commit();
       changed = std::move(refreshed);
@@ -1178,19 +1183,17 @@ bool SqliteAchievementRepository::saveProgress(const std::string &username,
     const std::lock_guard lock(m_mutex);
     try {
       SQLite::Transaction transaction(*m_db);
-      const auto savedAt = unixNow();
 
-      SQLite::Statement save(*m_db, "INSERT INTO progress (username, achievement_id, value, target, text, saved_at) "
-                                    "VALUES (:username, :achievement_id, :value, :target, :text, :saved_at) "
+      SQLite::Statement save(*m_db, "INSERT INTO progress (username, achievement_id, value, target, text) "
+                                    "VALUES (:username, :achievement_id, :value, :target, :text) "
                                     "ON CONFLICT (username, achievement_id) DO UPDATE SET value = excluded.value, "
-                                    "target = excluded.target, text = excluded.text, saved_at = excluded.saved_at");
+                                    "target = excluded.target, text = excluded.text");
       for (const auto &[achievementId, saved] : progress) {
         save.bind(":username", username);
         save.bind(":achievement_id", static_cast<int64_t>(achievementId));
         save.bind(":value", static_cast<int64_t>(saved.value));
         save.bind(":target", static_cast<int64_t>(saved.target));
         save.bind(":text", saved.text);
-        save.bind(":saved_at", savedAt);
         save.exec();
         save.reset();
       }
@@ -1198,9 +1201,7 @@ bool SqliteAchievementRepository::saveProgress(const std::string &username,
       auto games = onDataTables(*m_db, [&] {
         GameIds touched;
         for (const auto &[achievementId, saved] : progress) {
-          if (const auto game = gameOfAchievement(*m_db, achievementId)) {
-            touched.insert(*game);
-          }
+          touched.merge(gamesWithAchievement(*m_db, achievementId));
         }
         return touched;
       });

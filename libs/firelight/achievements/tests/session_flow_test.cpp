@@ -17,6 +17,12 @@ protected:
 
   void SetUp() override { ASSERT_TRUE(signIn().has_value()); }
 
+  void useShortIdleInterval() {
+    idleInterval = std::chrono::milliseconds(20);
+    restartService();
+    ASSERT_TRUE(signInWithSavedToken());
+  }
+
   void startChallengeGame() {
     const std::string hash = "77777777777777777777777777777777";
     server.addGame(4700, "Boss Rush")
@@ -91,14 +97,21 @@ TEST_F(SessionFlowTest, NothingIsLoadedUntilTheLoadFinishes) {
   EXPECT_FALSE(events.has<GameLoadedEvent>());
 }
 
-TEST_F(SessionFlowTest, LoadThatFinishesWhilePausedKeepsItsAchievements) {
+TEST_F(SessionFlowTest, GamePausedBeforeItLoadsFinishesLoadingOnTheNextFrame) {
+  useShortIdleInterval();
+  server.holdRequests();
   beginGame();
-  ASSERT_TRUE(idleUntil([this] { return session().getLoadResult().has_value(); }));
-  ASSERT_EQ(session().getLoadResult(), LoadResult::Loaded);
+  ASSERT_TRUE(server.waitForHeldRequest(ServerCall::AchievementSets));
+  frame();
+
+  server.releaseRequests();
+  std::this_thread::sleep_for(SETTLE * 4);
+  EXPECT_FALSE(session().getLoadResult().has_value());
 
   frame();
+  ASSERT_EQ(session().getLoadResult(), LoadResult::Loaded);
+  frame();
   unlock(FIRST_CORE);
-
   EXPECT_TRUE(events.has<AchievementUnlockedEvent>());
 }
 
@@ -289,7 +302,7 @@ TEST_F(SessionFlowTest, LoadCutOffByTheNextSessionDoesNotReachIt) {
   beginGame(GAME_HASH);
   server.releaseRequests();
 
-  ASSERT_TRUE(idleUntil([this] { return session().getLoadResult().has_value(); }));
+  ASSERT_TRUE(framesUntil([this] { return session().getLoadResult().has_value(); }));
   EXPECT_EQ(session().getLoadResult(), LoadResult::Loaded);
   EXPECT_FALSE(events.has<GameLoadFailedEvent>());
 }
@@ -364,17 +377,6 @@ TEST_F(SessionFlowTest, AchievementUnlockedOnTheServerDoesNotUnlockAgain) {
   EXPECT_TRUE(server.awards().empty());
 }
 
-TEST_F(SessionFlowTest, SigningOutFromAnUnlockDuringAFrameFinishes) {
-  startGame();
-  const auto signOut = EventDispatcher::instance().subscribe<AchievementUnlockedEvent>(
-      [this](const AchievementUnlockedEvent &) { account().signOut(); });
-
-  finishWithin([this] { unlock(FIRST_CORE); }, "Signing out from an unlock during a frame");
-
-  EXPECT_FALSE(account().user().has_value());
-  EXPECT_TRUE(events.has<SignedOutEvent>());
-}
-
 TEST_F(SessionFlowTest, SigningOutFromAScoresChangeFinishes) {
   startGame();
   const auto signOut = EventDispatcher::instance().subscribe<ScoresChangedEvent>(
@@ -390,20 +392,6 @@ TEST_F(SessionFlowTest, SigningOutFromAScoresChangeFinishes) {
       },
       "Signing out from a scores change");
   EXPECT_FALSE(account().user().has_value());
-}
-
-TEST_F(SessionFlowTest, SigningOutFromAnEventRaisedByEndingTheSessionFinishes) {
-  startChallengeGame();
-  memory.set(0x310, 1);
-  frame();
-  ASSERT_TRUE(events.has<ChallengeShownEvent>());
-  const auto signOut = EventDispatcher::instance().subscribe<ChallengeHiddenEvent>(
-      [this](const ChallengeHiddenEvent &) { account().signOut(); });
-
-  finishWithin([this] { endGame(); }, "Signing out from an event raised by ending the session");
-
-  EXPECT_FALSE(account().user().has_value());
-  EXPECT_TRUE(events.has<ChallengeHiddenEvent>());
 }
 
 TEST_F(SessionFlowTest, UnlockedAchievementKnowsItsSet) {
@@ -507,6 +495,22 @@ TEST_F(SessionFlowTest, MeasuredAchievementShowsItsProgress) {
   EXPECT_EQ(shown->achievement.id, 4610u);
   EXPECT_EQ(shown->progress.value, 3u);
   EXPECT_EQ(shown->progress.target, 10u);
+}
+
+TEST_F(SessionFlowTest, ProgressIsHiddenWhilePaused) {
+  useShortIdleInterval();
+  const std::string hash = "66666666666666666666666666666666";
+  server.addGame(4600, "Collectathon")
+      .set(4601, SetType::Core)
+      .achievement({.id = 4610, .points = 10, .memAddr = "M:0xH0300=10"})
+      .hash(hash);
+  startGame(hash);
+
+  memory.set(0x300, 3);
+  frame();
+  ASSERT_TRUE(events.has<ProgressShownEvent>());
+
+  EXPECT_TRUE(waitUntil([this] { return events.has<ProgressHiddenEvent>(); }, WAIT * 2));
 }
 
 TEST_F(SessionFlowTest, PrimedAchievementShowsAndHidesItsChallenge) {

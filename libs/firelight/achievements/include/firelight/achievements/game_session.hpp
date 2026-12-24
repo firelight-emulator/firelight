@@ -22,7 +22,6 @@ public:
   virtual ~IGameSession() = default;
 
   virtual void doFrame(ICoreMemory &memory) = 0;
-  virtual void idle(ICoreMemory &memory) = 0;
   virtual void reset() = 0;
 
   [[nodiscard]] virtual std::vector<uint8_t> saveState() const = 0;

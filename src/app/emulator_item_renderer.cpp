@@ -4,8 +4,6 @@
 #include "../gui/image_qt.hpp"
 #include "emulator_item.hpp"
 
-#include <firelight/saves/isave_manager.hpp>
-
 #include <QAudioInput>
 #include <QMediaFormat>
 #include <QOpenGLPaintDevice>
@@ -46,13 +44,6 @@ void EmulatorItemRenderer::setHwRenderInterface(
   setDestroyContextFunc(iface->context_destroy);
 }
 
-void EmulatorItemRenderer::submitCommand(const EmulatorCommand command) {
-  if (!m_emulatorInstance || m_quitting) {
-    return;
-  }
-  m_commandQueue.enqueue(command);
-}
-
 EmulatorItemRenderer::~EmulatorItemRenderer() {
   m_quitting = true;
 
@@ -66,8 +57,6 @@ EmulatorItemRenderer::~EmulatorItemRenderer() {
     m_playSession.endedAt = QDateTime::currentMSecsSinceEpoch();
     getActivityLog()->createPlaySession(m_playSession);
   }
-
-  getAchievementManager()->unloadGame();
 
   for (auto &url : m_rewindImageUrls) {
     getGameImageProvider()->removeImageWithUrl(url);
@@ -478,6 +467,14 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
 
   m_emulatorItem = emulatorItem;
 
+  if (m_emulatorInstance && !m_hooksInstalled) {
+    m_hooksInstalled = true;
+    m_emulatorInstance->setCommandSink(
+        [this](const firelight::emulation::EmulatorCommand &command) { enqueueCommand(command); });
+    m_emulatorInstance->setThumbnailProvider([this] { return firelight::gui::toImage(m_currentImage); });
+    m_emulatorInstance->setFrameRestorer([this](const firelight::Image &image) { showWhilePaused(image); });
+  }
+
   if (m_paused && !emulatorItem->paused()) {
     if (m_playSessionTimer.isValid()) {
       m_playSessionTimer.restart();
@@ -496,170 +493,115 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
   m_saveSlotNumber = emulatorItem->m_saveSlotNumber;
   m_platformId = emulatorItem->m_platformId;
 
-  while (!m_commandQueue.isEmpty()) {
-    switch (const auto command = m_commandQueue.dequeue(); command.type) {
-    case RunFrame:
-      m_shouldRunFrame = true;
-      break;
-    case WriteRewindPoint: {
-      if (m_paused) {
-        return;
-      }
-      SuspendPoint suspendPoint;
-      suspendPoint.state = m_emulatorInstance->serializeState();
-      suspendPoint.image = firelight::gui::toImage(m_currentImage);
-      suspendPoint.timestamp = QDateTime::currentMSecsSinceEpoch();
-      suspendPoint.retroachievementsState =
-          getAchievementManager()->serializeState();
-      m_rewindPoints.push_front(suspendPoint);
+  if (m_emulatorInstance && m_emulatorInstance->isInitialized()) {
+    m_emulatorInstance->drainCommands();
+  }
 
-      if (m_rewindPoints.length() > 10) {
-        m_rewindPoints.pop_back();
-      }
+  drainOwnCommands();
 
-    } break;
-    case EmitRewindPoints: {
-      for (auto &url : m_rewindImageUrls) {
-        getGameImageProvider()->removeImageWithUrl(url);
-      }
+  if (m_emulatorInstance && m_emulatorInstance->isInitialized()) {
+    if (const auto canUndo = m_emulatorInstance->canUndoLoadSuspendPoint();
+        canUndo != emulatorItem->m_canUndoLoadSuspendPoint) {
+      emulatorItem->m_canUndoLoadSuspendPoint = canUndo;
+      emit emulatorItem->canUndoLoadSuspendPointChanged();
+    }
+  }
+}
 
-      m_rewindImageUrls.clear();
+void EmulatorItemRenderer::enqueueCommand(const EmulatorCommand &command) {
+  std::lock_guard lock(m_pendingCommandsMutex);
+  m_pendingCommands.push_back(command);
+}
 
-      QList<QJsonObject> points;
-      int i = 1;
+void EmulatorItemRenderer::drainOwnCommands() {
+  std::deque<EmulatorCommand> pending;
 
-      auto now = QDateTime::currentMSecsSinceEpoch();
-      for (const auto &point : m_rewindPoints) {
-        auto time = QDateTime::fromMSecsSinceEpoch(point.timestamp).time();
-        auto diff = time.secsTo(QDateTime::fromMSecsSinceEpoch(now).time());
+  {
+    std::lock_guard lock(m_pendingCommandsMutex);
+    pending.swap(m_pendingCommands);
+  }
 
-        QJsonObject obj;
-        auto url = getGameImageProvider()->setImage(firelight::gui::toQImage(point.image));
-        m_rewindImageUrls.append(url);
-        obj["image_url"] = url;
-        // obj["time"] = now - point.timestamp;
-        obj["time"] = time.toString();
-        obj["ago"] = QString::number(diff) + " seconds ago";
-        points.append(obj);
-      }
+  for (const auto &command : pending) {
+    handleCommand(command);
+  }
+}
 
+void EmulatorItemRenderer::handleCommand(const firelight::emulation::EmulatorCommand &command) {
+  using firelight::emulation::EmulatorCommandType;
+
+  if (!m_emulatorInstance || m_quitting) {
+    return;
+  }
+
+  switch (command.type) {
+  case EmulatorCommandType::RunFrame:
+    m_shouldRunFrame = true;
+    break;
+
+  case EmulatorCommandType::EmitRewindPoints: {
+    for (auto &url : m_rewindImageUrls) {
+      getGameImageProvider()->removeImageWithUrl(url);
+    }
+    m_rewindImageUrls.clear();
+
+    QList<QJsonObject> points;
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+
+    for (const auto &point : m_emulatorInstance->getRewindPointPictures()) {
+      const auto t = QDateTime::fromMSecsSinceEpoch(point.timestamp).time();
+      const auto diff = t.secsTo(QDateTime::fromMSecsSinceEpoch(now).time());
       QJsonObject obj;
-      auto url = getGameImageProvider()->setImage(m_currentImage);
+      const auto url = getGameImageProvider()->setImage(firelight::gui::toQImage(point.image));
       m_rewindImageUrls.append(url);
       obj["image_url"] = url;
-      obj["time"] = QDateTime::fromMSecsSinceEpoch(now).time().toString();
-      obj["ago"] = "Just now";
-      points.prepend(obj);
-
-      emulatorItem->rewindPointsReady(points);
-    } break;
-    case LoadRewindPoint: {
-      auto point = m_rewindPoints.at(command.rewindPointIndex - 1);
-      m_emulatorInstance->deserializeState(point.state);
-      if (!point.retroachievementsState.empty()) {
-        getAchievementManager()->deserializeState(point.retroachievementsState);
-      }
-      if (m_paused) {
-        m_overlayImage = firelight::gui::toQImage(point.image);
-        m_overlayImage.flip(Qt::Vertical);
-        m_overlayImage = m_overlayImage.convertToFormat(
-            QImage::Format_RGBA8888_Premultiplied);
-
-        m_currentImage = m_overlayImage;
-        if (m_graphicsApi == QSGRendererInterface::OpenGL) {
-          m_currentImage.flip(Qt::Vertical);
-        }
-      }
-    } break;
-    case WriteSuspendPoint: {
-      SuspendPoint suspendPoint;
-      suspendPoint.state = m_emulatorInstance->serializeState();
-      suspendPoint.retroachievementsState =
-          getAchievementManager()->serializeState();
-      suspendPoint.image = firelight::gui::toImage(m_currentImage);
-      suspendPoint.timestamp = QDateTime::currentMSecsSinceEpoch();
-      suspendPoint.saveSlot = m_saveSlotNumber;
-
-      getSaveManager()->writeSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber,
-                                          command.suspendPointIndex,
-                                          suspendPoint);
-    } break;
-    case LoadSuspendPoint: {
-      const auto point = getSaveManager()->readSuspendPoint(
-          m_contentHash.toStdString(), m_saveSlotNumber, command.suspendPointIndex);
-      if (point.has_value()) {
-        SuspendPoint suspendPoint;
-        suspendPoint.state = m_emulatorInstance->serializeState();
-        suspendPoint.retroachievementsState =
-            getAchievementManager()->serializeState();
-        suspendPoint.image = firelight::gui::toImage(m_currentImage);
-        suspendPoint.timestamp = QDateTime::currentMSecsSinceEpoch();
-        suspendPoint.saveSlot = m_saveSlotNumber;
-        m_beforeLastLoadSuspendPoint = suspendPoint;
-        emulatorItem->m_canUndoLoadSuspendPoint = true;
-        emulatorItem->canUndoLoadSuspendPointChanged();
-
-        m_emulatorInstance->deserializeState(point->state);
-        if (!point->retroachievementsState.empty()) {
-          getAchievementManager()->deserializeState(
-              point->retroachievementsState);
-        }
-
-        if (m_paused) {
-          m_overlayImage = firelight::gui::toQImage(point->image);
-          m_overlayImage.flip(Qt::Vertical);
-          m_overlayImage = m_overlayImage.convertToFormat(
-              QImage::Format_RGBA8888_Premultiplied);
-
-          m_currentImage = m_overlayImage;
-          if (m_graphicsApi == QSGRendererInterface::OpenGL) {
-            m_currentImage.flip(Qt::Vertical);
-          }
-        }
-      }
-    } break;
-    case UndoLoadSuspendPoint:
-      emulatorItem->m_canUndoLoadSuspendPoint = false;
-      emulatorItem->canUndoLoadSuspendPointChanged();
-      if (m_beforeLastLoadSuspendPoint.state.empty()) {
-        break;
-      }
-
-      m_emulatorInstance->deserializeState(m_beforeLastLoadSuspendPoint.state);
-      if (!m_beforeLastLoadSuspendPoint.retroachievementsState.empty()) {
-        getAchievementManager()->deserializeState(
-            m_beforeLastLoadSuspendPoint.retroachievementsState);
-      }
-
-      if (m_paused) {
-        m_overlayImage = firelight::gui::toQImage(m_beforeLastLoadSuspendPoint.image);
-        m_overlayImage.flip(Qt::Vertical);
-        m_overlayImage = m_overlayImage.convertToFormat(
-            QImage::Format_RGBA8888_Premultiplied);
-
-        m_currentImage = m_overlayImage;
-        if (m_graphicsApi == QSGRendererInterface::OpenGL) {
-          m_currentImage.flip(Qt::Vertical);
-        }
-      }
-
-      m_beforeLastLoadSuspendPoint = SuspendPoint();
-
-      break;
-    case SetPlaybackMultiplier:
-      m_playbackMultiplier = command.playbackMultiplier;
-
-      if (m_playbackMultiplier < 1) {
-        m_waitFrames = 1.0 / m_playbackMultiplier;
-        m_currentWaitFrames = m_waitFrames;
-
-        spdlog::info("Set wait frames to {}", m_waitFrames);
-      } else if (m_playbackMultiplier == 1) {
-        m_waitFrames = 0;
-        m_currentWaitFrames = m_waitFrames;
-      }
-      break;
+      obj["time"] = t.toString();
+      obj["ago"] = QString::number(diff) + " seconds ago";
+      points.append(obj);
     }
+
+    QJsonObject obj;
+    obj["image_url"] = getGameImageProvider()->setImage(m_currentImage);
+    m_rewindImageUrls.append(obj["image_url"].toString());
+    obj["time"] = QDateTime::fromMSecsSinceEpoch(now).time().toString();
+    obj["ago"] = "Just now";
+    points.prepend(obj);
+
+    if (m_emulatorItem) {
+      m_emulatorItem->rewindPointsReady(points);
+    }
+  } break;
+
+  case EmulatorCommandType::SetPlaybackMultiplier:
+    m_playbackMultiplier = command.playbackMultiplier;
+
+    if (m_playbackMultiplier < 1) {
+      m_waitFrames = 1.0 / m_playbackMultiplier;
+      m_currentWaitFrames = m_waitFrames;
+
+      spdlog::info("Set wait frames to {}", m_waitFrames);
+    } else if (m_playbackMultiplier == 1) {
+      m_waitFrames = 0;
+      m_currentWaitFrames = m_waitFrames;
+    }
+    break;
+
+  default:
+    break;
+  }
+}
+
+void EmulatorItemRenderer::showWhilePaused(const firelight::Image &image) {
+  if (!m_paused) {
+    return;
+  }
+
+  m_overlayImage = firelight::gui::toQImage(image);
+  m_overlayImage.flip(Qt::Vertical);
+  m_overlayImage = m_overlayImage.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+
+  m_currentImage = m_overlayImage;
+  if (m_graphicsApi == QSGRendererInterface::OpenGL) {
+    m_currentImage.flip(Qt::Vertical);
   }
 }
 

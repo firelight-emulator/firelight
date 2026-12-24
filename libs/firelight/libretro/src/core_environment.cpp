@@ -460,18 +460,11 @@ void Core::buildEnvironmentHandlers() {
   m_envHandlers[RETRO_ENVIRONMENT_SET_MEMORY_MAPS] = {
       "RETRO_ENVIRONMENT_SET_MEMORY_MAPS", [this](void *data) -> bool {
         auto ptr = static_cast<retro_memory_map *>(data);
-        for (unsigned i = 0; i < ptr->num_descriptors; ++i) {
-          if (ptr->descriptors[i].ptr == nullptr) {
-            break;
-          }
-          memoryDescriptors.emplace_back(retro_memory_descriptor{
-              ptr->descriptors[i].flags, ptr->descriptors[i].ptr, ptr->descriptors[i].offset, ptr->descriptors[i].start,
-              ptr->descriptors[i].select, ptr->descriptors[i].disconnect, ptr->descriptors[i].len,
-              ptr->descriptors[i].addrspace});
-        }
+        // Regions with no address are part of the map too: they mark memory the core can't share
+        memoryDescriptors.assign(ptr->descriptors, ptr->descriptors + ptr->num_descriptors);
 
-        memoryMap.descriptors = &memoryDescriptors[0];
-        memoryMap.num_descriptors = ptr->num_descriptors;
+        memoryMap.descriptors = memoryDescriptors.data();
+        memoryMap.num_descriptors = memoryDescriptors.size();
 
         return true;
       }};

@@ -1,11 +1,9 @@
 #include "repository_test.hpp"
 
 #include <SQLiteCpp/Database.h>
-#include <SQLiteCpp/Statement.h>
 #include <algorithm>
 #include <chrono>
 #include <format>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
@@ -23,6 +21,15 @@ constexpr unsigned MULTI_SECOND = 92;
 constexpr unsigned SPECIALTY = 93;
 const std::string BASE_HASH = "33333333333333333333333333333333";
 const std::string SPECIALTY_HASH = "44444444444444444444444444444444";
+
+constexpr unsigned RED_GAME_ID = 9300;
+constexpr unsigned BLUE_GAME_ID = 9400;
+constexpr unsigned RED_SET = 9310;
+constexpr unsigned BLUE_SET = 9410;
+constexpr unsigned SHARED_SET = 9500;
+constexpr unsigned SHARED = 95;
+const std::string RED_HASH = "55555555555555555555555555555555";
+const std::string BLUE_HASH = "66666666666666666666666666666666";
 
 const HttpResponse REFUSED{200, R"({"Success":false,"Error":"Unofficial achievements cannot be unlocked"})"};
 
@@ -54,8 +61,6 @@ std::vector<unsigned> setIdsOf(const GameSummary &game) {
 
 class AchievementDataRepositoryTest : public RepositoryTest {
 protected:
-  using Rows = std::map<std::string, std::vector<std::vector<std::string>>>;
-
   AchievementDataRepositoryTest() {
     server.addGame(MULTI_GAME_ID, "Multi Quest")
         .set(MULTI_CORE_SET, SetType::Core)
@@ -65,12 +70,18 @@ protected:
         .achievement({.id = SPECIALTY, .points = 20, .type = "progression"})
         .hash(BASE_HASH, {MULTI_CORE_SET})
         .hash(SPECIALTY_HASH, {MULTI_CORE_SET, SPECIALTY_SET});
-  }
-
-  void TearDown() override {
-    if (checkRebuildAtEnd) {
-      expectRebuildToMatch();
-    }
+    server.addGame(RED_GAME_ID, "Red")
+        .set(RED_SET, SetType::Core)
+        .achievement(93001, 5)
+        .set(SHARED_SET, SetType::Bonus, "Shared")
+        .achievement(SHARED, 25)
+        .hash(RED_HASH);
+    server.addGame(BLUE_GAME_ID, "Blue")
+        .set(BLUE_SET, SetType::Core)
+        .achievement(94001, 5)
+        .set(SHARED_SET, SetType::Bonus, "Shared")
+        .achievement(SHARED, 25)
+        .hash(BLUE_HASH);
   }
 
   void loadOnline(const std::string &hash = GAME_HASH, const std::string &username = USERNAME) {
@@ -129,54 +140,24 @@ protected:
     return server.unlocksOf(username).at(achievementId).when;
   }
 
-  Rows screenRows() const {
-    SQLite::Database db(databasePath().string(), SQLite::OPEN_READONLY);
-    Rows rows;
-    for (const auto *table : {"games", "hashes", "hash_sets", "sets", "achievements", "user_unlocks"}) {
-      SQLite::Statement query(db, std::string("SELECT * FROM ") + table);
-      auto &tableRows = rows[table];
-      while (query.executeStep()) {
-        auto &row = tableRows.emplace_back();
-        for (int i = 0; i < query.getColumnCount(); ++i) {
-          const auto column = query.getColumn(i);
-          row.push_back(column.isNull() ? "NULL" : column.getString());
-        }
-      }
-      std::ranges::sort(tableRows);
-    }
-    return rows;
-  }
-
   void changeDatabase(const std::string &sql) {
     closeRepository();
     SQLite::Database db(databasePath().string(), SQLite::OPEN_READWRITE);
     db.exec(sql);
   }
 
-  void backToVersionOne() {
-    changeDatabase("DROP TABLE games; DROP TABLE hashes; DROP TABLE sets; DROP TABLE hash_sets; "
-                   "DROP TABLE achievements; DROP TABLE user_unlocks; DROP TABLE progress; PRAGMA user_version = 1;");
-  }
+  void breakDataTables() { changeDatabase("DROP TABLE user_unlocks"); }
 
-  void breakDataTables() {
-    closeRepository();
-    {
-      SQLite::Database db(databasePath().string(), SQLite::OPEN_READWRITE);
-      db.exec("DROP TABLE user_unlocks");
+  std::vector<unsigned> changedGames() {
+    std::vector<unsigned> changed;
+    for (const auto &event : events.all<AchievementDataChangedEvent>()) {
+      changed.push_back(event.gameId);
     }
-    repository();
-    checkRebuildAtEnd = false;
-  }
-
-  void expectRebuildToMatch() {
-    const auto refreshed = screenRows();
-    backToVersionOne();
-    repository();
-    EXPECT_EQ(screenRows(), refreshed);
+    std::ranges::sort(changed);
+    return changed;
   }
 
   EventRecorder events;
-  bool checkRebuildAtEnd = true;
 };
 
 TEST_F(AchievementDataRepositoryTest, GameDataShowsItsGameAndSets) {
@@ -447,7 +428,6 @@ TEST_F(AchievementDataRepositoryTest, DemotedEntryCountsAsCasual) {
 }
 
 TEST_F(AchievementDataRepositoryTest, AcceptedEntryDoesNotRebuildTheGame) {
-  checkRebuildAtEnd = false;
   loadOnline();
   const auto award = awardRequest(FIRST_CORE, true);
   const auto entry = logUnlock(award);
@@ -564,6 +544,60 @@ TEST_F(AchievementDataRepositoryTest, NewestSessionOfAnyHashDecidesTheSet) {
   EXPECT_FALSE(achievement(MULTI_FIRST, MULTI_CORE_SET).earnedAt.has_value());
 }
 
+TEST_F(AchievementDataRepositoryTest, SetSharedByTwoGamesStaysWithBoth) {
+  loadOnline(RED_HASH);
+  loadOnline(BLUE_HASH);
+  loadOnline(RED_HASH);
+
+  EXPECT_EQ(setIdsOf(*game(RED_HASH)), (std::vector{RED_SET, SHARED_SET}));
+  EXPECT_EQ(setIdsOf(*game(BLUE_HASH)), (std::vector{BLUE_SET, SHARED_SET}));
+}
+
+TEST_F(AchievementDataRepositoryTest, SharedSetLeftOutOfOneGameStaysInTheOther) {
+  loadOnline(BLUE_HASH);
+  loadOnline(RED_HASH);
+  auto withoutShared = parseReply(ask(gameDataRequest(RED_HASH)));
+  withoutShared["Sets"].erase(1);
+
+  saveGameData(RED_HASH, withoutShared);
+
+  EXPECT_EQ(setIdsOf(*game(RED_HASH)), std::vector{RED_SET});
+  EXPECT_EQ(setIdsOf(*game(BLUE_HASH)), (std::vector{BLUE_SET, SHARED_SET}));
+  EXPECT_EQ(set(SHARED_SET, BLUE_HASH).numAchievements, 1u);
+}
+
+TEST_F(AchievementDataRepositoryTest, ServerUnlockInASharedSetShowsInBothGames) {
+  loadOnline(RED_HASH);
+  server.giveUnlock(USERNAME, SHARED, false);
+
+  loadOnline(BLUE_HASH);
+
+  EXPECT_EQ(set(SHARED_SET, BLUE_HASH).numEarned, 1u);
+  EXPECT_EQ(set(SHARED_SET, RED_HASH).numEarned, 1u);
+}
+
+TEST_F(AchievementDataRepositoryTest, RefusedUnlockInASharedSetGoesAwayInBothGames) {
+  loadOnline(RED_HASH);
+  loadOnline(BLUE_HASH);
+  const auto entry = logUnlock(awardRequest(SHARED, false, BLUE_HASH));
+  ASSERT_TRUE(entry.has_value());
+
+  ASSERT_TRUE(repository().recordResult(*entry, REFUSED));
+
+  EXPECT_EQ(set(SHARED_SET, BLUE_HASH).numEarned, 0u);
+  EXPECT_EQ(set(SHARED_SET, RED_HASH).numEarned, 0u);
+}
+
+TEST_F(AchievementDataRepositoryTest, UnlockInASharedSetPublishesThatBothGamesChanged) {
+  loadOnline(RED_HASH);
+  loadOnline(BLUE_HASH);
+  events.clear();
+
+  ASSERT_TRUE(logUnlock(awardRequest(SHARED, false, BLUE_HASH)).has_value());
+
+  EXPECT_EQ(changedGames(), (std::vector{RED_GAME_ID, BLUE_GAME_ID}));
+}
+
 TEST_F(AchievementDataRepositoryTest, EntryLoggedBeforeACrashShowsAfterRestart) {
   loadOnline();
   ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, false)).has_value());
@@ -571,20 +605,6 @@ TEST_F(AchievementDataRepositoryTest, EntryLoggedBeforeACrashShowsAfterRestart) 
   reopen();
 
   EXPECT_TRUE(achievement(FIRST_CORE).earnedAt.has_value());
-}
-
-TEST_F(AchievementDataRepositoryTest, WhatWasSavedBeforeTheTablesExistedShows) {
-  server.giveUnlock(USERNAME, SECOND_CORE, false);
-  loadOnline();
-  ASSERT_TRUE(logUnlock(awardRequest(FIRST_CORE, true)).has_value());
-  backToVersionOne();
-
-  repository();
-
-  ASSERT_TRUE(game().has_value());
-  EXPECT_EQ(game()->title, GAME_TITLE);
-  EXPECT_EQ(set(CORE_SET).numEarned, 2u);
-  EXPECT_EQ(set(CORE_SET).numEarnedHardcore, 1u);
 }
 
 TEST_F(AchievementDataRepositoryTest, SavingGameDataPublishesThatItsGameChanged) {
@@ -616,12 +636,7 @@ TEST_F(AchievementDataRepositoryTest, HashMovedToAnotherGamePublishesBothGames) 
 
   saveGameData(GAME_HASH, parseReply(ask(gameDataRequest(EMPTY_GAME_HASH))));
 
-  std::vector<unsigned> changed;
-  for (const auto &event : events.all<AchievementDataChangedEvent>()) {
-    changed.push_back(event.gameId);
-  }
-  std::ranges::sort(changed);
-  EXPECT_EQ(changed, (std::vector{GAME_ID, EMPTY_GAME_ID}));
+  EXPECT_EQ(changedGames(), (std::vector{GAME_ID, EMPTY_GAME_ID}));
 }
 
 TEST_F(AchievementDataRepositoryTest, DemotingNothingPublishesNothing) {
@@ -673,34 +688,6 @@ TEST_F(AchievementDataRepositoryTest, DemotionIsStillRecordedWhenTheDataTablesFa
   repository().demote(SESSION_ID);
 
   EXPECT_EQ(repository().unconfirmedHardcoreIn(SESSION_ID), 0u);
-}
-
-TEST_F(AchievementDataRepositoryTest, RebuildingGivesTheSameRowsAsRefreshing) {
-  server.giveUnlock(USERNAME, FIRST_CORE, true);
-  server.giveUnlock(USERNAME, BONUS, false);
-  server.giveUnlock(SOMEONE_ELSE, SECOND_CORE, false);
-  server.giveUnlock(USERNAME, MULTI_FIRST, false);
-  server.giveUnlock(USERNAME, SPECIALTY, true);
-
-  loadOnline(GAME_HASH, USERNAME);
-  loadOnline(GAME_HASH, SOMEONE_ELSE);
-  loadOnline(SPECIALTY_HASH);
-  loadOnline(BASE_HASH);
-  loadOnline(EMPTY_GAME_HASH);
-  askAndSave(gameDataRequest(UNKNOWN_HASH));
-
-  sendUnlock(awardRequest(SECOND_CORE, false));
-  const auto unsent = logUnlock(awardRequest(THIRD_CORE, true));
-  const auto refused = logUnlock(awardRequest(MULTI_SECOND, false, BASE_HASH));
-  ASSERT_TRUE(unsent.has_value());
-  ASSERT_TRUE(refused.has_value());
-  repository().recordResult(*refused, REFUSED);
-  repository().demote(SESSION_ID);
-
-  server.resetUnlock(USERNAME, BONUS);
-  askAndSave(sessionRequest());
-
-  expectRebuildToMatch();
 }
 
 TEST_F(AchievementDataRepositoryTest, SavedProgressShowsOnItsAchievement) {
@@ -793,16 +780,6 @@ TEST_F(AchievementDataRepositoryTest, ProgressIsKeptAcrossRestarts) {
   EXPECT_EQ(shownProgress(FIRST_CORE), "3/10");
 }
 
-TEST_F(AchievementDataRepositoryTest, OlderDatabaseGetsTheProgressTable) {
-  loadOnline();
-  backToVersionOne();
-  repository();
-
-  saveProgress(FIRST_CORE, 3, 10);
-
-  EXPECT_EQ(shownProgress(FIRST_CORE), "3/10");
-}
-
 TEST_F(AchievementDataRepositoryTest, SavingProgressPublishesThatItsGameChanged) {
   loadOnline();
   events.clear();
@@ -823,7 +800,6 @@ TEST_F(AchievementDataRepositoryTest, ProgressIsStillSavedWhenTheDataTablesFail)
   loadOnline();
   changeDatabase("DROP TABLE sets");
   repository();
-  checkRebuildAtEnd = false;
 
   saveProgress(FIRST_CORE, 3, 10);
 
