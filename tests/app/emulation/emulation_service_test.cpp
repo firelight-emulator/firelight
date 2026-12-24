@@ -33,6 +33,29 @@ protected:
     m_emulationService.reset();
     m_library.reset();
   }
+
+  int createTestEntry(const std::string &path = "test_resources/testrom.gba", const int platformId = 3) {
+    library::RomFileInfo info{.m_fileSizeBytes = 16777216,
+                              .m_filePath = path,
+                              .m_fileMd5 = m_testContentHash,
+                              .m_inArchive = false,
+                              .m_platformId = platformId,
+                              .m_contentHash = m_testContentHash};
+    m_library->create(info);
+
+    const auto entry = m_library->getEntryWithContentHash(QString::fromStdString(m_testContentHash));
+    return entry.has_value() ? entry->id : -1;
+  }
+
+  int loadTestRom() {
+    const auto entryId = createTestEntry();
+
+    if (entryId < 0 || m_emulationService->loadEntry(entryId).get() == nullptr) {
+      return -1;
+    }
+
+    return entryId;
+  }
 };
 
 TEST_F(EmulationServiceTest, LoadWithNoEntryFails) {
@@ -48,6 +71,32 @@ TEST_F(EmulationServiceTest, LoadWithNoEntryFails) {
 
   ASSERT_EQ(nullptr, service.loadEntry(1).get());
   ASSERT_TRUE(gameLoadFailedEventReceived);
+}
+
+TEST_F(EmulationServiceTest, LoadWithMissingContentPathFails) {
+  std::vector<std::string> reasons;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameLoadFailedEvent>(
+      [&reasons](const GameLoadFailedEvent &event) { reasons.push_back(event.reason); });
+
+  const auto entryId = createTestEntry("test_resources/does_not_exist.gba");
+  ASSERT_GE(entryId, 0);
+
+  ASSERT_EQ(nullptr, m_emulationService->loadEntry(entryId).get());
+  ASSERT_EQ((std::vector<std::string>{"The file for this game is not where the library expects it."}), reasons);
+  ASSERT_FALSE(m_emulationService->isGameRunning());
+}
+
+TEST_F(EmulationServiceTest, LoadWithNoCoreForThePlatformFails) {
+  std::vector<std::string> reasons;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameLoadFailedEvent>(
+      [&reasons](const GameLoadFailedEvent &event) { reasons.push_back(event.reason); });
+
+  const auto entryId = createTestEntry("test_resources/testrom.gba", 9999);
+  ASSERT_GE(entryId, 0);
+
+  ASSERT_EQ(nullptr, m_emulationService->loadEntry(entryId).get());
+  ASSERT_EQ((std::vector<std::string>{"The emulator core for this system could not be started."}), reasons);
+  ASSERT_FALSE(m_emulationService->isGameRunning());
 }
 
 TEST_F(EmulationServiceTest, LoadValidRomSucceeds) {
@@ -191,6 +240,76 @@ TEST_F(EmulationServiceTest, LoadValidRomInTarSucceeds) {
 
 TEST_F(EmulationServiceTest, ACommandWithNoGameRunningIsRefused) {
   EXPECT_FALSE(m_emulationService->submitToCurrentEmulator({.type = EmulatorCommandType::ResetGame}));
+}
+
+TEST_F(EmulationServiceTest, SuspendWithNoGameIsIgnored) {
+  int suspendedEvents = 0;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameSuspendedChangedEvent>(
+      [&suspendedEvents](const GameSuspendedChangedEvent &) { ++suspendedEvents; });
+
+  m_emulationService->suspend();
+
+  ASSERT_FALSE(m_emulationService->isSuspended());
+  ASSERT_EQ(0, suspendedEvents);
+}
+
+TEST_F(EmulationServiceTest, SuspendPublishesOnce) {
+  std::vector<bool> published;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameSuspendedChangedEvent>(
+      [&published](const GameSuspendedChangedEvent &event) { published.push_back(event.suspended); });
+
+  ASSERT_GE(loadTestRom(), 0);
+  ASSERT_FALSE(m_emulationService->isSuspended());
+
+  m_emulationService->suspend();
+  m_emulationService->suspend();
+
+  ASSERT_TRUE(m_emulationService->isSuspended());
+  ASSERT_EQ(std::vector<bool>{true}, published);
+}
+
+TEST_F(EmulationServiceTest, ResumePublishesFalse) {
+  std::vector<bool> published;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameSuspendedChangedEvent>(
+      [&published](const GameSuspendedChangedEvent &event) { published.push_back(event.suspended); });
+
+  ASSERT_GE(loadTestRom(), 0);
+  m_emulationService->suspend();
+  m_emulationService->resume();
+  m_emulationService->resume();
+
+  ASSERT_FALSE(m_emulationService->isSuspended());
+  ASSERT_EQ((std::vector{true, false}), published);
+}
+
+TEST_F(EmulationServiceTest, StopClearsSuspension) {
+  std::vector<std::string> order;
+  ScopedConnection suspendedConnection = EventDispatcher::instance().subscribe<GameSuspendedChangedEvent>(
+      [&order](const GameSuspendedChangedEvent &event) { order.push_back(event.suspended ? "suspended" : "resumed"); });
+  ScopedConnection stoppedConnection = EventDispatcher::instance().subscribe<EmulationStoppedEvent>(
+      [&order](const EmulationStoppedEvent &) { order.push_back("stopped"); });
+
+  ASSERT_GE(loadTestRom(), 0);
+  m_emulationService->suspend();
+  m_emulationService->stopEmulation();
+
+  ASSERT_FALSE(m_emulationService->isSuspended());
+  ASSERT_EQ((std::vector<std::string>{"suspended", "resumed", "stopped"}), order);
+}
+
+TEST_F(EmulationServiceTest, RelaunchStartsUnsuspended) {
+  std::vector<bool> published;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameSuspendedChangedEvent>(
+      [&published](const GameSuspendedChangedEvent &event) { published.push_back(event.suspended); });
+
+  const auto entryId = loadTestRom();
+  ASSERT_GE(entryId, 0);
+  m_emulationService->suspend();
+
+  ASSERT_NE(nullptr, m_emulationService->loadEntry(entryId).get());
+
+  ASSERT_FALSE(m_emulationService->isSuspended());
+  ASSERT_EQ((std::vector{true, false}), published);
 }
 
 } // namespace firelight::emulation

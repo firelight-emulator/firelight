@@ -104,6 +104,8 @@ bool EmulatorInstance::initialize(
   if (!m_core->loadGame(&game)) {
     spdlog::error("[EmulatorInstance] The core refused to load {}", m_contentPath);
     m_failedToStart = true;
+    EventDispatcher::instance().publish(
+        GameLoadFailedEvent{.reason = "The emulator core for this system could not open this game."});
     return false;
   }
 

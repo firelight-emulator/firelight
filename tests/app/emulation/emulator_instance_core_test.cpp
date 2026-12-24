@@ -10,6 +10,7 @@
 #include <firelight/settings/sqlite_settings_repository.hpp>
 
 #include <emulation/core_memory.hpp>
+#include <emulation/emulation_service.hpp>
 #include <emulation/emulator_instance.hpp>
 #include <firelight/achievements/events.hpp>
 #include <QCoreApplication>
@@ -53,6 +54,9 @@ TEST_F(EmulatorInstanceCoreTest, AGameTheCoreWontLoadLeavesTheInstanceStopped) {
 }
 
 TEST_F(EmulatorInstanceCoreTest, AFailedStartIsNotRetried) {
+  int failures = 0;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameLoadFailedEvent>(
+      [&failures](const GameLoadFailedEvent &) { ++failures; });
   auto core = std::make_unique<FakeCore>();
   core->loads = false;
   auto &fake = *core;
@@ -62,6 +66,7 @@ TEST_F(EmulatorInstanceCoreTest, AFailedStartIsNotRetried) {
   instance.initialize(nullptr);
 
   EXPECT_EQ(fake.inits, 1);
+  EXPECT_EQ(failures, 1);
 }
 
 class NoInput final : public controls::IControllerInput {

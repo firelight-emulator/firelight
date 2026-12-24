@@ -493,6 +493,7 @@ add_executable(fl_test
         tests/app/gui/input_method_detection_handler_test.cpp
         tests/app/gui/qt_input_service_proxy_test.cpp
         tests/app/gui/qt_achievement_service_proxy_test.cpp
+        tests/app/gui/qt_emulation_service_proxy_test.cpp
         tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp
