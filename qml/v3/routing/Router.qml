@@ -129,6 +129,12 @@ QtObject {
         return true;
     }
 
+    function forget(path) {
+        _state = Routing.forgetHistory(_state, path);
+        canGoBack = Routing.canGoBack(_state);
+        canGoForward = Routing.canGoForward(_state);
+    }
+
     function isActive(prefix) {
         return Routing.isActive(path, prefix);
     }

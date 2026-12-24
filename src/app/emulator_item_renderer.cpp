@@ -659,6 +659,7 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
     cb->endPass(resourceUpdates);
 
     if (!started) {
+      m_emulatorInstance = nullptr;
       return;
     }
 

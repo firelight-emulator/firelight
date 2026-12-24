@@ -36,7 +36,8 @@ StackView {
             "/shop": guestShopComponent,
             "/shop/mods/:modId": guestShopItemComponent,
             "/settings": settingsComponent,
-            "/activity": guestActivityComponent
+            "/activity": guestActivityComponent,
+            "/quick-menu": guestQuickMenuComponent
         })
 
     // TODO
@@ -70,6 +71,11 @@ StackView {
     Component {
         id: guestActivityComponent
         Old.ActivityPage {}
+    }
+
+    Component {
+        id: guestQuickMenuComponent
+        Old.GuestQuickMenuPage {}
     }
 
     Component {

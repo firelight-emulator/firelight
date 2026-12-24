@@ -465,6 +465,43 @@ TestCase {
         compare(R.releaseGuard(R.initialGuard()).pending, null);
     }
 
+    function test_history_forget_drops_other_visits() {
+        var s = R.initialHistory();
+        s = R.pushHistory(s, "/library");
+        s = R.pushHistory(s, "/quick-menu");
+        s = R.pushHistory(s, "/settings");
+        s = R.pushHistory(s, "/quick-menu/achievements");
+        s = R.backHistory(s);
+
+        s = R.forgetHistory(s, "/quick-menu");
+        compare(s.entries, ["/library", "/settings"]);
+        compare(R.currentPath(s), "/settings");
+        verify(!R.canGoForward(s));
+    }
+
+    function test_history_forget_merges_the_visits_left_side_by_side() {
+        var s = R.initialHistory();
+        s = R.pushHistory(s, "/library");
+        s = R.pushHistory(s, "/quick-menu");
+        s = R.pushHistory(s, "/library");
+
+        s = R.forgetHistory(s, "/quick-menu");
+        compare(s.entries, ["/library"]);
+        compare(R.currentPath(s), "/library");
+        verify(!R.canGoBack(s));
+    }
+
+    function test_history_forget_keeps_the_page_on_screen() {
+        var s = R.initialHistory();
+        s = R.pushHistory(s, "/quick-menu");
+        s = R.pushHistory(s, "/library");
+        s = R.pushHistory(s, "/quick-menu");
+
+        s = R.forgetHistory(s, "/quick-menu");
+        compare(s.entries, ["/library", "/quick-menu"]);
+        compare(R.currentPath(s), "/quick-menu");
+    }
+
     function test_history_back_at_root_noop() {
         var s = R.initialHistory();
         s = R.pushHistory(s, "/library");

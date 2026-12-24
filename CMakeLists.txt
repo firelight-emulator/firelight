@@ -157,7 +157,6 @@ set_source_files_properties(qml/Constants.qml PROPERTIES QT_QML_SINGLETON_TYPE T
 set_source_files_properties(qml/ColorPalette.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/AppStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(qml/guests/LegacyPlay.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(firelight_old_qml STATIC)
 

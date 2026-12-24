@@ -559,7 +559,7 @@ Pane {
         Item {
             SuspendPoints {
                 id: suspendData
-                contentHash: emulatorLoader.item ? emulatorLoader.item.contentHash : ""
+                contentHash: EmulationService.currentContentHash
                 saveSlot: EmulationService.currentSaveSlotNumber
             }
 
@@ -578,7 +578,7 @@ Pane {
                 property int index: 0
                 text: "Are you sure you want to overwrite the data in slot " + (index + 1) + "?"
                 onAccepted: {
-                    emulatorLoader.item.writeSuspendPoint(index)
+                    EmulationService.writeSuspendPoint(index)
                     index = 0
                 }
             }
@@ -652,10 +652,10 @@ Pane {
                                      }
                                  }
 
-                                 enabled: emulatorLoader.item ? emulatorLoader.item.canUndoLoadSuspendPoint : false
+                                 enabled: EmulationService.canUndoLoadSuspendPoint
 
                                  onClicked: {
-                                    emulatorLoader.item.undoLoadSuspendPoint()
+                                    EmulationService.undoLoadSuspendPoint()
                                  }
                             }
 
@@ -700,7 +700,7 @@ Pane {
                         //          }
                         //
                         //          // onClicked: {
-                        //          //    emulatorLoader.item.writeSuspendPoint(suspendPointGrid.count)
+                        //          //    EmulationService.writeSuspendPoint(suspendPointGrid.count)
                         //          // }
                         //     }
                         //     Item {
@@ -769,7 +769,7 @@ Pane {
                             }
                             onClicked: {
                                 console.log("clicked create suspend point")
-                                emulatorLoader.item.writeSuspendPoint(theThing.index)
+                                EmulationService.writeSuspendPoint(theThing.index)
                             }
                         }
                     }

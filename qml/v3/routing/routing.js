@@ -8,7 +8,8 @@ var ROUTES = [
     { pattern: "/shop" },
     { pattern: "/shop/mods/:modId", stacksOn: "/shop" },
     { pattern: "/settings", ownsSubtree: true },
-    { pattern: "/activity" }
+    { pattern: "/activity" },
+    { pattern: "/quick-menu" }
 ];
 
 // Per-pair page transitions. A rule matches one concrete move (fromPath -> toPath); either side may
@@ -285,6 +286,29 @@ function forwardHistory(state) {
         return state;
     }
     return { entries: state.entries, cursor: state.cursor + 1 };
+}
+
+function forgetHistory(state, path) {
+    var entries = [];
+    var cursor = -1;
+
+    for (var i = 0; i < state.entries.length; i++) {
+        var entry = state.entries[i];
+
+        if (i !== state.cursor && isActive(entry, path)) {
+            continue;
+        }
+
+        if (entries.length === 0 || entries[entries.length - 1] !== entry) {
+            entries.push(entry);
+        }
+
+        if (i === state.cursor) {
+            cursor = entries.length - 1;
+        }
+    }
+
+    return { entries: entries, cursor: cursor };
 }
 
 function canGoBack(state) {
