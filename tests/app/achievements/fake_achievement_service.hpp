@@ -5,9 +5,9 @@
 #include <firelight/event_dispatcher.hpp>
 
 #include <libretro/libretro.h>
+#include <map>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -85,11 +85,28 @@ private:
   FakeSessionState &m_state;
 };
 
+class FakeAchievementData final : public IAchievementData {
+public:
+  [[nodiscard]] std::optional<GameSummary> getGameSummary(const std::string &,
+                                                          const std::string &contentHash) const override {
+    const auto it = games.find(contentHash);
+    return it == games.end() ? std::nullopt : std::optional{it->second};
+  }
+
+  [[nodiscard]] std::vector<AchievementInfo> getAchievements(const std::string &, const unsigned setId) const override {
+    const auto it = achievements.find(setId);
+    return it == achievements.end() ? std::vector<AchievementInfo>{} : it->second;
+  }
+
+  std::map<std::string, GameSummary> games;
+  std::map<unsigned, std::vector<AchievementInfo>> achievements;
+};
+
 class FakeAchievementService final : public IAchievementService {
 public:
   IAccount &getAccount() override { return account; }
 
-  [[nodiscard]] const IAchievementData &getData() const override { throw std::logic_error("Not used"); }
+  [[nodiscard]] const IAchievementData &getData() const override { return data; }
 
   [[nodiscard]] std::unique_ptr<IGameSession> startSession(const std::string &contentHash,
                                                            const bool hardcore) override {
@@ -103,6 +120,7 @@ public:
   [[nodiscard]] unsigned unsentUnlocks() const override { return 0; }
 
   FakeAccount account;
+  FakeAchievementData data;
   FakeSessionState session;
 };
 

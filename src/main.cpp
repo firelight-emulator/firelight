@@ -1,6 +1,6 @@
 #define SDL_MAIN_HANDLED
 
-#include "app/achievements/gui/AchievementSetItem.hpp"
+#include "app/achievements/gui/retro_achievements_game_item.hpp"
 #include "app/audio/SfxPlayer.hpp"
 #include "app/audio/ui_sound_player.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
@@ -330,8 +330,7 @@ int main(int argc, char *argv[]) {
   qmlRegisterType<firelight::gui::GamepadProfileItem>("Firelight", 1, 0,
                                                       "GamepadProfile");
   qmlRegisterType<firelight::mods::ModInfoItem>("Firelight", 1, 0, "ModInfo");
-  qmlRegisterType<firelight::achievements::AchievementSetItem>(
-      "Firelight", 1, 0, "AchievementSet");
+  qmlRegisterType<firelight::achievements::RetroAchievementsGameItem>("Firelight", 1, 0, "RetroAchievementsGame");
   qmlRegisterType<firelight::LibraryEntryItem>("Firelight", 1, 0,
                                                "LibraryEntry");
   qmlRegisterType<firelight::saves::SuspendPointsItem>("Firelight", 1, 0,

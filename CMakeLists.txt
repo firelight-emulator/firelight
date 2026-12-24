@@ -233,6 +233,7 @@ add_library(firelight_lib
         src/app/input/gui/gamepad_status_item.cpp
         src/app/library/gui/library_entry_item.cpp
         src/app/achievements/gui/AchievementSetItem.cpp
+        src/app/achievements/gui/retro_achievements_game_item.cpp
         src/app/mods/gui/ModInfoItem.cpp
         src/app/mods/SqliteModRepository.cpp
         src/app/saves/gui/suspend_points_item.cpp
@@ -492,6 +493,7 @@ add_executable(fl_test
         tests/app/gui/input_method_detection_handler_test.cpp
         tests/app/gui/qt_input_service_proxy_test.cpp
         tests/app/gui/qt_achievement_service_proxy_test.cpp
+        tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp
 )
