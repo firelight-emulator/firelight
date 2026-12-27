@@ -198,7 +198,7 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
     }
 
     if (m_renderer) {
-      m_renderer->enqueueCommand({.type = firelight::emulation::EmulatorCommandType::RunFrame});
+      submitToEmulator({.type = firelight::emulation::EmulatorCommandType::RunFrame});
     }
     QMetaObject::invokeMethod(this, "update", Qt::QueuedConnection);
   });

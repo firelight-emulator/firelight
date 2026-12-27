@@ -244,4 +244,12 @@
         <file alias="special2">assets/img/gbc-previews/special2.png</file>
         <file alias="special3">assets/img/gbc-previews/special3.png</file>
     </qresource>
+    <qresource prefix="/images/gamepad-buttons/keyboard">
+        <file alias="equals">assets/img/gamepad-buttons/keyboard/keyboard_equals.svg</file>
+        <file alias="minus">assets/img/gamepad-buttons/keyboard/keyboard_minus.svg</file>
+    </qresource>
+    <qresource prefix="/images/gamepad-buttons/xbox-series">
+        <file alias="lb">assets/img/gamepad-buttons/xbox-series/xbox_lb.svg</file>
+        <file alias="rb">assets/img/gamepad-buttons/xbox-series/xbox_rb.svg</file>
+    </qresource>
 </RCC>

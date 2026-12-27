@@ -2,6 +2,7 @@
 
 #include "../gui/game_image_provider.hpp"
 #include "../gui/image_qt.hpp"
+#include "emulation/emulation_service.hpp"
 #include "emulator_item.hpp"
 
 #include <QAudioInput>
@@ -504,6 +505,7 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
         canUndo != emulatorItem->m_canUndoLoadSuspendPoint) {
       emulatorItem->m_canUndoLoadSuspendPoint = canUndo;
       emit emulatorItem->canUndoLoadSuspendPointChanged();
+      EventDispatcher::instance().publish(firelight::emulation::UndoLoadSuspendPointChangedEvent{.available = canUndo});
     }
   }
 }
@@ -657,6 +659,7 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
     cb->endPass(resourceUpdates);
 
     if (!started) {
+      m_emulatorInstance = nullptr;
       return;
     }
 

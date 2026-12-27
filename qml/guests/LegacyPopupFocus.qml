@@ -5,7 +5,7 @@ import Firelight 1.0
 // TODO
 // Old popups declare no focus surface, so the focus arbiter would take focus back out of them as soon as they open,
 // and its parker would move focus off a menu onto its first item. While focus is in an old popup, the overlay becomes
-// a surface above the window's content and the play layer, and a focus target, so the parker leaves focus where the
+// a surface above the window's content and the gameplay page, and a focus target, so the parker leaves focus where the
 // popup put it. New popups are surfaces of their own and keep their rules
 Item {
     id: root

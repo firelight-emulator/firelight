@@ -12,6 +12,13 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
     : QObject(parent),
       m_emulationService(emulation::EmulationService::getInstance()) {
 
+  m_gameLoadFailedConnection = EventDispatcher::instance().subscribe<emulation::GameLoadFailedEvent>(
+      [this](const emulation::GameLoadFailedEvent &event) {
+        const auto reason = QString::fromStdString(event.reason);
+
+        QMetaObject::invokeMethod(this, [this, reason] { emit gameLoadFailed(reason); }, Qt::QueuedConnection);
+      });
+
   m_gameLoadedConnection =
       EventDispatcher::instance().subscribe<emulation::GameLoadedEvent>(
           [this](emulation::GameLoadedEvent) {
@@ -35,6 +42,7 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
             emit emulationStopped();
             emit gameRunningChanged(false);
             emit currentGameNameChanged();
+            QMetaObject::invokeMethod(this, [this] { emit canUndoLoadSuspendPointChanged(); });
           });
 
   m_emulationSettingChangedConnection =
@@ -53,6 +61,16 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
                   emit integerScaleChanged();
                 }
               });
+
+  m_suspendedConnection = EventDispatcher::instance().subscribe<emulation::GameSuspendedChangedEvent>(
+      [this](const emulation::GameSuspendedChangedEvent &) {
+        QMetaObject::invokeMethod(this, [this] { emit suspendedChanged(); });
+      });
+
+  m_undoLoadSuspendPointConnection = EventDispatcher::instance().subscribe<emulation::UndoLoadSuspendPointChangedEvent>(
+      [this](const emulation::UndoLoadSuspendPointChangedEvent &) {
+        QMetaObject::invokeMethod(this, [this] { emit canUndoLoadSuspendPointChanged(); }, Qt::QueuedConnection);
+      });
 
   m_achievementsLoadedConnection = EventDispatcher::instance().subscribe<achievements::GameLoadedEvent>(
       [this](const achievements::GameLoadedEvent &) { emit rewindEnabledChanged(); });
@@ -148,10 +166,40 @@ int QtEmulationServiceProxy::getIntegerScale() const {
 }
 
 void QtEmulationServiceProxy::loadEntry(const int entryId) {
+  emit gameLoadStarted();
   QThreadPool::globalInstance()->start(
       [this, entryId] { m_emulationService->loadEntry(entryId); });
 }
 void QtEmulationServiceProxy::stopEmulation() { m_emulationService->stopEmulation(); }
 
 void QtEmulationServiceProxy::resetGame() { m_emulationService->resetGame(); }
+
+bool QtEmulationServiceProxy::isSuspended() const { return m_emulationService->isSuspended(); }
+
+bool QtEmulationServiceProxy::canUndoLoadSuspendPoint() const {
+  const auto instance = m_emulationService->getCurrentEmulatorInstance();
+  return instance != nullptr && instance->canUndoLoadSuspendPoint();
+}
+
+void QtEmulationServiceProxy::suspend() { m_emulationService->suspend(); }
+
+void QtEmulationServiceProxy::resume() { m_emulationService->resume(); }
+
+void QtEmulationServiceProxy::writeSuspendPoint(const int index) {
+  m_emulationService->submitToCurrentEmulator(
+      {.type = emulation::EmulatorCommandType::WriteSuspendPoint, .suspendPointIndex = index});
+}
+
+void QtEmulationServiceProxy::loadSuspendPoint(const int index) {
+  m_emulationService->submitToCurrentEmulator(
+      {.type = emulation::EmulatorCommandType::LoadSuspendPoint, .suspendPointIndex = index});
+}
+
+void QtEmulationServiceProxy::undoLoadSuspendPoint() {
+  m_emulationService->submitToCurrentEmulator({.type = emulation::EmulatorCommandType::UndoLoadSuspendPoint});
+}
+
+void QtEmulationServiceProxy::openRewindMenu() {
+  m_emulationService->submitToCurrentEmulator({.type = emulation::EmulatorCommandType::EmitRewindPoints});
+}
 } // namespace firelight::gui

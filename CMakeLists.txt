@@ -157,7 +157,6 @@ set_source_files_properties(qml/Constants.qml PROPERTIES QT_QML_SINGLETON_TYPE T
 set_source_files_properties(qml/ColorPalette.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/AppStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/GeneralSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(qml/guests/LegacyPlay.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(firelight_old_qml STATIC)
 
@@ -493,6 +492,7 @@ add_executable(fl_test
         tests/app/gui/input_method_detection_handler_test.cpp
         tests/app/gui/qt_input_service_proxy_test.cpp
         tests/app/gui/qt_achievement_service_proxy_test.cpp
+        tests/app/gui/qt_emulation_service_proxy_test.cpp
         tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp

@@ -12,6 +12,24 @@ Pane {
     signal rewindPressed()
     signal closeGame()
 
+    property int currentTab: 0
+
+    function showTab(index) {
+        if (index === root.currentTab) {
+            return;
+        }
+
+        quickMenuStack.movingRight = index > root.currentTab;
+        root.currentTab = index;
+
+        const views = [emulationView, achievementsView, gameSettingsView];
+        quickMenuStack.replaceCurrentItem(views[index], {}, StackView.ReplaceTransition);
+    }
+
+    function enterFocus() {
+        quickMenuStack.forceActiveFocus();
+    }
+
     LibraryEntry {
         id: entry
         entryId: EmulationService.currentEntryId
@@ -23,111 +41,13 @@ Pane {
 
     contentItem: ColumnLayout {
         spacing: 0
-        RowLayout {
-            id: navBanner
-            Layout.fillWidth: true
-            Layout.maximumHeight: Constants.standardTopBarHeight
-            Layout.minimumHeight: Constants.standardTopBarHeight
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
-
-            TabBar {
-                id: navTabBar
-                Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                Layout.preferredHeight: parent.height
-                spacing: 18
-
-                background: Item {}
-
-                Repeater {
-                    model: ["Quick Menu", "Achievements", "Settings"]
-                    delegate: TabButton {
-                          HoverHandler {
-                              id: hoverHandler
-                              cursorShape: Qt.PointingHandCursor
-                          }
-                          anchors.verticalCenter: parent.verticalCenter
-                          padding: 10
-                          contentItem: Text {
-                              text: modelData
-                              font.family: Constants.mainFontFamily
-                              font.pixelSize: 16
-                              font.weight: Font.Medium
-                              color: ColorPalette.neutral100
-                              verticalAlignment: Text.AlignVCenter
-                              horizontalAlignment: Text.AlignHCenter
-                          }
-                          background: Rectangle {
-                              color: ColorPalette.neutral100
-                              opacity: parent.TabBar.index === navTabBar.currentIndex ? 0.16 : parent.pressed ? 0.04 : hoverHandler.hovered ? 0.08 : 0
-                              radius: 6
-                          }
-                          width: 130
-                      }
-                }
-            }
-
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            Layout.alignment: Qt.AlignLeft | Qt.AlignTop
-            opacity: 0.3
-            color: "#dadada"
-        }
-
         StackView {
             id: quickMenuStack
             Layout.fillHeight: true
             Layout.fillWidth: true
             focus: true
 
-            property var lastIndex: 0
             property bool movingRight: true
-
-            Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_PageDown && navTabBar.currentIndex > 0) {
-                    navTabBar.currentIndex -= 1
-                    event.accept = true
-                    return
-                }
-
-                if (event.key === Qt.Key_PageUp && navTabBar.currentIndex < navTabBar.count - 1) {
-                    navTabBar.currentIndex += 1
-                    event.accept = true
-                    return
-                }
-
-                event.accept = false
-            }
-
-            Connections {
-                target: navTabBar
-                function onCurrentIndexChanged() {
-                    quickMenuStack.movingRight = navTabBar.currentIndex > quickMenuStack.lastIndex;
-
-                    quickMenuStack.lastIndex = navTabBar.currentIndex
-
-                    if (navTabBar.currentIndex === 0) {
-                        quickMenuStack.replaceCurrentItem(emulationView, {}, StackView.ReplaceTransition)
-                    } else if (navTabBar.currentIndex === 1) {
-                        quickMenuStack.replaceCurrentItem(achievementsView, {}, StackView.ReplaceTransition)
-                    } else if (navTabBar.currentIndex === 2) {
-                        quickMenuStack.replaceCurrentItem(gameSettingsView, {}, StackView.ReplaceTransition)
-                    }
-
-                    if (navTabBar.activeFocus) {
-                        quickMenuStack.forceActiveFocus()
-                    }
-                }
-            }
 
             initialItem: emulationView
             clip: true
@@ -559,7 +479,7 @@ Pane {
         Item {
             SuspendPoints {
                 id: suspendData
-                contentHash: emulatorLoader.item ? emulatorLoader.item.contentHash : ""
+                contentHash: EmulationService.currentContentHash
                 saveSlot: EmulationService.currentSaveSlotNumber
             }
 
@@ -578,7 +498,7 @@ Pane {
                 property int index: 0
                 text: "Are you sure you want to overwrite the data in slot " + (index + 1) + "?"
                 onAccepted: {
-                    emulatorLoader.item.writeSuspendPoint(index)
+                    EmulationService.writeSuspendPoint(index)
                     index = 0
                 }
             }
@@ -652,10 +572,10 @@ Pane {
                                      }
                                  }
 
-                                 enabled: emulatorLoader.item ? emulatorLoader.item.canUndoLoadSuspendPoint : false
+                                 enabled: EmulationService.canUndoLoadSuspendPoint
 
                                  onClicked: {
-                                    emulatorLoader.item.undoLoadSuspendPoint()
+                                    EmulationService.undoLoadSuspendPoint()
                                  }
                             }
 
@@ -700,7 +620,7 @@ Pane {
                         //          }
                         //
                         //          // onClicked: {
-                        //          //    emulatorLoader.item.writeSuspendPoint(suspendPointGrid.count)
+                        //          //    EmulationService.writeSuspendPoint(suspendPointGrid.count)
                         //          // }
                         //     }
                         //     Item {
@@ -769,7 +689,7 @@ Pane {
                             }
                             onClicked: {
                                 console.log("clicked create suspend point")
-                                emulatorLoader.item.writeSuspendPoint(theThing.index)
+                                EmulationService.writeSuspendPoint(theThing.index)
                             }
                         }
                     }

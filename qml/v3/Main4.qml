@@ -15,7 +15,7 @@ MainWindow {
     Shortcut {
         sequence: "F9"
         context: Qt.ApplicationShortcut
-        enabled: !legacyPlay.playing
+        enabled: contentContainer.enabled
         onActivated: navigationPopup.visible ? navigationPopup.close() : navigationPopup.open()
     }
 
@@ -39,16 +39,6 @@ MainWindow {
         }
     }
 
-    function openRoute(route) {
-        legacyPlay.away = EmulationService.isGameRunning;
-
-        if (!Router.isActive(route)) {
-            Router.navigate(route);
-        }
-
-        navigationPopup.close();
-    }
-
     Old.LegacyPopupFocus {}
 
     Old.FLFocusHighlight {
@@ -57,19 +47,9 @@ MainWindow {
         z: 1000
     }
 
-    Old.LegacyPlayLayer {
-        id: legacyPlay
-
+    GameplayPage {
+        id: gameplayPage
         anchors.fill: parent
-        topInset: titleBar.height
-
-        onMenuRequested: navigationPopup.open()
-
-        onStopped: {
-            if (!Router.isActive("/library")) {
-                Router.navigate("/library");
-            }
-        }
     }
 
     Item {
@@ -80,12 +60,14 @@ MainWindow {
         FLFocus.entry: contentStack.moving ? contentStack.holder : contentStack.currentItem
         FLFocus.exclusive: [contentStack, contentStack.holder]
 
-        // The chrome leaves the window to the game while it plays, and keeps only the title bar over the quick menu
-        opacity: legacyPlay.playing ? 0 : 1
+        // The chrome leaves the window to the game while it plays and comes back over it when suspended
+        opacity: gameplayPage.playing ? 0 : 1
         visible: contentContainer.opacity > 0
-        enabled: !legacyPlay.playing
+        enabled: !gameplayPage.playing && !gameplayPage.launching
 
         Behavior on opacity {
+            enabled: !launchCinematic.active
+
             NumberAnimation {
                 duration: AppStyle.durationBase
                 easing.type: AppStyle.easingStandard
@@ -153,7 +135,6 @@ MainWindow {
         RouteView {
             id: contentStack
             clip: true
-            visible: !legacyPlay.shown
 
             objectName: "RouteView"
 
@@ -251,12 +232,12 @@ MainWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 100 + verticalPadding * 2
                         visible: EmulationService.isGameRunning
-                        checked: legacyPlay.shown
+                        checked: Router.isActive("/quick-menu")
                         focus: checked
 
                         onClicked: {
                             if (!checked) {
-                                legacyPlay.away = false;
+                                Router.navigate("/quick-menu");
                                 navigationPopup.close();
                             }
                         }
@@ -296,12 +277,13 @@ MainWindow {
                         delegate: MenuNavigationItem {
                             required property var modelData
                             label: modelData.label
-                            checked: !legacyPlay.shown && Router.isActive(modelData.route)
+                            checked: Router.isActive(modelData.route)
                             focus: checked
 
                             onClicked: {
                                 if (!checked) {
-                                    window.openRoute(modelData.route);
+                                    Router.navigate(modelData.route);
+                                    navigationPopup.close();
                                 }
                             }
                         }
@@ -340,6 +322,22 @@ MainWindow {
             }
         }
 
+        FLDialog {
+            id: loadFailedDialog
+
+            property string reason
+
+            Text {
+                Layout.fillWidth: true
+                text: loadFailedDialog.reason
+                color: Theme.textMuted
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                font.family: AppStyle.fontFamily
+                font.pixelSize: AppStyle.fontSizeMedium
+            }
+        }
+
         Pane {
             id: titleBar
             anchors.top: parent.top
@@ -366,11 +364,6 @@ MainWindow {
                 page: contentStack.currentItem
 
                 onBackRequested: {
-                    if (legacyPlay.shown) {
-                        legacyPlay.resume();
-                        return;
-                    }
-
                     if (!contentContainer.FLFocus.dispatch(window.activeFocusItem, Qt.Key_Back, 0, false)) {
                         Router.back();
                     }
@@ -407,6 +400,42 @@ MainWindow {
                 FocusCursor.register(focusHighlight);
                 FocusNavigator.watch(focusHighlight);
             }
+        }
+    }
+
+    LaunchCinematic {
+        id: launchCinematic
+        parent: Overlay.overlay
+        z: 2000000
+    }
+
+    Connections {
+        target: EmulationService
+
+        function onGameLoadStarted() {
+            launchCinematic.launch();
+        }
+
+        function onGameLoadFailed(reason) {
+            launchCinematic.reveal();
+            loadFailedDialog.reason = reason;
+            loadFailedDialog.open();
+        }
+    }
+
+    Connections {
+        target: launchCinematic
+
+        function onBlackFull() {
+            gameplayPage.markBlackFull();
+        }
+    }
+
+    Connections {
+        target: gameplayPage
+
+        function onReadyToReveal() {
+            launchCinematic.reveal();
         }
     }
 }

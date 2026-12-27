@@ -49,6 +49,13 @@ EmulationService::~EmulationService() {
   spdlog::info("[EmulationService] Stopping EmulationService");
 }
 std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
+  const auto failed = [](std::string reason) {
+    std::promise<EmulatorInstance *> promise;
+    promise.set_value(nullptr);
+    EventDispatcher::instance().publish(GameLoadFailedEvent{.reason = std::move(reason)});
+    return promise.get_future();
+  };
+
   if (m_emulatorInstance) {
     stopEmulation();
   }
@@ -59,11 +66,7 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
 
   if (!entry.has_value()) {
     spdlog::warn("[EmulationService] Entry with id {} does not exist", entryId);
-    EventDispatcher::instance().publish(GameLoadFailedEvent{});
-
-    std::promise<EmulatorInstance *> promise;
-    promise.set_value(nullptr);
-    return promise.get_future();
+    return failed("That game is not in the library any more.");
   }
 
   auto runConfigurations = m_library.getRunConfigurations(entry->contentHash);
@@ -72,7 +75,7 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     spdlog::warn("[EmulationService] No run configuration found for "
                  "entry with id {}",
                  entryId);
-    return {};
+    return failed("Nothing left to launch this game with.");
   }
 
   auto runConfig = runConfigurations[0];
@@ -85,7 +88,8 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     auto romInfo = m_library.getRomFile(romId);
 
     if (!romInfo.has_value()) {
-      return {};
+      spdlog::warn("[EmulationService] Rom file with id {} does not exist", romId);
+      return failed("Nothing left to launch this game with.");
     }
 
     auto filePath = QString::fromStdString(romInfo->m_filePath);
@@ -97,10 +101,15 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     if (!file.exists()) {
       spdlog::error("[EmulationService] Content path doesn't exist: {}",
                     filePath.toStdString());
-      return {};
+      return failed("The file for this game is not where the library expects it.");
     }
 
-    file.open(QIODevice::ReadOnly);
+    if (!file.open(QIODevice::ReadOnly)) {
+      spdlog::error("[EmulationService] Couldn't open {}: {}", filePath.toStdString(),
+                    file.errorString().toStdString());
+      return failed("Could not read this game's files.");
+    }
+
     auto bytes = file.readAll();
     file.close();
 
@@ -112,17 +121,22 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
         !std::filesystem::exists(rom.getArchivePathName().toStdString())) {
       spdlog::error("[EmulationService] Content path doesn't exist: {}",
                     rom.getArchivePathName().toStdString());
-      return {};
+      return failed("The file for this game is not where the library expects it.");
     }
 
     if (!rom.inArchive() &&
         !std::filesystem::exists(rom.getFilePath().toStdString())) {
       spdlog::error("[EmulationService] Content path doesn't exist: {}",
                     rom.getFilePath().toStdString());
-      return {};
+      return failed("The file for this game is not where the library expects it.");
     }
 
     rom.load();
+
+    if (!rom.isValid()) {
+      spdlog::error("[EmulationService] Failed to load content for entry {}", entryId);
+      return failed("Could not read this game's files.");
+    }
 
     std::string corePath = coreLibraryPath(entry->platformId);
 
@@ -149,12 +163,18 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
         m_currentEntry.contentHash.toStdString(), m_currentPlatform.id, catalog.settingsForCore(coreName),
         catalog.coreDefaults(coreName), m_settingsService);
 
-    auto m_core = std::make_unique<::libretro::Core>(libretro::CoreRunConfig{
-        .corePath = corePath,
-        .configProvider = coreConfig,
-        .systemDirectory = getCoreSystemDirectory(),
-        .saveDirectory = getCoreSystemDirectory(),
-    });
+    std::unique_ptr<::libretro::Core> m_core;
+    try {
+      m_core = std::make_unique<::libretro::Core>(libretro::CoreRunConfig{
+          .corePath = corePath,
+          .configProvider = coreConfig,
+          .systemDirectory = getCoreSystemDirectory(),
+          .saveDirectory = getCoreSystemDirectory(),
+      });
+    } catch (const std::exception &e) {
+      spdlog::error("[EmulationService] Failed to load core for entry {}: {}", entryId, e.what());
+      return failed("The emulator core for this system could not be started.");
+    }
 
     std::unique_ptr<libretro::CoreInputAdapter> input;
     if (auto profile = libretro::inputProfileForCore(coreName); profile && getLayoutRegistry() &&
@@ -179,7 +199,10 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     }
 
     EventDispatcher::instance().publish(GameLoadedEvent{});
-    // return m_emulatorInstance.get();
+
+    std::promise<EmulatorInstance *> promise;
+    promise.set_value(m_emulatorInstance.get());
+    return promise.get_future();
   }
 
   // if (runConfig.type == library::RunConfiguration::TYPE_PATCH) {
@@ -222,16 +245,43 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
   //   return {};
   // }
 
-  return std::async(std::launch::async, [this]() -> EmulatorInstance * {
-    return m_emulatorInstance.get();
-  });
+  spdlog::warn("[EmulationService] Can't launch run configuration {} of type {}", runConfig.id, runConfig.type);
+  return failed("Patched games can't be launched yet.");
 }
 void EmulationService::stopEmulation() {
+  setSuspended(false);
   {
     std::lock_guard lock(m_instanceMutex);
     m_emulatorInstance.reset();
   }
   EventDispatcher::instance().publish(EmulationStoppedEvent{});
+}
+
+void EmulationService::suspend() {
+  if (!isGameRunning()) {
+    return;
+  }
+
+  setSuspended(true);
+}
+
+void EmulationService::resume() {
+  if (!isGameRunning()) {
+    return;
+  }
+
+  setSuspended(false);
+}
+
+bool EmulationService::isSuspended() const { return m_suspended; }
+
+void EmulationService::setSuspended(const bool suspended) {
+  if (m_suspended == suspended) {
+    return;
+  }
+
+  m_suspended = suspended;
+  EventDispatcher::instance().publish(GameSuspendedChangedEvent{.suspended = suspended});
 }
 
 void EmulationService::resetGame() { submitToCurrentEmulator({.type = EmulatorCommandType::ResetGame}); }

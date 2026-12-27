@@ -28,6 +28,8 @@ class QtEmulationServiceProxy final : public QObject {
   Q_PROPERTY(QString aspectRatioMode READ getAspectRatioMode NOTIFY
                  aspectRatioModeChanged)
   Q_PROPERTY(int integerScale READ getIntegerScale NOTIFY integerScaleChanged)
+  Q_PROPERTY(bool suspended READ isSuspended NOTIFY suspendedChanged)
+  Q_PROPERTY(bool canUndoLoadSuspendPoint READ canUndoLoadSuspendPoint NOTIFY canUndoLoadSuspendPointChanged)
 
 public:
   explicit QtEmulationServiceProxy(QObject *parent = nullptr);
@@ -45,13 +47,23 @@ public:
   QString getPictureMode() const;
   QString getAspectRatioMode() const;
   int getIntegerScale() const;
+  bool isSuspended() const;
+  bool canUndoLoadSuspendPoint() const;
 
   Q_INVOKABLE void loadEntry(int entryId);
   Q_INVOKABLE void stopEmulation();
   Q_INVOKABLE void resetGame();
+  Q_INVOKABLE void suspend();
+  Q_INVOKABLE void resume();
+  Q_INVOKABLE void writeSuspendPoint(int index);
+  Q_INVOKABLE void loadSuspendPoint(int index);
+  Q_INVOKABLE void undoLoadSuspendPoint();
+  Q_INVOKABLE void openRewindMenu();
 
 signals:
+  void gameLoadStarted();
   void gameLoaded();
+  void gameLoadFailed(QString reason);
   void emulationStopped();
   void gameRunningChanged(bool isGameRunning);
   void currentGameNameChanged();
@@ -61,15 +73,20 @@ signals:
   void pictureModeChanged();
   void aspectRatioModeChanged();
   void integerScaleChanged();
+  void suspendedChanged();
+  void canUndoLoadSuspendPointChanged();
 
 private:
   emulation::EmulationService *m_emulationService;
 
   ScopedConnection m_gameLoadedConnection;
+  ScopedConnection m_gameLoadFailedConnection;
   ScopedConnection m_emulationStartedConnection;
   ScopedConnection m_emulationStoppedConnection;
 
   ScopedConnection m_emulationSettingChangedConnection;
+  ScopedConnection m_suspendedConnection;
+  ScopedConnection m_undoLoadSuspendPointConnection;
 
   ScopedConnection m_achievementsLoadedConnection;
   ScopedConnection m_achievementsLoadFailedConnection;

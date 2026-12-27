@@ -11,7 +11,18 @@ namespace firelight::emulation {
 
 struct GameLoadStarted {};
 struct GameLoadedEvent {};
-struct GameLoadFailedEvent {};
+
+struct GameLoadFailedEvent {
+  std::string reason;
+};
+
+struct GameSuspendedChangedEvent {
+  bool suspended;
+};
+
+struct UndoLoadSuspendPointChangedEvent {
+  bool available;
+};
 
 struct GamePausedChangedEvent {
   bool paused;
@@ -42,6 +53,10 @@ public:
 
   void resetGame();
 
+  void suspend();
+  void resume();
+  [[nodiscard]] bool isSuspended() const;
+
   bool submitToCurrentEmulator(const EmulatorCommand &command);
 
   [[nodiscard]] bool isGameRunning() const;
@@ -64,6 +79,9 @@ private:
   std::string m_currentContentHash;
   platforms::Platform m_currentPlatform;
   bool m_gameRunning = false;
+  bool m_suspended = false;
+
+  void setSuspended(bool suspended);
 };
 
 } // namespace firelight::emulation
