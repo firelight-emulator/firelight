@@ -89,18 +89,6 @@ std::optional<InputSource> parseInputSource(const std::string_view text, const D
   return source;
 }
 
-bool ShortcutPreset::appliesTo(const DeviceType device) const { return bindings.contains(device); }
-
-const std::vector<InputSource> &ShortcutPreset::sourcesFor(const DeviceType device, const ShortcutId &id) const {
-  static const std::vector<InputSource> EMPTY;
-  const auto deviceIt = bindings.find(device);
-  if (deviceIt == bindings.end()) {
-    return EMPTY;
-  }
-  const auto it = deviceIt->second.find(id);
-  return it == deviceIt->second.end() ? EMPTY : it->second;
-}
-
 ShortcutRegistry &ShortcutRegistry::instance() {
   static ShortcutRegistry registry;
   return registry;
@@ -143,6 +131,7 @@ bool ShortcutRegistry::loadFromString(const std::string &json) {
       return false;
     }
     action.scope = *scope;
+    action.disabled = entry.value("disabled", false);
 
     if (action.id.empty()) {
       spdlog::error("A shortcut action is missing its id");
@@ -151,42 +140,27 @@ bool ShortcutRegistry::loadFromString(const std::string &json) {
     m_actions[action.id] = action;
   }
 
-  for (const auto &entry : parsed.value("presets", nlohmann::json::array())) {
-    ShortcutPreset preset;
-    preset.id = entry.value("id", "");
-    preset.label = entry.value("label", "");
-    if (preset.id.empty()) {
-      spdlog::error("A shortcut preset is missing its id");
-      return false;
+  const auto defaults = parsed.value("defaults", nlohmann::json::object());
+  for (const auto &deviceKey : {"gamepad", "keyboard"}) {
+    if (!defaults.contains(deviceKey)) {
+      continue;
     }
+    const auto device = *deviceFromName(deviceKey);
 
-    for (const auto &deviceKey : {"gamepad", "keyboard"}) {
-      if (!entry.contains(deviceKey)) {
-        continue;
-      }
-      const auto device = *deviceFromName(deviceKey);
-      auto &target = preset.bindings[device];
-
-      for (const auto &[id, sources] : entry.at(deviceKey).items()) {
-        std::vector<InputSource> parsedSources;
-        for (const auto &source : sources) {
-          const auto text = source.get<std::string>();
-          const auto input = parseInputSource(text, device);
-          if (!input) {
-            spdlog::error("Preset '{}' binds '{}' to '{}', which isn't an input "
-                          "a {} has",
-                          preset.id, id, text, deviceKey);
-            return false;
-          }
-          parsedSources.push_back(*input);
+    for (const auto &[id, sources] : defaults.at(deviceKey).items()) {
+      auto &target = m_defaults[device][id];
+      for (const auto &source : sources) {
+        const auto text = source.get<std::string>();
+        const auto input = parseInputSource(text, device);
+        if (!input) {
+          spdlog::error("The default for '{}' is '{}', which isn't an input a {} has", id, text, deviceKey);
+          return false;
         }
-        target[id] = parsedSources;
+        target.push_back(*input);
       }
     }
-    m_presets.push_back(preset);
   }
 
-  m_defaultPresetId = parsed.value("defaultPreset", "");
   return true;
 }
 
@@ -197,33 +171,26 @@ std::vector<std::string> ShortcutRegistry::validate() const {
     problems.emplace_back("the catalog declares no actions");
   }
 
-  if (!m_defaultPresetId.empty() && !findPreset(m_defaultPresetId)) {
-    problems.push_back("defaultPreset '" + m_defaultPresetId + "' isn't a declared preset");
-  } else if (m_defaultPresetId.empty()) {
-    problems.emplace_back("no defaultPreset, so new profiles get no bindings");
+  if (m_defaults.empty()) {
+    problems.emplace_back("the catalog declares no defaults, so nothing is bound");
   }
 
+  for (const auto &[device, byId] : m_defaults) {
+    for (const auto &[id, sources] : byId) {
+      if (!m_actions.contains(id)) {
+        problems.push_back("there's a default for '" + id + "', which isn't a declared action");
+      }
 
-  for (const auto &preset : m_presets) {
-    for (const auto &[device, byId] : preset.bindings) {
-      for (const auto &[id, sources] : byId) {
-        if (!m_actions.contains(id)) {
-          problems.push_back("preset '" + preset.id + "' binds '" + id + "', which isn't a declared action");
+      for (const auto &source : sources) {
+        if (device != DeviceType::Keyboard) {
+          continue;
         }
-
-        for (const auto &source : sources) {
-          if (device != DeviceType::Keyboard) {
-            continue;
-          }
-          const auto isGameplayKey = [](const int code) {
-            return std::ranges::any_of(defaultKeys(), [code](const auto &entry) {
-              return static_cast<int>(entry.second) == code;
-            });
-          };
-          if (isGameplayKey(source.code)) {
-            problems.push_back("preset '" + preset.id + "' binds '" + id +
-                               "' to a key the keyboard already uses for gameplay");
-          }
+        const auto isGameplayKey = [](const int code) {
+          return std::ranges::any_of(defaultKeys(),
+                                     [code](const auto &entry) { return static_cast<int>(entry.second) == code; });
+        };
+        if (isGameplayKey(source.code)) {
+          problems.push_back("the default for '" + id + "' is a key the keyboard already uses for gameplay");
         }
       }
     }
@@ -247,23 +214,15 @@ std::vector<ShortcutAction> ShortcutRegistry::listActions() const {
   return result;
 }
 
-const std::vector<ShortcutPreset> &ShortcutRegistry::presets() const { return m_presets; }
-
-const ShortcutPreset *ShortcutRegistry::findPreset(const std::string &id) const {
-  for (const auto &preset : m_presets) {
-    if (preset.id == id) {
-      return &preset;
-    }
-  }
-  return nullptr;
+const ShortcutDefaults &ShortcutRegistry::defaultsFor(const DeviceType device) const {
+  static const ShortcutDefaults EMPTY;
+  const auto it = m_defaults.find(device);
+  return it == m_defaults.end() ? EMPTY : it->second;
 }
-
-const std::string &ShortcutRegistry::defaultPresetId() const { return m_defaultPresetId; }
 
 void ShortcutRegistry::clear() {
   m_actions.clear();
-  m_presets.clear();
-  m_defaultPresetId.clear();
+  m_defaults.clear();
 }
 
 } // namespace firelight::input

@@ -41,8 +41,7 @@ public:
   void updateMouseMotion(int dx, int dy) override;
   void updateMouseOffscreen(bool offscreen) override;
 
-  /// The one entry point for a device's physical input. For a button, 0 is not pressed and 32767 (max value)
-  /// is pressed
+  /// A pressed button is 32767, not 1
   void setInput(int instanceId, GamepadInput input, int16_t value);
   void setKey(int instanceId, Key key, bool pressed);
 
@@ -70,6 +69,7 @@ public:
   std::string getProfileName(int profileId) override;
   bool renameProfile(int profileId, std::string name) override;
   bool isKeyboardProfile(int profileId) override;
+  int getGlobalShortcutsProfileId(DeviceType device) override;
 
   std::vector<Binding> getBindings(int profileId, const platforms::ControllerTypeId &type,
                                    const BindTarget &target) override;
@@ -92,19 +92,19 @@ public:
   void setRumble(int port, controls::Motor motor, uint16_t strength) override;
   void stopAllFeedback() override;
 
-  /// Sends every rumbling pad its level again. SDL stops a rumble after about 65 seconds, so poll() calls this
-  /// every 30 seconds
   void resendRumble();
   void poll() override;
   [[nodiscard]] controls::ControllerFrame getFrame(int port) const override;
 
 private:
+  [[nodiscard]] std::shared_ptr<const BindingSet> currentBindings(const IGamepad &gamepad) const;
+
   uint64_t m_polls = 0;
   const controls::LayoutRegistry &m_layouts;
   const controls::IPortSetupSource &m_portSetupSource;
 
   struct PortBuffer {
-    const controls::ControllerLayout *layout = nullptr; // what type is on this port
+    const controls::ControllerLayout *layout = nullptr;
     std::vector<int16_t> values;
   };
 
@@ -145,6 +145,7 @@ private:
   std::map<int, Rumble> m_portRumble;
   std::mutex m_sentRumbleMutex;
   std::map<int, Rumble> m_sentRumble; // by instance id
+  // SDL stops a rumble after about 65 seconds
   static constexpr auto RUMBLE_RESEND_INTERVAL = std::chrono::seconds(30);
   std::chrono::steady_clock::time_point m_lastRumbleResend = std::chrono::steady_clock::now();
 
@@ -155,13 +156,13 @@ private:
   ScopedConnection m_keyboardKeyConnection;
 
 
-  std::atomic<int16_t> m_mouseX{0}; // Absolute mouse X position
-  std::atomic<int16_t> m_mouseY{0}; // Absolute mouse Y position
+  std::atomic<int16_t> m_mouseX{0};
+  std::atomic<int16_t> m_mouseY{0};
   std::atomic<bool> m_mousePressed{false};
   std::atomic<bool> m_mouseRightPressed{false};
   std::atomic<bool> m_mouseMiddlePressed{false};
-  std::atomic<int> m_mouseRelX{0}; // Relative motion since last consumed, consumed per frame
-  std::atomic<int> m_mouseRelY{0}; // Relative motion since last consumed, consumed per frame
+  std::atomic<int> m_mouseRelX{0};
+  std::atomic<int> m_mouseRelY{0};
   std::atomic<bool> m_mouseOffscreen{true};
 };
 

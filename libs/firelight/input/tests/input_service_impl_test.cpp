@@ -5,7 +5,6 @@
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/input_service_impl.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
@@ -701,6 +700,119 @@ TEST_F(InputServiceImplTest, ADeviceThatComesBackStartsWithNothingHeld) {
   EXPECT_TRUE(log.events[1].pressed);
 }
 
+TEST_F(InputServiceImplTest, AShortcutGoesFromGlobalToProfileToControllerTypeToGame) {
+  input::ShortcutRegistry::instance().clear();
+  input::ShortcutRegistry::instance().registerAction({.id = "pause", .scope = input::ScopeAlways});
+
+  const auto target = input::shortcutTarget("pause");
+  const platforms::ControllerTypeId n64{"n64.pad"};
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  auto gamepad = std::make_shared<input::TestGamepad>(7);
+  inputService.addGamepad(gamepad);
+  const auto profile = gamepad->getProfile();
+  const auto on = [](const input::GamepadInput input) {
+    return std::vector<input::Binding>{{.source = {.type = input::SourceType::Button, .code = input}}};
+  };
+  const auto globalId = inputService.getGlobalShortcutsProfileId(DeviceType::Gamepad);
+  profile->setBindings(n64, target, on(input::EastFace));
+  profile->setGameBindings("game", n64, target, on(input::WestFace));
+
+  int fired = 0;
+  auto handler =
+      EventDispatcher::instance().subscribe<input::ShortcutEvent>([&fired](const input::ShortcutEvent &) { ++fired; });
+  const auto fires = [&](const input::GamepadInput input) {
+    fired = 0;
+    inputService.setInput(7, input, 32767);
+    inputService.setInput(7, input, 0);
+    return fired == 1;
+  };
+
+  inputService.setBindings(globalId, input::ANY_CONTROLLER, target, on(input::SouthFace));
+  EXPECT_TRUE(fires(input::SouthFace));
+
+  profile->setBindings(input::ANY_CONTROLLER, target, on(input::NorthFace));
+  EXPECT_TRUE(fires(input::NorthFace));
+  EXPECT_FALSE(fires(input::SouthFace));
+  EXPECT_FALSE(fires(input::EastFace));
+
+  m_portSetup.set({.ports = {controls::PortAssignment{platforms::ControllerTypeId{"snes.pad"}}}});
+  EXPECT_TRUE(fires(input::NorthFace));
+
+  m_portSetup.set({.ports = {controls::PortAssignment{n64}}});
+  EXPECT_TRUE(fires(input::EastFace));
+  EXPECT_FALSE(fires(input::NorthFace));
+
+  inputService.applyGameContext("game", -1);
+  EXPECT_TRUE(fires(input::WestFace));
+  EXPECT_FALSE(fires(input::EastFace));
+
+  input::ShortcutRegistry::instance().clear();
+}
+
+TEST_F(InputServiceImplTest, TheGameNeverSeesAButtonAHotkeyUsed) {
+  input::ShortcutRegistry::instance().clear();
+  input::ShortcutAction action;
+  action.id = "pause";
+  action.scope = input::ScopeInGame;
+  input::ShortcutRegistry::instance().registerAction(action);
+
+  m_portSetup.set({.ports = {controls::PortAssignment{platforms::ControllerTypeId{"n64.pad"}}}});
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  auto gamepad = std::make_shared<input::TestGamepad>(7);
+  inputService.addGamepad(gamepad);
+  gamepad->getProfile()->setBindings(
+      input::ANY_CONTROLLER, input::shortcutTarget("pause"),
+      {{.source = {.type = input::SourceType::Button, .code = input::SouthFace, .modifiers = {input::Select}}}});
+
+  const auto isAHeld = [&] {
+    inputService.poll();
+    const auto frame = inputService.getFrame(0);
+    return frame.values[*frame.layout->indexOf(platforms::ControlId{"a"}, controls::Part::Value)] != 0;
+  };
+
+  inputService.setShortcutContext(input::ScopeInGame);
+  inputService.setInput(7, input::SouthFace, 32767);
+  EXPECT_TRUE(isAHeld());
+  inputService.setInput(7, input::SouthFace, 0);
+
+  inputService.setInput(7, input::Select, 32767);
+  inputService.setInput(7, input::SouthFace, 32767);
+  EXPECT_FALSE(isAHeld());
+
+  inputService.setInput(7, input::SouthFace, 0);
+  inputService.setInput(7, input::Select, 0);
+  inputService.setInput(7, input::SouthFace, 32767);
+  EXPECT_TRUE(isAHeld());
+
+  input::ShortcutRegistry::instance().clear();
+}
+
+TEST_F(InputServiceImplTest, ADisabledActionNeverFiresOrTakesItsButton) {
+  input::ShortcutRegistry::instance().clear();
+  input::ShortcutAction action;
+  action.id = "screenshot";
+  action.scope = input::ScopeAlways;
+  action.disabled = true;
+  input::ShortcutRegistry::instance().registerAction(action);
+
+  int fired = 0;
+  auto handler =
+      EventDispatcher::instance().subscribe<input::ShortcutEvent>([&fired](const input::ShortcutEvent &) { ++fired; });
+
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  auto gamepad = std::make_shared<input::TestGamepad>(7);
+  inputService.addGamepad(gamepad);
+  gamepad->getProfile()->setBindings(input::ANY_CONTROLLER, input::shortcutTarget("screenshot"),
+                                     {{.source = {.type = input::SourceType::Button, .code = input::SouthFace}}});
+
+  inputService.setInput(7, input::SouthFace, 32767);
+
+  EXPECT_EQ(fired, 0);
+  EXPECT_FALSE(gamepad->isSuppressed(input::SouthFace));
+
+  input::ShortcutRegistry::instance().clear();
+}
+
 TEST_F(InputServiceImplTest, TriggerAxisFiresShortcutBoundToIt) {
   input::ShortcutRegistry::instance().clear();
   input::ShortcutAction action;
@@ -718,12 +830,10 @@ TEST_F(InputServiceImplTest, TriggerAxisFiresShortcutBoundToIt) {
   inputService.addGamepad(gamepad);
 
   auto profile = std::make_shared<input::GamepadProfile>(1);
-  auto mapping = std::make_shared<input::ShortcutMapping>();
   input::InputSource trigger;
   trigger.type = input::SourceType::Button;
   trigger.code = input::RightTrigger;
-  mapping->setBindings("fast_forward", {trigger});
-  profile->setShortcutMapping(mapping);
+  profile->setBindings(input::ANY_CONTROLLER, input::shortcutTarget("fast_forward"), {{.source = trigger}});
   gamepad->setProfile(profile);
 
   inputService.setInput(7, input::RightTrigger, 20000);

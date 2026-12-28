@@ -1,5 +1,6 @@
 #include <firelight/input/default_bindings.hpp>
 #include <firelight/input/gamepad_profile.hpp>
+#include <firelight/input/shortcut_registry.hpp>
 
 #include <ranges>
 
@@ -27,21 +28,11 @@ int GamepadProfile::getBasedOnType() const { return m_basedOnType; }
 
 void GamepadProfile::setBasedOnType(const int type) { m_basedOnType = type; }
 
-std::string GamepadProfile::getPresetId() const { return m_presetId; }
-
-void GamepadProfile::setPresetId(std::string presetId) { m_presetId = std::move(presetId); }
-
 std::string GamepadProfile::getIcon() const { return m_icon; }
 
 void GamepadProfile::setIcon(const std::string &icon) { m_icon = icon; }
 
 void GamepadProfile::setName(const std::string &name) { m_name = name; }
-
-void GamepadProfile::setShortcutMapping(std::shared_ptr<ShortcutMapping> mapping) {
-  m_shortcutMapping = std::move(mapping);
-}
-
-std::shared_ptr<ShortcutMapping> GamepadProfile::getShortcutMapping() const { return m_shortcutMapping; }
 
 AnalogSettings GamepadProfile::getDefaultAnalogSettings() const {
   std::lock_guard lock(m_bindingsMutex);
@@ -107,24 +98,47 @@ std::shared_ptr<const BindingSet> GamepadProfile::effectiveBindings(const platfo
     return it->second;
   }
 
-  auto set = defaultBindings(type, m_isKeyboardProfile ? DeviceType::Keyboard : DeviceType::Gamepad);
-  const auto apply = [&](const std::map<platforms::ControllerTypeId, BindingSet> &overrides) {
-    if (const auto it = overrides.find(type); it != overrides.end()) {
+  const auto device = m_isKeyboardProfile ? DeviceType::Keyboard : DeviceType::Gamepad;
+  auto set = defaultBindings(type, device);
+  for (const auto &[id, sources] : ShortcutRegistry::instance().defaultsFor(device)) {
+    for (const auto &source : sources) {
+      set[shortcutTarget(id)].push_back({.source = source});
+    }
+  }
+
+  const auto apply = [&](const std::map<platforms::ControllerTypeId, BindingSet> &overrides,
+                         const platforms::ControllerTypeId &from) {
+    if (const auto it = overrides.find(from); it != overrides.end()) {
       for (const auto &[target, bindings] : it->second) {
         set[target] = bindings;
       }
     }
   };
 
-  apply(m_overrides);
+  if (m_globalShortcuts) {
+    apply(m_globalShortcuts->getAllOverrides(), ANY_CONTROLLER);
+  }
+  apply(m_overrides, ANY_CONTROLLER);
+  apply(m_overrides, type);
   if (const auto it = game.empty() ? m_gameOverrides.end() : m_gameOverrides.find(game);
       it != m_gameOverrides.end()) {
-    apply(it->second);
+    apply(it->second, type);
   }
 
   auto shared = std::make_shared<const BindingSet>(std::move(set));
   m_effective[key] = shared;
   return shared;
+}
+
+void GamepadProfile::setGlobalShortcuts(std::shared_ptr<const GamepadProfile> profile) {
+  std::lock_guard lock(m_bindingsMutex);
+  m_globalShortcuts = std::move(profile);
+  m_effective.clear();
+}
+
+void GamepadProfile::globalShortcutsChanged() {
+  std::lock_guard lock(m_bindingsMutex);
+  m_effective.clear();
 }
 
 void GamepadProfile::setBindingsSync(std::function<void(const platforms::ControllerTypeId &, const BindingSet &)> sync) {
@@ -138,7 +152,7 @@ void GamepadProfile::changed(const platforms::ControllerTypeId &type) {
   {
     std::lock_guard lock(m_bindingsMutex);
     // Every game's bindings for this type sit on top of the profile's, so they all go
-    std::erase_if(m_effective, [&](const auto &entry) { return entry.first.second == type; });
+    std::erase_if(m_effective, [&](const auto &entry) { return type == ANY_CONTROLLER || entry.first.second == type; });
     if (const auto it = m_overrides.find(type); it != m_overrides.end()) {
       overrides = it->second;
     }

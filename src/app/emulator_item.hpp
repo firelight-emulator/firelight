@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "audio/audio_manager.hpp"
+#include "emulation/emulator_controller.hpp"
 #include "emulator_item_renderer.hpp"
 #include "libretro/core_configuration.hpp"
 #include "manager_accessor.hpp"
@@ -13,7 +14,8 @@
 
 class EmulatorItem : public QQuickRhiItem,
                      public firelight::ManagerAccessor,
-                     public firelight::ServiceAccessor {
+                     public firelight::ServiceAccessor,
+                     public firelight::emulation::IEmulatorController {
 protected:
   void mouseMoveEvent(QMouseEvent *event) override;
 
@@ -71,6 +73,7 @@ public:
 
   // Emulator state
   bool m_paused = false;
+  bool m_advanceOneFrame = false;
 
   uint m_coreBaseWidth = 0;
   uint m_coreBaseHeight = 0;
@@ -83,9 +86,11 @@ public:
   std::shared_ptr<AudioManager> m_audioManager = nullptr;
   std::shared_ptr<CoreConfiguration> m_coreConfiguration = nullptr;
 
-  [[nodiscard]] bool paused() const;
+  [[nodiscard]] bool paused() const override;
 
-  void setPaused(bool paused);
+  void setPaused(bool paused) override;
+
+  void advanceOneFrame() override;
 
   bool isRewindEnabled() const;
 
@@ -97,9 +102,11 @@ public:
 
   [[nodiscard]] float audioBufferLevel() const;
 
-  Q_INVOKABLE void writeSuspendPoint(int index);
+  Q_INVOKABLE void writeSuspendPoint(int index) override;
 
-  Q_INVOKABLE void loadSuspendPoint(int index);
+  Q_INVOKABLE void loadSuspendPoint(int index) override;
+
+  void exitGame() override;
 
   Q_INVOKABLE void undoLastLoadSuspendPoint();
 
@@ -107,10 +114,10 @@ public:
 
   Q_INVOKABLE void loadRewindPoint(int index);
 
-  [[nodiscard]] float playbackMultiplier() const {
+  [[nodiscard]] float playbackMultiplier() const override {
     return m_playbackMultiplier;
   }
-  void setPlaybackMultiplier(float playbackMultiplier);
+  void setPlaybackMultiplier(float playbackMultiplier) override;
 
   Q_INVOKABLE void incrementPlaybackMultiplier() {
     if (m_playbackMultiplier >= 1) {

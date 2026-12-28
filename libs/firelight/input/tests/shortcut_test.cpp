@@ -3,7 +3,6 @@
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/shortcut_engine.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 
 #include <gtest/gtest.h>
@@ -17,6 +16,18 @@ InputSource btn(const int code, std::vector<int> modifiers = {}) {
   source.code = code;
   source.modifiers = std::move(modifiers);
   return source;
+}
+
+void bind(GamepadProfile &profile, const ShortcutId &id, const std::vector<InputSource> &sources) {
+  std::vector<Binding> bindings;
+  for (const auto &source : sources) {
+    bindings.push_back({.source = source});
+  }
+  profile.setBindings(ANY_CONTROLLER, shortcutTarget(id), bindings);
+}
+
+BindingSet bindingsOf(const IGamepad &pad) {
+  return pad.getProfile() ? *pad.getProfile()->effectiveBindings(ANY_CONTROLLER) : BindingSet{};
 }
 }
 
@@ -36,31 +47,14 @@ protected:
 
   static std::shared_ptr<GamepadProfile> makeProfile() {
     auto profile = std::make_shared<GamepadProfile>(1);
-    profile->setShortcutMapping(std::make_shared<ShortcutMapping>());
     return profile;
   }
 };
 
-TEST_F(ShortcutTest, ShortcutMappingJsonRoundTrip) {
-  ShortcutMapping mapping;
-  const auto combo = btn(GamepadInput::Select, {GamepadInput::LeftTrigger});
-  const auto key = btn(0x20);
-  mapping.setBindings("fast_forward", {combo, key});
-  mapping.setBindings("save_state", {combo});
-
-  ShortcutMapping restored;
-  restored.deserialize(mapping.serialize());
-
-  ASSERT_EQ(restored.getBindings("fast_forward").size(), 2u);
-  EXPECT_EQ(restored.getBindings("fast_forward")[0], combo);
-  EXPECT_EQ(restored.getBindings("save_state").size(), 1u);
-  EXPECT_TRUE(restored.getBindings("nonexistent").empty());
-}
-
 TEST_F(ShortcutTest, PressFiresOnRisingEdgeOnly) {
   addAction("ss", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ss", {btn(GamepadInput::Select)});
+  bind(*profile, "ss", {btn(GamepadInput::Select)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -70,8 +64,8 @@ TEST_F(ShortcutTest, PressFiresOnRisingEdgeOnly) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Select, true);
-  engine.onInput(0, &pad, GamepadInput::Select, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, false);
 
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].id, "ss");
@@ -81,7 +75,7 @@ TEST_F(ShortcutTest, PressFiresOnRisingEdgeOnly) {
 TEST_F(ShortcutTest, HoldFiresStartedAndEnded) {
   addAction("ff", ActivationType::Hold, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ff", {btn(GamepadInput::Start)});
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -91,8 +85,8 @@ TEST_F(ShortcutTest, HoldFiresStartedAndEnded) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Start, true);
-  engine.onInput(0, &pad, GamepadInput::Start, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, false);
 
   ASSERT_EQ(events.size(), 2u);
   EXPECT_EQ(events[0].phase, ShortcutPhase::Started);
@@ -102,7 +96,7 @@ TEST_F(ShortcutTest, HoldFiresStartedAndEnded) {
 TEST_F(ShortcutTest, EveryPressFiresOnEveryDevice) {
   addAction("mute", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("mute", {btn(GamepadInput::Home)});
+  bind(*profile, "mute", {btn(GamepadInput::Home)});
 
   TestGamepad padOne;
   TestGamepad padTwo;
@@ -115,11 +109,11 @@ TEST_F(ShortcutTest, EveryPressFiresOnEveryDevice) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &padOne, GamepadInput::Home, true);
-  engine.onInput(0, &padOne, GamepadInput::Home, false);
-  engine.onInput(1, &padTwo, GamepadInput::Home, true);
-  engine.onInput(1, &padTwo, GamepadInput::Home, false);
-  engine.onInput(0, &padOne, GamepadInput::Home, true);
+  engine.onInput(0, &padOne, bindingsOf(padOne), GamepadInput::Home, true);
+  engine.onInput(0, &padOne, bindingsOf(padOne), GamepadInput::Home, false);
+  engine.onInput(1, &padTwo, bindingsOf(padTwo), GamepadInput::Home, true);
+  engine.onInput(1, &padTwo, bindingsOf(padTwo), GamepadInput::Home, false);
+  engine.onInput(0, &padOne, bindingsOf(padOne), GamepadInput::Home, true);
 
   ASSERT_EQ(events.size(), 3u);
   EXPECT_EQ(events[0].playerIndex, 0);
@@ -133,41 +127,41 @@ TEST_F(ShortcutTest, EveryPressFiresOnEveryDevice) {
 TEST_F(ShortcutTest, ComboWithholdsItsTriggerButABarePressStillReachesTheGame) {
   addAction("save_state", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("save_state", {btn(GamepadInput::EastFace, {GamepadInput::Select})});
+  bind(*profile, "save_state", {btn(GamepadInput::EastFace, {GamepadInput::Select})});
   TestGamepad pad;
   pad.setProfile(profile);
 
   ShortcutEngine engine;
   engine.setContext(ScopeInGame);
 
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   EXPECT_FALSE(pad.isSuppressed(GamepadInput::EastFace));
-  engine.onInput(0, &pad, GamepadInput::EastFace, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, false);
 
-  engine.onInput(0, &pad, GamepadInput::Select, true);
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   EXPECT_TRUE(pad.isSuppressed(GamepadInput::EastFace));
 
   EXPECT_FALSE(pad.isSuppressed(GamepadInput::Select));
 
-  engine.onInput(0, &pad, GamepadInput::Select, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, false);
   EXPECT_TRUE(pad.isSuppressed(GamepadInput::EastFace));
 
-  engine.onInput(0, &pad, GamepadInput::EastFace, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, false);
   EXPECT_FALSE(pad.isSuppressed(GamepadInput::EastFace));
 }
 
 TEST_F(ShortcutTest, LeavingGameplayDropsEveryMask) {
   addAction("screenshot", ActivationType::Press, ScopeAlways);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("screenshot", {btn(GamepadInput::WestFace, {GamepadInput::Select})});
+  bind(*profile, "screenshot", {btn(GamepadInput::WestFace, {GamepadInput::Select})});
   TestGamepad pad;
   pad.setProfile(profile);
 
   ShortcutEngine engine;
   engine.setContext(ScopeInGame);
-  engine.onInput(0, &pad, GamepadInput::Select, true);
-  engine.onInput(0, &pad, GamepadInput::WestFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::WestFace, true);
   ASSERT_TRUE(pad.isSuppressed(GamepadInput::WestFace));
 
   engine.setContext(ScopeInMenu);
@@ -177,14 +171,14 @@ TEST_F(ShortcutTest, LeavingGameplayDropsEveryMask) {
 TEST_F(ShortcutTest, ForgettingADeviceDropsItsMasks) {
   addAction("pause", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("pause", {btn(GamepadInput::SouthFace, {GamepadInput::Select})});
+  bind(*profile, "pause", {btn(GamepadInput::SouthFace, {GamepadInput::Select})});
   TestGamepad pad;
   pad.setProfile(profile);
 
   ShortcutEngine engine;
   engine.setContext(ScopeInGame);
-  engine.onInput(0, &pad, GamepadInput::Select, true);
-  engine.onInput(0, &pad, GamepadInput::SouthFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::SouthFace, true);
   ASSERT_TRUE(pad.isSuppressed(GamepadInput::SouthFace));
 
   engine.forgetDevice(&pad);
@@ -195,8 +189,8 @@ TEST_F(ShortcutTest, HotkeysOffSilencesEverythingButTheWayBack) {
   addAction("save_state", ActivationType::Press, ScopeInGame);
   addAction(TOGGLE_HOTKEYS_ID, ActivationType::Press, ScopeAlways);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("save_state", {btn(GamepadInput::EastFace)});
-  profile->getShortcutMapping()->setBindings(TOGGLE_HOTKEYS_ID, {btn(GamepadInput::Home)});
+  bind(*profile, "save_state", {btn(GamepadInput::EastFace)});
+  bind(*profile, TOGGLE_HOTKEYS_ID, {btn(GamepadInput::Home)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -207,33 +201,33 @@ TEST_F(ShortcutTest, HotkeysOffSilencesEverythingButTheWayBack) {
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
   EXPECT_TRUE(engine.hotkeysEnabled(&pad));
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   EXPECT_EQ(events.size(), 1u);
-  engine.onInput(0, &pad, GamepadInput::EastFace, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, false);
 
-  engine.onInput(0, &pad, GamepadInput::Home, true);
-  engine.onInput(0, &pad, GamepadInput::Home, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Home, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Home, false);
   EXPECT_FALSE(engine.hotkeysEnabled(&pad));
 
   events.clear();
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   EXPECT_TRUE(events.empty());
   EXPECT_FALSE(pad.isSuppressed(GamepadInput::EastFace));
-  engine.onInput(0, &pad, GamepadInput::EastFace, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, false);
 
-  engine.onInput(0, &pad, GamepadInput::Home, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Home, true);
   EXPECT_TRUE(engine.hotkeysEnabled(&pad));
-  engine.onInput(0, &pad, GamepadInput::Home, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Home, false);
 
   events.clear();
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   EXPECT_EQ(events.size(), 1u) << "hotkeys come back on";
 }
 
 TEST_F(ShortcutTest, HotkeysOffAppliesOnlyToTheDeviceThatDidIt) {
   addAction("save_state", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("save_state", {btn(GamepadInput::EastFace)});
+  bind(*profile, "save_state", {btn(GamepadInput::EastFace)});
   TestGamepad padOne;
   TestGamepad padTwo;
   padOne.setProfile(profile);
@@ -249,10 +243,10 @@ TEST_F(ShortcutTest, HotkeysOffAppliesOnlyToTheDeviceThatDidIt) {
   EXPECT_FALSE(engine.hotkeysEnabled(&padOne));
   EXPECT_TRUE(engine.hotkeysEnabled(&padTwo));
 
-  engine.onInput(0, &padOne, GamepadInput::EastFace, true);
+  engine.onInput(0, &padOne, bindingsOf(padOne), GamepadInput::EastFace, true);
   EXPECT_TRUE(events.empty());
 
-  engine.onInput(1, &padTwo, GamepadInput::EastFace, true);
+  engine.onInput(1, &padTwo, bindingsOf(padTwo), GamepadInput::EastFace, true);
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].playerIndex, 1);
 }
@@ -260,14 +254,14 @@ TEST_F(ShortcutTest, HotkeysOffAppliesOnlyToTheDeviceThatDidIt) {
 TEST_F(ShortcutTest, TurningHotkeysOffHandsBackAnythingWithheld) {
   addAction("save_state", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("save_state", {btn(GamepadInput::EastFace, {GamepadInput::Select})});
+  bind(*profile, "save_state", {btn(GamepadInput::EastFace, {GamepadInput::Select})});
   TestGamepad pad;
   pad.setProfile(profile);
 
   ShortcutEngine engine;
   engine.setContext(ScopeInGame);
-  engine.onInput(0, &pad, GamepadInput::Select, true);
-  engine.onInput(0, &pad, GamepadInput::EastFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::EastFace, true);
   ASSERT_TRUE(pad.isSuppressed(GamepadInput::EastFace));
 
   engine.setHotkeysEnabled(&pad, false);
@@ -277,7 +271,7 @@ TEST_F(ShortcutTest, TurningHotkeysOffHandsBackAnythingWithheld) {
 TEST_F(ShortcutTest, ScopeGatesActivation) {
   addAction("menu_only", ActivationType::Press, ScopeInMenu);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("menu_only", {btn(GamepadInput::WestFace)});
+  bind(*profile, "menu_only", {btn(GamepadInput::WestFace)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -287,12 +281,12 @@ TEST_F(ShortcutTest, ScopeGatesActivation) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::WestFace, true);
-  engine.onInput(0, &pad, GamepadInput::WestFace, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::WestFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::WestFace, false);
   EXPECT_TRUE(events.empty());
 
   engine.setContext(ScopeInMenu);
-  engine.onInput(0, &pad, GamepadInput::WestFace, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::WestFace, true);
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].id, "menu_only");
 }
@@ -300,7 +294,7 @@ TEST_F(ShortcutTest, ScopeGatesActivation) {
 TEST_F(ShortcutTest, ComboRequiresModifierHeld) {
   addAction("ff", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ff", {btn(GamepadInput::Start, {GamepadInput::LeftTrigger})});
+  bind(*profile, "ff", {btn(GamepadInput::Start, {GamepadInput::LeftTrigger})});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -310,35 +304,20 @@ TEST_F(ShortcutTest, ComboRequiresModifierHeld) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
   EXPECT_TRUE(events.empty());
-  engine.onInput(0, &pad, GamepadInput::Start, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, false);
 
-  engine.onInput(0, &pad, GamepadInput::LeftTrigger, true);
-  engine.onInput(0, &pad, GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::LeftTrigger, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].id, "ff");
-}
-
-TEST_F(ShortcutTest, ShortcutMappingAddRemoveSet) {
-  ShortcutMapping mapping;
-  mapping.addBinding("ff", btn(GamepadInput::Start));
-  mapping.addBinding("ff", btn(GamepadInput::Select));
-  ASSERT_EQ(mapping.getBindings("ff").size(), 2u);
-
-  mapping.removeBinding("ff", 0);
-  ASSERT_EQ(mapping.getBindings("ff").size(), 1u);
-  EXPECT_EQ(mapping.getBindings("ff").front().code, GamepadInput::Select);
-
-  mapping.setBindings("ff", {});
-  EXPECT_TRUE(mapping.getBindings("ff").empty());
-  EXPECT_TRUE(mapping.getAll().empty());
 }
 
 TEST_F(ShortcutTest, AlternateSourcesEitherFires) {
   addAction("ss", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ss", {btn(GamepadInput::Select), btn(GamepadInput::Start)});
+  bind(*profile, "ss", {btn(GamepadInput::Select), btn(GamepadInput::Start)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -348,7 +327,7 @@ TEST_F(ShortcutTest, AlternateSourcesEitherFires) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].id, "ss");
 }
@@ -356,7 +335,7 @@ TEST_F(ShortcutTest, AlternateSourcesEitherFires) {
 TEST_F(ShortcutTest, HoldEndsEvenAfterScopeChange) {
   addAction("ff", ActivationType::Hold, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ff", {btn(GamepadInput::Start)});
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -366,9 +345,9 @@ TEST_F(ShortcutTest, HoldEndsEvenAfterScopeChange) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
   engine.setContext(ScopeInMenu);
-  engine.onInput(0, &pad, GamepadInput::Start, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, false);
 
   ASSERT_EQ(events.size(), 2u);
   EXPECT_EQ(events[0].phase, ShortcutPhase::Started);
@@ -378,7 +357,7 @@ TEST_F(ShortcutTest, HoldEndsEvenAfterScopeChange) {
 TEST_F(ShortcutTest, ForgetDeviceResetsHoldState) {
   addAction("ff", ActivationType::Hold, ScopeInGame);
   auto profile = makeProfile();
-  profile->getShortcutMapping()->setBindings("ff", {btn(GamepadInput::Start)});
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
   TestGamepad pad;
   pad.setProfile(profile);
 
@@ -388,12 +367,32 @@ TEST_F(ShortcutTest, ForgetDeviceResetsHoldState) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  engine.onInput(0, &pad, GamepadInput::Start, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
   engine.forgetDevice(&pad);
-  engine.onInput(0, &pad, GamepadInput::Start, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, false);
 
   ASSERT_EQ(events.size(), 1u);
   EXPECT_EQ(events[0].phase, ShortcutPhase::Started);
+}
+
+TEST_F(ShortcutTest, AHeldShortcutEndsAfterItIsUnbound) {
+  addAction("ff", ActivationType::Hold, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, true);
+  engine.onInput(0, &pad, {}, GamepadInput::Start, false);
+
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[1].phase, ShortcutPhase::Ended);
 }
 
 TEST_F(ShortcutTest, NullProfileIsSafe) {
@@ -405,7 +404,7 @@ TEST_F(ShortcutTest, NullProfileIsSafe) {
   const auto conn =
       EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
 
-  EXPECT_NO_THROW(engine.onInput(0, &pad, GamepadInput::Select, true));
+  EXPECT_NO_THROW(engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true));
   EXPECT_TRUE(events.empty());
 }
 

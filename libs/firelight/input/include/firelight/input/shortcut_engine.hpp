@@ -13,7 +13,7 @@ public:
   void setContext(int scope);
   [[nodiscard]] int context() const;
 
-  void onInput(int playerIndex, IGamepad *device, int code, bool pressed);
+  void onInput(int playerIndex, IGamepad *device, const BindingSet &bindings, int code, bool pressed);
 
   void forgetDevice(IGamepad *device);
 

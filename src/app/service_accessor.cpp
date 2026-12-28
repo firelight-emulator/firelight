@@ -12,6 +12,7 @@ const controls::LayoutRegistry *ServiceAccessor::s_layoutRegistry;
 settings::SettingsService *ServiceAccessor::s_settingsService;
 achievements::IAchievementService *ServiceAccessor::s_achievementService;
 library::IUserLibrary *ServiceAccessor::s_libraryService;
+emulation::ShortcutActions *ServiceAccessor::s_shortcutActions;
 
 void ServiceAccessor::setGameImageProvider(gui::GameImageProvider *provider) {
   s_gameImageProvider = provider;
@@ -36,6 +37,7 @@ void ServiceAccessor::setAchievementService(
   s_achievementService = service;
 }
 void ServiceAccessor::setLibraryService(library::IUserLibrary *service) { s_libraryService = service; }
+void ServiceAccessor::setShortcutActions(emulation::ShortcutActions *actions) { s_shortcutActions = actions; }
 
 gui::GameImageProvider *ServiceAccessor::getGameImageProvider() {
   return s_gameImageProvider;
@@ -61,4 +63,5 @@ achievements::IAchievementService *ServiceAccessor::getAchievementService() {
 library::IUserLibrary *ServiceAccessor::getLibraryService() {
   return s_libraryService;
 }
+emulation::ShortcutActions *ServiceAccessor::getShortcutActions() { return s_shortcutActions; }
 } // namespace firelight

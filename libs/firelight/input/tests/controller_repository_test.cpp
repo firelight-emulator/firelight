@@ -1,5 +1,4 @@
 #include <firelight/input/key.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 
@@ -27,21 +26,30 @@ std::string tempDbPath() {
 }
 } // namespace
 
+static std::vector<InputSource> shortcut(const GamepadProfile &profile, const ShortcutId &id) {
+  std::vector<InputSource> sources;
+  const auto set = profile.effectiveBindings(ANY_CONTROLLER);
+  if (const auto it = set->find(shortcutTarget(id)); it != set->end()) {
+    for (const auto &binding : it->second) {
+      sources.push_back(binding.source);
+    }
+  }
+  return sources;
+}
+
 class ControllerRepositoryTest : public testing::Test {
 protected:
   void TearDown() override { ShortcutRegistry::instance().clear(); }
 
-  static void loadPresets() {
+  static void loadDefaults() {
     ShortcutRegistry::instance().loadFromString(R"({
-      "defaultPreset": "firelight",
       "actions": [{"id": "fast_forward"}, {"id": "save_state"},
                   {"id": "open_quick_menu"}],
-      "presets": [
-        {"id": "firelight",
-         "gamepad": {"fast_forward": ["Select+RightTrigger"],
-                     "open_quick_menu": ["Select+R3", "Select+Start"]},
-         "keyboard": {"save_state": ["F1"]}}
-      ]
+      "defaults": {
+        "gamepad": {"fast_forward": ["Select+RightTrigger"],
+                    "open_quick_menu": ["Select+R3", "Select+Start"]},
+        "keyboard": {"save_state": ["F1"]}
+      }
     })");
   }
 
@@ -64,38 +72,74 @@ TEST_F(ControllerRepositoryTest, CreateAndListProfiles) {
   EXPECT_EQ(found, 2);
 }
 
-TEST_F(ControllerRepositoryTest, NewProfileIsSeededFromTheDefaultPreset) {
-  loadPresets();
+TEST_F(ControllerRepositoryTest, NewProfileUsesTheDefaults) {
+  loadDefaults();
 
   const auto pad = m_repo.createProfile("SeededPad", DeviceType::Gamepad);
   ASSERT_TRUE(pad);
-  EXPECT_EQ(pad->getPresetId(), "firelight");
   EXPECT_FALSE(pad->isKeyboardProfile());
 
-  const auto &sources = pad->getShortcutMapping()->getBindings("fast_forward");
+  const auto sources = shortcut(*pad, "fast_forward");
   ASSERT_EQ(sources.size(), 1u);
   EXPECT_EQ(sources[0].code, GamepadInput::RightTrigger);
   ASSERT_EQ(sources[0].modifiers.size(), 1u);
   EXPECT_EQ(sources[0].modifiers[0], GamepadInput::Select);
 
-  EXPECT_EQ(pad->getShortcutMapping()->getBindings("open_quick_menu").size(), 2u);
+  EXPECT_EQ(shortcut(*pad, "open_quick_menu").size(), 2u);
 
-  EXPECT_TRUE(pad->getShortcutMapping()->getBindings("save_state").empty());
+  EXPECT_TRUE(shortcut(*pad, "save_state").empty());
 }
 
-TEST_F(ControllerRepositoryTest, KeyboardProfileIsSeededFromTheKeyboardTable) {
-  loadPresets();
+TEST_F(ControllerRepositoryTest, KeyboardProfileUsesTheKeyboardDefaults) {
+  loadDefaults();
 
   const auto keyboard = m_repo.createProfile("SeededKeys", DeviceType::Keyboard);
   ASSERT_TRUE(keyboard);
   EXPECT_TRUE(keyboard->isKeyboardProfile());
 
-  const auto &sources = keyboard->getShortcutMapping()->getBindings("save_state");
+  const auto sources = shortcut(*keyboard, "save_state");
   ASSERT_EQ(sources.size(), 1u);
   EXPECT_EQ(sources[0].code, static_cast<int>(Key::F1));
   EXPECT_EQ(sources[0].type, SourceType::Key);
 
-  EXPECT_TRUE(keyboard->getShortcutMapping()->getBindings("fast_forward").empty());
+  EXPECT_TRUE(shortcut(*keyboard, "fast_forward").empty());
+}
+
+TEST_F(ControllerRepositoryTest, GlobalShortcutsApplyUntilAProfileChangesThem) {
+  loadDefaults();
+  const auto global = m_repo.getGlobalShortcutsProfile(DeviceType::Gamepad);
+  ASSERT_TRUE(global);
+  const auto first = m_repo.createProfile("First");
+  const auto second = m_repo.createProfile("Second");
+  const auto keyboard = m_repo.createProfile("Keys", DeviceType::Keyboard);
+  const auto target = shortcutTarget("fast_forward");
+  EXPECT_EQ(shortcut(*first, "fast_forward").at(0).code, RightTrigger);
+
+  second->setBindings(ANY_CONTROLLER, target, {pad(WestFace)});
+  global->setBindings(ANY_CONTROLLER, target, {pad(EastFace)});
+  EXPECT_EQ(shortcut(*first, "fast_forward").at(0).code, EastFace);
+  EXPECT_EQ(first->effectiveBindings(N64)->at(target).at(0).source.code, EastFace);
+  EXPECT_EQ(shortcut(*second, "fast_forward").at(0).code, WestFace);
+  EXPECT_TRUE(shortcut(*keyboard, "fast_forward").empty());
+  EXPECT_TRUE(first->getAllOverrides().empty());
+
+  second->resetBinding(ANY_CONTROLLER, target);
+  EXPECT_EQ(shortcut(*second, "fast_forward").at(0).code, EastFace);
+
+  global->resetBinding(ANY_CONTROLLER, target);
+  EXPECT_EQ(shortcut(*first, "fast_forward").at(0).code, RightTrigger);
+}
+
+TEST_F(ControllerRepositoryTest, TheGlobalProfilesAreHiddenAndStay) {
+  const auto pads = m_repo.getGlobalShortcutsProfile(DeviceType::Gamepad);
+  const auto keys = m_repo.getGlobalShortcutsProfile(DeviceType::Keyboard);
+  ASSERT_TRUE(pads && keys);
+  EXPECT_NE(pads->getId(), keys->getId());
+  EXPECT_TRUE(keys->isKeyboardProfile());
+
+  EXPECT_TRUE(m_repo.listProfiles().empty());
+  EXPECT_FALSE(m_repo.deleteProfile(pads->getId()));
+  EXPECT_EQ(m_repo.getGlobalShortcutsProfile(DeviceType::Gamepad), pads);
 }
 
 TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
@@ -106,13 +150,11 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
   const auto dbPath = (fs::temp_directory_path() / ("fl_controllers_test_" + unique + ".db")).string();
 
   ShortcutRegistry::instance().loadFromString(R"({
-    "defaultPreset": "firelight",
     "actions": [{"id": "fast_forward"}, {"id": "save_state"}, {"id": "open_quick_menu"}],
-    "presets": [
-      {"id": "firelight",
-       "gamepad": {"fast_forward": ["Select+RightTrigger"], "open_quick_menu": ["Select+R3", "Select+Start"]},
-       "keyboard": {"save_state": ["F1"]}}
-    ]
+    "defaults": {
+      "gamepad": {"fast_forward": ["Select+RightTrigger"], "open_quick_menu": ["Select+R3", "Select+Start"]},
+      "keyboard": {"save_state": ["F1"]}
+    }
   })");
 
   int keyboardId = -1;
@@ -133,12 +175,11 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
     const auto loadedKeyboard = reopened.getProfile(keyboardId);
     ASSERT_TRUE(loadedKeyboard);
     EXPECT_TRUE(loadedKeyboard->isKeyboardProfile());
-    EXPECT_EQ(loadedKeyboard->getPresetId(), "firelight");
 
     const auto loadedPad = reopened.getProfile(padId);
     ASSERT_TRUE(loadedPad);
     EXPECT_FALSE(loadedPad->isKeyboardProfile());
-    EXPECT_EQ(loadedPad->getShortcutMapping()->getBindings("fast_forward").size(), 1u);
+    EXPECT_EQ(shortcut(*loadedPad, "fast_forward").size(), 1u);
   }
 
   ShortcutRegistry::instance().clear();
@@ -146,10 +187,10 @@ TEST(ControllerRepositoryFileTest, PersistedProfileStateIsReadBack) {
   fs::remove(dbPath, ec);
 }
 
-TEST_F(ControllerRepositoryTest, ProfileWithNoPresetCatalogStartsUnbound) {
+TEST_F(ControllerRepositoryTest, ProfileWithNoDefaultsStartsUnbound) {
   const auto profile = m_repo.createProfile("Bare", DeviceType::Gamepad);
   ASSERT_TRUE(profile);
-  EXPECT_TRUE(profile->getShortcutMapping()->getBindings("fast_forward").empty());
+  EXPECT_TRUE(shortcut(*profile, "fast_forward").empty());
 }
 
 TEST_F(ControllerRepositoryTest, SetProfileAnalogSettingsPersistsToProfile) {
@@ -455,12 +496,69 @@ TEST(ControllerRepositoryFileTest, GameBindingsFromBeforeProfilesOwnedThemAreDro
 
   {
     SQLite::Database db(dbPath);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 5);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 8);
     SQLite::Statement rows(db, "SELECT profile_id, content_hash FROM game_bindings;");
     ASSERT_TRUE(rows.executeStep());
     EXPECT_EQ(rows.getColumn(0).getInt(), id);
     EXPECT_EQ(rows.getColumn(1).getString(), "mario");
     EXPECT_FALSE(rows.executeStep()); // zelda's row went with the old table
+  }
+
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, OnlyChangedShortcutsAreSaved) {
+  const auto dbPath = tempDbPath();
+  ShortcutRegistry::instance().loadFromString(R"({
+    "actions": [{"id": "fast_forward"}, {"id": "save_state"}],
+    "defaults": {"gamepad": {"fast_forward": ["RightTrigger"], "save_state": ["L3"]}}
+  })");
+
+  int id = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("Pad");
+    ASSERT_TRUE(profile);
+    id = profile->getId();
+    profile->setBindings(ANY_CONTROLLER, shortcutTarget("save_state"), {pad(EastFace)});
+  }
+
+  ShortcutRegistry::instance().loadFromString(R"({
+    "actions": [{"id": "fast_forward"}, {"id": "save_state"}],
+    "defaults": {"gamepad": {"fast_forward": ["LeftTrigger"], "save_state": ["R3"]}}
+  })");
+
+  {
+    SqliteControllerRepository reopened(dbPath);
+    const auto profile = reopened.getProfile(id);
+    ASSERT_TRUE(profile);
+    EXPECT_EQ(shortcut(*profile, "save_state").at(0).code, EastFace);
+    EXPECT_EQ(shortcut(*profile, "fast_forward").at(0).code, LeftTrigger);
+  }
+
+  ShortcutRegistry::instance().clear();
+  std::error_code ec;
+  std::filesystem::remove(dbPath, ec);
+}
+
+TEST(ControllerRepositoryFileTest, GlobalShortcutsAreSaved) {
+  const auto dbPath = tempDbPath();
+  int id = -1;
+  {
+    SqliteControllerRepository repo(dbPath);
+    const auto profile = repo.createProfile("Pad");
+    ASSERT_TRUE(profile);
+    id = profile->getId();
+    repo.getGlobalShortcutsProfile(DeviceType::Gamepad)
+        ->setBindings(ANY_CONTROLLER, shortcutTarget("save_state"), {pad(EastFace)});
+  }
+
+  {
+    SqliteControllerRepository reopened(dbPath);
+    const auto profile = reopened.getProfile(id);
+    ASSERT_TRUE(profile);
+    EXPECT_EQ(shortcut(*profile, "save_state").at(0).code, EastFace);
   }
 
   std::error_code ec;
@@ -528,10 +626,13 @@ TEST(ControllerRepositoryFileTest, OpeningAnOldDatabaseDropsItsMappingsAndGameOv
 
   {
     SQLite::Database db(dbPath, SQLite::OPEN_READONLY);
-    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 5);
+    EXPECT_EQ(db.execAndGet("PRAGMA user_version").getInt(), 8);
     EXPECT_FALSE(db.tableExists("mappings"));
     EXPECT_TRUE(db.tableExists("bindings"));
     EXPECT_FALSE(db.tableExists("game_overrides"));
+    EXPECT_FALSE(db.tableExists("shortcuts"));
+    EXPECT_EQ(db.execAndGet("SELECT COUNT(*) FROM pragma_table_info('profiles') WHERE name = 'preset_id';").getInt(),
+              0);
     EXPECT_TRUE(db.tableExists("game_bindings"));
   }
 

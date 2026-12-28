@@ -26,8 +26,8 @@ InputServiceImpl::InputServiceImpl(const controls::LayoutRegistry &layouts,
 
         if (keyboard) {
           setKey(keyboard->getInstanceId(), event.key, event.pressed);
-          m_shortcutEngine.onInput(keyboard->getPlayerIndex(), keyboard.get(), static_cast<int>(event.key),
-                                   event.pressed);
+          m_shortcutEngine.onInput(keyboard->getPlayerIndex(), keyboard.get(), *currentBindings(*keyboard),
+                                   static_cast<int>(event.key), event.pressed);
         }
       });
 }
@@ -82,6 +82,11 @@ bool InputServiceImpl::renameProfile(const int profileId, std::string name) {
 bool InputServiceImpl::isKeyboardProfile(const int profileId) {
   const auto profile = m_gamepadRepository.getProfile(profileId);
   return profile && profile->isKeyboardProfile();
+}
+
+int InputServiceImpl::getGlobalShortcutsProfileId(const DeviceType device) {
+  const auto profile = m_gamepadRepository.getGlobalShortcutsProfile(device);
+  return profile ? profile->getId() : -1;
 }
 
 std::vector<Binding> InputServiceImpl::getBindings(const int profileId, const platforms::ControllerTypeId &type,
@@ -140,6 +145,20 @@ void InputServiceImpl::resetGameBinding(const int profileId, const std::string &
   if (const auto profile = m_gamepadRepository.getProfile(profileId)) {
     profile->resetGameBinding(contentHash, type, target);
   }
+}
+
+std::shared_ptr<const BindingSet> InputServiceImpl::currentBindings(const IGamepad &gamepad) const {
+  const auto profile = gamepad.getProfile();
+  if (!profile) {
+    return std::make_shared<const BindingSet>();
+  }
+
+  const auto setup = m_portSetupSource.getCurrent();
+  const auto port = static_cast<std::size_t>(gamepad.getPlayerIndex());
+  const auto type = setup && port < setup->ports.size() ? setup->ports[port].type : std::nullopt;
+
+  std::shared_lock lock(m_devicesMutex);
+  return profile->effectiveBindings(type.value_or(ANY_CONTROLLER), m_gameHash);
 }
 
 void InputServiceImpl::forEachGamepadUsingProfile(const int profileId, const std::function<void(IGamepad &)> &apply) {
@@ -389,7 +408,7 @@ void InputServiceImpl::setInput(const int instanceId, const GamepadInput input, 
     return;
   }
 
-  m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), input, pressed);
+  m_shortcutEngine.onInput(gamepad->getPlayerIndex(), gamepad.get(), *currentBindings(*gamepad), input, pressed);
 
   EventDispatcher::instance().publish(GamepadInputEvent{
       .gamepad = gamepad.get(),
@@ -584,6 +603,8 @@ void InputServiceImpl::poll() {
       auto bindings = profile ? profile->effectiveBindings(*type, m_gameHash)
                               : std::make_shared<const BindingSet>(defaultBindings(*type, gamepad->getDeviceType()));
       auto state = getDeviceState(gamepad->getInstanceId());
+      std::erase_if(state.inputValues, [&](const auto &entry) { return gamepad->isSuppressed(entry.first); });
+      std::erase_if(state.pressedKeys, [&](const Key key) { return gamepad->isSuppressed(static_cast<int>(key)); });
       shapeSticks(state, profile ? profile->getDefaultAnalogSettings() : AnalogSettings{});
       devices[index] = {gamepad->getInstanceId(), std::move(state), std::move(bindings)};
     }

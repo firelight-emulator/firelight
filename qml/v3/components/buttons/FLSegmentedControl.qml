@@ -39,7 +39,7 @@ Button {
                 control.activated(control.segments[newIndex].value);
                 event.accepted = true;
             }
-        } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Select) {
             let next = _selectedIndex + 1;
             if (next === control.segments.length) {
                 next = 0;

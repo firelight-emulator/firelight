@@ -3,6 +3,7 @@
 #include <firelight/input/binding.hpp>
 #include <firelight/input/igamepad.hpp>
 #include <firelight/input/key.hpp>
+#include <firelight/input/shortcut_action.hpp>
 
 #include <cstdint>
 #include <map>
@@ -84,6 +85,8 @@ public:
   [[nodiscard]] virtual std::string getProfileName(int profileId) = 0;
   virtual bool renameProfile(int profileId, std::string name) = 0;
   [[nodiscard]] virtual bool isKeyboardProfile(int profileId) = 0;
+
+  [[nodiscard]] virtual int getGlobalShortcutsProfileId(DeviceType device) = 0;
 
   [[nodiscard]] virtual std::vector<Binding> getBindings(int profileId, const platforms::ControllerTypeId &type,
                                                          const BindTarget &target) = 0;

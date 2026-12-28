@@ -169,6 +169,7 @@ private:
   unsigned m_screenRotation = 0;
 
   bool m_paused = false;
+  bool m_advanceOneFrame = false;
 
   uint m_coreBaseWidth = 0;
   uint m_coreBaseHeight = 0;

@@ -105,6 +105,14 @@ FocusScope {
     }
 
     Connections {
+        target: ShortcutDispatcher
+
+        function onOpenQuickMenuRequested() {
+            root.openQuickMenu();
+        }
+    }
+
+    Connections {
         target: EmulationService
 
         function onGameLoadStarted() {

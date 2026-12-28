@@ -24,29 +24,19 @@ public:
 
   [[nodiscard]] bool getOnlyPlayerOneCanNavigateMenus() const;
 
-  // TODO
-  /**
-   * Whether gamepad input from the given player slot is forwarded to the window as navigation keys. Player 1 and input
-   * with no slot behind it always are
-   */
   [[nodiscard]] bool isAllowedToNavigateMenus(int playerIndex) const;
 
   QVariantMap getCurrentGamepadButtonIcons() const;
 
   [[nodiscard]] int getCurrentGamepadType() const;
 
-  // Switches shortcut scope between in-game and menu contexts (driven by the UI)
   Q_INVOKABLE void setShortcutsInGame(bool inGame);
 
   Q_INVOKABLE void swapGamepads(int firstIndex, int secondIndex);
 
   Q_INVOKABLE void moveGamepad(int from, int to);
 
-  // Whether the Steam client is running. Steam reads gamepads globally through
-  // its own filter driver, and its "Guide button focuses Steam" option fires
-  // even for games it didn't launch — nothing in this process can pre-empt it,
-  // so the Controllers page warns instead. Asked on demand rather than exposed
-  // as a property: Steam can come and go, and a cached answer would be a lie
+  /// Steam can start or quit at any time, so don't cache this
   [[nodiscard]] Q_INVOKABLE bool isSteamRunning() const;
 signals:
   void onlyPlayerOneCanNavigateMenusChanged();
@@ -61,12 +51,12 @@ private:
   input::InputService *m_inputService;
 
   std::atomic<bool> m_onlyPlayerOneCanNavigateMenus{false};
+  std::atomic<bool> m_shortcutsInGame{false};
 
   settings::SettingWatcher m_onlyPlayerOneCanNavigateMenusWatcher;
 
   ScopedConnection gamepadInputConnection;
 
-  // Auto-repeat functionality
   struct AutoRepeatState {
     std::chrono::steady_clock::time_point pressTime;
     std::chrono::steady_clock::time_point lastRepeatTime;
@@ -78,16 +68,14 @@ private:
   GamepadType m_currentGamepadType = KEYBOARD;
   QVariantMap m_currentGamepadButtonIcons;
 
-  // Keyed by device instance id and input
+  // Keyed by instance id, not player index
   std::map<std::pair<int, input::GamepadInput>, AutoRepeatState> m_autoRepeatStates;
 
   QTimer *m_autoRepeatTimer;
 
-  // Auto-repeat configuration (in milliseconds)
   static constexpr std::chrono::milliseconds AUTO_REPEAT_INITIAL_DELAY{500};
   static constexpr std::chrono::milliseconds AUTO_REPEAT_INTERVAL{30};
 
-  // Auto-repeat helper methods
   void startAutoRepeat(int instanceId, int playerIndex, input::GamepadInput input);
   void stopAutoRepeat(int instanceId, input::GamepadInput input);
   void processAutoRepeat();

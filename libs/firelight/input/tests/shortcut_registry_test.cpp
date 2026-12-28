@@ -22,11 +22,11 @@ protected:
 
 TEST_F(ShortcutRegistryTest, RegisterAndGet) {
   auto &registry = ShortcutRegistry::instance();
-  registry.registerAction(make("save_state", "Save state", "Save States"));
+  registry.registerAction(make("save_state", "Create suspend point", "Suspend Points"));
 
   const auto *action = registry.getAction("save_state");
   ASSERT_NE(action, nullptr);
-  EXPECT_EQ(action->displayName, "Save state");
+  EXPECT_EQ(action->displayName, "Create suspend point");
   EXPECT_EQ(registry.getAction("does_not_exist"), nullptr);
 }
 
@@ -77,21 +77,19 @@ TEST_F(ShortcutRegistryTest, RejectsNamesTheDeviceDoesNotHave) {
   EXPECT_FALSE(parseInputSource("Nope+R3", DeviceType::Gamepad).has_value());
 }
 
-TEST_F(ShortcutRegistryTest, LoadsActionsAndPresets) {
+TEST_F(ShortcutRegistryTest, LoadsActionsAndDefaults) {
   auto &registry = ShortcutRegistry::instance();
   ASSERT_TRUE(registry.loadFromString(R"({
-    "defaultPreset": "mine",
     "actions": [
       {"id": "fast_forward", "label": "Fast forward", "category": "Speed",
        "activation": "hold", "scope": "in-game"},
       {"id": "screenshot", "label": "Screenshot", "category": "System",
        "activation": "press", "scope": "always"}
     ],
-    "presets": [
-      {"id": "mine", "label": "Mine",
-       "gamepad": {"fast_forward": ["Select+RightTrigger", "Select+R3"]},
-       "keyboard": {"screenshot": ["F12"]}}
-    ]
+    "defaults": {
+      "gamepad": {"fast_forward": ["Select+RightTrigger", "Select+R3"]},
+      "keyboard": {"screenshot": ["F12"]}
+    }
   })"));
 
   const auto *action = registry.getAction("fast_forward");
@@ -100,18 +98,13 @@ TEST_F(ShortcutRegistryTest, LoadsActionsAndPresets) {
   EXPECT_EQ(action->scope, ScopeInGame);
   EXPECT_EQ(registry.getAction("screenshot")->scope, ScopeAlways);
 
-  EXPECT_EQ(registry.defaultPresetId(), "mine");
-  const auto *preset = registry.findPreset("mine");
-  ASSERT_NE(preset, nullptr);
-  EXPECT_TRUE(preset->appliesTo(DeviceType::Gamepad));
-  EXPECT_TRUE(preset->appliesTo(DeviceType::Keyboard));
-
-  const auto &sources = preset->sourcesFor(DeviceType::Gamepad, "fast_forward");
+  const auto &sources = registry.defaultsFor(DeviceType::Gamepad).at("fast_forward");
   ASSERT_EQ(sources.size(), 2u);
   EXPECT_EQ(sources[0].code, GamepadInput::RightTrigger);
   EXPECT_EQ(sources[1].code, GamepadInput::R3);
 
-  EXPECT_TRUE(preset->sourcesFor(DeviceType::Gamepad, "screenshot").empty());
+  EXPECT_FALSE(registry.defaultsFor(DeviceType::Gamepad).contains("screenshot"));
+  EXPECT_TRUE(registry.defaultsFor(DeviceType::Keyboard).contains("screenshot"));
   EXPECT_TRUE(registry.validate().empty());
 }
 
@@ -123,7 +116,7 @@ TEST_F(ShortcutRegistryTest, RefusesAFileItCannotHonor) {
   EXPECT_FALSE(registry.loadFromString(R"({"actions": [{"label": "no id"}]})"));
   EXPECT_FALSE(registry.loadFromString(R"({
     "actions": [{"id": "a"}],
-    "presets": [{"id": "p", "gamepad": {"a": ["F1"]}}]
+    "defaults": {"gamepad": {"a": ["F1"]}}
   })"));
 }
 
@@ -131,31 +124,25 @@ TEST_F(ShortcutRegistryTest, ValidateReportsWhatWouldSilentlyNotFire) {
   auto &registry = ShortcutRegistry::instance();
 
   ASSERT_TRUE(registry.loadFromString(R"({
-    "defaultPreset": "p",
     "actions": [{"id": "real"}],
-    "presets": [{"id": "p", "gamepad": {"typo": ["Select+R3"]}}]
+    "defaults": {"gamepad": {"typo": ["Select+R3"]}}
   })"));
   auto problems = registry.validate();
   ASSERT_EQ(problems.size(), 1u);
   EXPECT_NE(problems[0].find("typo"), std::string::npos);
 
   ASSERT_TRUE(registry.loadFromString(R"({
-    "defaultPreset": "p",
     "actions": [{"id": "real"}],
-    "presets": [{"id": "p", "keyboard": {"real": ["Z"]}}]
+    "defaults": {"keyboard": {"real": ["Z"]}}
   })"));
   problems = registry.validate();
   ASSERT_EQ(problems.size(), 1u);
   EXPECT_NE(problems[0].find("gameplay"), std::string::npos);
 
-  ASSERT_TRUE(registry.loadFromString(R"({
-    "defaultPreset": "missing",
-    "actions": [{"id": "real"}],
-    "presets": [{"id": "p"}]
-  })"));
+  ASSERT_TRUE(registry.loadFromString(R"({"actions": [{"id": "real"}]})"));
   problems = registry.validate();
   ASSERT_EQ(problems.size(), 1u);
-  EXPECT_NE(problems[0].find("missing"), std::string::npos);
+  EXPECT_NE(problems[0].find("no defaults"), std::string::npos);
 }
 
 TEST_F(ShortcutRegistryTest, ShippedCatalogIsGood) {
@@ -167,15 +154,11 @@ TEST_F(ShortcutRegistryTest, ShippedCatalogIsGood) {
     ADD_FAILURE() << "data/shortcuts.json: " << problem;
   }
 
-  const auto *preset = registry.findPreset(registry.defaultPresetId());
-  ASSERT_NE(preset, nullptr);
-  EXPECT_TRUE(preset->appliesTo(DeviceType::Gamepad))
-      << "the default preset has to bind something on a pad, or a fresh install "
-         "has no working hotkeys";
-  EXPECT_TRUE(preset->appliesTo(DeviceType::Keyboard));
+  for (const auto device : {DeviceType::Gamepad, DeviceType::Keyboard}) {
+    const auto &defaults = registry.defaultsFor(device);
+    EXPECT_FALSE(defaults.empty()) << "a fresh install would have no working hotkeys";
 
-  for (const auto &[device, byId] : preset->bindings) {
-    for (const auto &[id, sources] : byId) {
+    for (const auto &[id, sources] : defaults) {
       for (const auto &source : sources) {
         EXPECT_NE(source.code, GamepadInput::Home) << id << " binds Guide/Home, which Steam takes over";
       }

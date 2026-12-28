@@ -18,6 +18,7 @@
 #include <rhi/qrhi.h>
 #include <spdlog/spdlog.h>
 #include <unistd.h>
+#include <utility>
 
 static EmulatorItemRenderer *globalRenderer = nullptr;
 static QRhi *globalRhi = nullptr;
@@ -489,6 +490,7 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
   }
 
   m_paused = emulatorItem->paused();
+  m_advanceOneFrame |= std::exchange(emulatorItem->m_advanceOneFrame, false);
 
   m_contentHash = emulatorItem->m_contentHash;
   m_saveSlotNumber = emulatorItem->m_saveSlotNumber;
@@ -581,7 +583,7 @@ void EmulatorItemRenderer::handleCommand(const firelight::emulation::EmulatorCom
       m_currentWaitFrames = m_waitFrames;
 
       spdlog::info("Set wait frames to {}", m_waitFrames);
-    } else if (m_playbackMultiplier == 1) {
+    } else {
       m_waitFrames = 0;
       m_currentWaitFrames = m_waitFrames;
     }
@@ -619,7 +621,8 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
   globalCb = cb;
   // auto nativeHandles = reinterpret_cast<const QRhiGles2NativeHandles
   // *>(rhi()->nativeHandles());
-  if (m_paused) {
+  const bool advancing = std::exchange(m_advanceOneFrame, false);
+  if (m_paused && !advancing) {
     if (!m_overlayImage.isNull()) {
       const QColor clearColor = QColor::fromRgbF(0.0f, 0.0f, 0.0f, 1.0f);
       QRhiResourceUpdateBatch *resourceUpdates =
@@ -635,7 +638,7 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
   }
 
   if (m_emulatorInstance && m_emulatorInstance->isInitialized() &&
-      m_shouldRunFrame && m_currentWaitFrames > 0) {
+      m_shouldRunFrame && m_currentWaitFrames > 0 && !advancing) {
     m_currentWaitFrames--;
     // update();
     return;
@@ -672,8 +675,8 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
     }
 
     update();
-  } else if (!m_paused && m_emulatorInstance &&
-             m_emulatorInstance->isInitialized() && m_shouldRunFrame) {
+  } else if (m_emulatorInstance && m_emulatorInstance->isInitialized() &&
+             (advancing || (!m_paused && m_shouldRunFrame))) {
     m_shouldRunFrame = false;
     // m_frameNumber++;
 
@@ -684,7 +687,7 @@ void EmulatorItemRenderer::render(QRhiCommandBuffer *cb) {
     m_currentUpdateBatch = resourceUpdates;
 
     cb->beginExternal();
-    if (m_playbackMultiplier > 1) {
+    if (m_playbackMultiplier > 1 && !advancing) {
       for (int i = 0; i < m_playbackMultiplier; i++) {
         m_emulatorInstance->runFrame();
       }

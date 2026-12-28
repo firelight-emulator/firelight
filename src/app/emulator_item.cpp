@@ -5,6 +5,7 @@
 #include <spdlog/spdlog.h>
 
 #include "emulation/emulation_service.hpp"
+#include "emulation/shortcut_actions.hpp"
 #include "emulator_item_renderer.hpp"
 #include <firelight/input/input_service.hpp>
 
@@ -53,6 +54,10 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
   setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
 
   m_threadPool.setMaxThreadCount(1);
+
+  if (const auto actions = getShortcutActions()) {
+    actions->setController(this);
+  }
 
   m_rewindPointTimer.setInterval(3000);
   m_rewindPointTimer.setSingleShot(false);
@@ -211,6 +216,9 @@ EmulatorItem::EmulatorItem(QQuickItem *parent) : QQuickRhiItem(parent) {
 
 EmulatorItem::~EmulatorItem() {
   m_stopping = true;
+  if (const auto actions = getShortcutActions()) {
+    actions->setController(nullptr);
+  }
   getDiscordManager()->clearActivity();
   // QMetaObject::invokeMethod(&m_emulationTimer, "stop", Qt::QueuedConnection);
   m_emulationThread.quit();
@@ -230,6 +238,13 @@ void EmulatorItem::setPaused(const bool paused) {
     update();
   }
 }
+
+void EmulatorItem::advanceOneFrame() {
+  setPaused(true);
+  m_advanceOneFrame = true;
+  update();
+}
+
 bool EmulatorItem::isRewindEnabled() const { return m_rewindEnabled; }
 void EmulatorItem::setRewindEnabled(const bool rewindEnabled) {
   if (m_rewindEnabled == rewindEnabled) {
@@ -291,6 +306,16 @@ void EmulatorItem::loadSuspendPoint(const int index) {
     update();
   }
 }
+
+void EmulatorItem::exitGame() {
+  setPaused(true);
+  connect(
+      window(), &QQuickWindow::afterSynchronizing, this,
+      [] { firelight::emulation::EmulationService::getInstance()->stopEmulation(); },
+      static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
+  update();
+}
+
 void EmulatorItem::undoLastLoadSuspendPoint() {
   if (m_renderer) {
     submitToEmulator({.type = firelight::emulation::EmulatorCommandType::UndoLoadSuspendPoint});

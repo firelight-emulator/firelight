@@ -488,7 +488,7 @@ Pane {
                 property int index: 0
                 text: "Are you sure you want to delete the Suspend Point in slot " + (index + 1) + "?"
                 onAccepted: {
-                    suspendData.deleteSuspendPoint(index)
+                    suspendData.deleteSuspendPoint(index + 1)
                     index = 0
                 }
             }
@@ -498,7 +498,7 @@ Pane {
                 property int index: 0
                 text: "Are you sure you want to overwrite the data in slot " + (index + 1) + "?"
                 onAccepted: {
-                    EmulationService.writeSuspendPoint(index)
+                    EmulationService.writeSuspendPoint(index + 1)
                     index = 0
                 }
             }
@@ -689,7 +689,7 @@ Pane {
                             }
                             onClicked: {
                                 console.log("clicked create suspend point")
-                                EmulationService.writeSuspendPoint(theThing.index)
+                                EmulationService.writeSuspendPoint(theThing.index + 1)
                             }
                         }
                     }

@@ -46,7 +46,7 @@ bool steamClientRunning() {
   CloseHandle(snapshot);
   return found;
 #else
-  // Only Windows has the filter driver this warning is about
+  // Steam only reads every gamepad through its own filter driver on Windows
   return false;
 #endif
 }
@@ -56,7 +56,7 @@ static QMap<input::GamepadInput, Qt::Key> gamepadToQtKeyMap = {
     {input::DpadRight, Qt::Key_Right},   {input::DpadLeft, Qt::Key_Left},         {input::DpadUp, Qt::Key_Up},
     {input::DpadDown, Qt::Key_Down},     {input::LeftStickRight, Qt::Key_Right},  {input::LeftStickLeft, Qt::Key_Left},
     {input::LeftStickUp, Qt::Key_Up},    {input::LeftStickDown, Qt::Key_Down},    {input::WestFace, Qt::Key_Menu},
-    {input::SouthFace, Qt::Key_Enter},   {input::EastFace, Qt::Key_Back},         {input::LeftBumper, Qt::Key_Minus},
+    {input::SouthFace, Qt::Key_Select},  {input::EastFace, Qt::Key_Back},         {input::LeftBumper, Qt::Key_Minus},
     {input::RightBumper, Qt::Key_Equal}, {input::RightTrigger, Qt::Key_PageDown}, {input::LeftTrigger, Qt::Key_PageUp},
     {input::Start, Qt::Key_Menu},        {input::Select, Qt::Key_Home},           {input::Home, Qt::Key_Home}};
 
@@ -160,6 +160,7 @@ static QMap<GamepadType, QMap<int, QString>> gamepadButtonIcons = {
       {Qt::Key_Question, "qrc:/images/gamepad-buttons/keyboard/question"}}},
     {MICROSOFT_XBOX_ONE,
      {{Qt::Key_Enter, "qrc:/images/gamepad-buttons/xbox-series/button_color_a"},
+      {Qt::Key_Select, "qrc:/images/gamepad-buttons/xbox-series/button_color_a"},
       {Qt::Key_Back, "qrc:/images/gamepad-buttons/xbox-series/button_color_b"},
       {Qt::Key_Menu, "qrc:/images/gamepad-buttons/xbox-series/button_menu"},
       {Qt::Key_Minus, "qrc:/images/gamepad-buttons/xbox-series/lb"},
@@ -192,6 +193,13 @@ QtInputServiceProxy::QtInputServiceProxy(input::InputService &inputService, sett
             m_currentGamepadType = type;
             markGamepadTypeChanged();
           }
+        }
+
+        // While a game runs, Select belongs to the game and to hotkey combos, so it only opens the menu outside one
+        const bool isSelectInGame = m_shortcutsInGame && event.input == input::Select;
+        const bool isUsedByHotkey = event.gamepad != nullptr && event.gamepad->isSuppressed(event.input);
+        if (event.pressed && (isSelectInGame || isUsedByHotkey)) {
+          return;
         }
 
         if (event.gamepad != nullptr) {
@@ -239,6 +247,7 @@ QVariantMap QtInputServiceProxy::getCurrentGamepadButtonIcons() const { return m
 int QtInputServiceProxy::getCurrentGamepadType() const { return m_currentGamepadType; }
 
 void QtInputServiceProxy::setShortcutsInGame(const bool inGame) {
+  m_shortcutsInGame = inGame;
   m_inputService->setShortcutContext(inGame ? input::ScopeInGame : input::ScopeInMenu);
 }
 

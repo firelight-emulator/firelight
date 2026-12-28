@@ -170,4 +170,39 @@ TEST_F(QtInputServiceProxyTest, AReleaseFromAnotherSlotStillStopsTheRepeat) {
   EXPECT_EQ(repeats.getCount(), 0);
 }
 
+TEST_F(QtInputServiceProxyTest, SelectNavigatesMenusButNotAGame) {
+  const auto proxy = makeProxy();
+  input::TestGamepad pad(7);
+  RepeatCounter repeats;
+  const auto send = [&pad](const bool pressed) {
+    EventDispatcher::instance().publish(
+        input::GamepadInputEvent{.gamepad = &pad, .playerIndex = 0, .input = input::Select, .pressed = pressed});
+  };
+
+  proxy->setShortcutsInGame(true);
+  send(true);
+  QTest::qWait(PAST_THE_INITIAL_REPEAT_DELAY_MS);
+  EXPECT_EQ(repeats.getCount(), 0);
+  send(false);
+
+  proxy->setShortcutsInGame(false);
+  send(true);
+  QTest::qWait(PAST_THE_INITIAL_REPEAT_DELAY_MS);
+  EXPECT_GT(repeats.getCount(), 0);
+  send(false);
+}
+
+TEST_F(QtInputServiceProxyTest, AButtonAHotkeyUsedDoesNotNavigate) {
+  const auto proxy = makeProxy();
+  input::TestGamepad pad(7);
+  pad.suppress(input::Start);
+  RepeatCounter repeats;
+
+  EventDispatcher::instance().publish(
+      input::GamepadInputEvent{.gamepad = &pad, .playerIndex = 0, .input = input::Start, .pressed = true});
+  QTest::qWait(PAST_THE_INITIAL_REPEAT_DELAY_MS);
+
+  EXPECT_EQ(repeats.getCount(), 0);
+}
+
 } // namespace firelight::gui

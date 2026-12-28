@@ -146,6 +146,53 @@ MainWindow {
             Component.onCompleted: Router.navigate(StartupOptions.startupRoute !== "" ? StartupOptions.startupRoute : "/library")
         }
 
+        Item {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: AppStyle.windowPadding
+            height:contentStack.height
+
+            HoverHandler {
+                id: menuHintHoverHandler
+                cursorShape: Qt.PointingHandCursor
+            }
+
+            TapHandler {
+                onTapped: {
+                    navigationPopup.open();
+                }
+            }
+
+            Rectangle {
+                width: menuHintHoverHandler.hovered ? 10 : 8
+                height: menuHintHoverHandler.hovered ? 72 : 60
+                anchors.centerIn: parent
+                color: "white"
+                opacity: menuHintHoverHandler.hovered ? 0.5 : 0.2
+
+                Behavior on width {
+                    NumberAnimation {
+                        duration: AppStyle.durationBase
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+
+                Behavior on height {
+                    NumberAnimation {
+                        duration: AppStyle.durationBase
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: AppStyle.durationBase
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+            }
+        }
+
         BusyIndicator {
             anchors.centerIn: contentStack
             implicitWidth: 48
@@ -230,7 +277,7 @@ MainWindow {
 
                     NowPlayingButton {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 100 + verticalPadding * 2
+                        // Layout.preferredHeight: 100 + verticalPadding * 2
                         visible: EmulationService.isGameRunning
                         checked: Router.isActive("/quick-menu")
                         focus: checked
@@ -255,10 +302,6 @@ MainWindow {
                             {
                                 "label": "Library",
                                 "route": "/library"
-                            },
-                            {
-                                "label": "Mod Shop",
-                                "route": "/shop"
                             },
                             {
                                 "label": "Controllers",
@@ -400,6 +443,25 @@ MainWindow {
                 FocusCursor.register(focusHighlight);
                 FocusNavigator.watch(focusHighlight);
             }
+        }
+    }
+
+    FLToast {
+        id: shortcutToast
+        z: 999
+    }
+
+    Connections {
+        target: ShortcutDispatcher
+
+        function onNotified(message) {
+            shortcutToast.show(message);
+        }
+
+        function onToggleFullscreenRequested() {
+            const fullscreen = !window._fullscreen;
+            window._fullscreenOverride = -1;
+            GeneralSettings.setFullscreen(fullscreen);
         }
     }
 

@@ -1,9 +1,7 @@
 #include "firelight/event_dispatcher.hpp"
 
-#include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/igamepad.hpp>
 #include <firelight/input/shortcut_engine.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 
 #include <vector>
@@ -73,7 +71,8 @@ bool ShortcutEngine::isSourceSatisfied(IGamepad *device, const InputSource &sour
   return true;
 }
 
-void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int code, const bool pressed) {
+void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const BindingSet &bindings, const int code,
+                             const bool pressed) {
   if (!device) {
     return;
   }
@@ -88,35 +87,21 @@ void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int 
       device->unsuppress(code);
     }
 
-    const auto profile = device->getProfile();
-    if (!profile) {
-      return;
-    }
-    const auto shortcuts = profile->getShortcutMapping();
-    if (!shortcuts) {
-      return;
-    }
-
-    auto &registry = ShortcutRegistry::instance();
-
     const bool disabled = m_hotkeysDisabled[device];
 
-    for (const auto &[id, sources] : shortcuts->getAll()) {
-      const auto *action = registry.getAction(id);
-      if (!action) {
-        continue;
-      }
-
-      if (disabled && id != TOGGLE_HOTKEYS_ID) {
+    for (const auto &action : ShortcutRegistry::instance().listActions()) {
+      const auto &id = action.id;
+      const auto bound = bindings.find(shortcutTarget(id));
+      if (action.disabled || (disabled && id != TOGGLE_HOTKEYS_ID)) {
         continue;
       }
 
       bool satisfied = false;
       int satisfiedBy = -1;
-      for (const auto &source : sources) {
-        if (isSourceSatisfied(device, source)) {
+      for (const auto &binding : bound == bindings.end() ? std::vector<Binding>{} : bound->second) {
+        if (isSourceSatisfied(device, binding.source)) {
           satisfied = true;
-          satisfiedBy = source.code;
+          satisfiedBy = binding.source.code;
           break;
         }
       }
@@ -128,13 +113,13 @@ void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int 
       const bool rising = satisfied && !previous;
       previous = satisfied;
 
-      const bool inScope = (action->scope & m_context) != 0;
+      const bool inScope = (action.scope & m_context) != 0;
 
       if (rising && inScope) {
         device->suppress(satisfiedBy);
       }
 
-      switch (action->activation) {
+      switch (action.activation) {
       case ActivationType::Press:
         if (rising && inScope) {
           if (id == TOGGLE_HOTKEYS_ID) {
