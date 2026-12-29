@@ -10,10 +10,10 @@ void SuspendPointsItem::setContentHash(const QString &contentHash) {
 
   m_contentHash = contentHash;
 
-  for (auto i = 0; i < 16; ++i) {
-    auto point = getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, i);
+  for (auto slot = 1; slot <= MAX_NUM_SUSPEND_POINTS; ++slot) {
+    auto point = getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, slot);
     if (point.has_value()) {
-      m_suspendPointsModel->updateData(i, point.value());
+      m_suspendPointsModel->updateData(slot - 1, point.value());
     }
   }
 
@@ -30,10 +30,10 @@ void SuspendPointsItem::setSaveSlotNumber(const int saveSlot) {
 
   m_saveSlotNumber = saveSlot;
 
-  for (auto i = 0; i < 16; ++i) {
-    auto point = getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, i);
+  for (auto slot = 1; slot <= MAX_NUM_SUSPEND_POINTS; ++slot) {
+    auto point = getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, slot);
     if (point.has_value()) {
-      m_suspendPointsModel->updateData(i, point.value());
+      m_suspendPointsModel->updateData(slot - 1, point.value());
     }
   }
 

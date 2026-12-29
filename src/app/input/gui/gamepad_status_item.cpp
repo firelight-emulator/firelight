@@ -11,6 +11,19 @@ GamepadStatusItem::GamepadStatusItem(QQuickItem *parent) : QQuickItem(parent) {
               emit inputChanged(event.input, event.pressed);
             }
           });
+
+  m_gamepadConnectedHandler =
+      EventDispatcher::instance().subscribe<GamepadConnectedEvent>([this](const GamepadConnectedEvent &) {
+        QMetaObject::invokeMethod(this, [this] { onGamepadConnected(); }, Qt::QueuedConnection);
+      });
+
+  m_gamepadDisconnectedHandler =
+      EventDispatcher::instance().subscribe<GamepadDisconnectedEvent>([this](const GamepadDisconnectedEvent &event) {
+        QMetaObject::invokeMethod(
+            this, [this, playerIndex = event.playerIndex] { onGamepadDisconnected(playerIndex); },
+            Qt::QueuedConnection);
+      });
+
   // auto controllerManager = getControllerManager();
   //
   // connect(controllerManager, &input::ControllerManager::controllerConnected,
@@ -58,6 +71,31 @@ GamepadStatusItem::GamepadStatusItem(QQuickItem *parent) : QQuickItem(parent) {
   //             }
   //           }
   //         });
+}
+
+void GamepadStatusItem::onGamepadConnected() {
+  const auto gamepad = getInputService()->getPlayerGamepad(m_playerNumber);
+  if (!gamepad || m_isConnected) {
+    return;
+  }
+
+  m_controller = gamepad.get();
+  m_name = QString::fromStdString(gamepad->getName());
+  m_isConnected = true;
+  emit nameChanged();
+  emit isConnectedChanged();
+  emit profileIdChanged();
+}
+
+void GamepadStatusItem::onGamepadDisconnected(const int playerIndex) {
+  if (playerIndex != m_playerNumber || !m_isConnected) {
+    return;
+  }
+
+  m_controller = nullptr;
+  m_isConnected = false;
+  emit isConnectedChanged();
+  emit profileIdChanged();
 }
 
 void GamepadStatusItem::setPlayerNumber(const int playerNumber) {

@@ -27,7 +27,7 @@ public:
           const auto suspendPoint =
               getSaveManager()->readSuspendPoint(m_contentHash.toStdString(), event.saveSlot, event.suspendPointSlot);
           if (suspendPoint.has_value()) {
-            m_suspendPointsModel->updateData(event.suspendPointSlot, *suspendPoint);
+            m_suspendPointsModel->updateData(event.suspendPointSlot - 1, *suspendPoint);
           }
         });
 
@@ -37,7 +37,7 @@ public:
             return;
           }
 
-          m_suspendPointsModel->deleteData(event.suspendPointSlot);
+          m_suspendPointsModel->deleteData(event.suspendPointSlot - 1);
         });
   }
 
@@ -49,8 +49,9 @@ public:
 
   [[nodiscard]] SuspendPointListModel *getSuspendPoints() const;
 
-  Q_INVOKABLE void deleteSuspendPoint(const int index) {
-    getSaveManager()->deleteSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, index);
+  /// Slots count from 1, the rows in suspendPoints from 0
+  Q_INVOKABLE void deleteSuspendPoint(const int slot) {
+    getSaveManager()->deleteSuspendPoint(m_contentHash.toStdString(), m_saveSlotNumber, slot);
   }
 
 signals:

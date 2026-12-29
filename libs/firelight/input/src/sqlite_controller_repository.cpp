@@ -1,5 +1,3 @@
-#include <firelight/input/shortcut_mapping.hpp>
-#include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/migrations/migration_runner.hpp>
 
@@ -128,6 +126,19 @@ SqliteControllerRepository::SqliteControllerRepository(std::string dbFilePath)
                       " WHERE profile_id IN (SELECT id FROM profiles WHERE kind = 1);");
          }
        }},
+      {6, [this] { m_db->exec("DROP TABLE IF EXISTS shortcuts;"); }},
+      {7,
+       [this] {
+         const auto hasPresetId = "SELECT COUNT(*) FROM pragma_table_info('profiles') WHERE name = 'preset_id';";
+         if (m_db->execAndGet(hasPresetId).getInt() > 0) {
+           m_db->exec("ALTER TABLE profiles DROP COLUMN preset_id;");
+         }
+       }},
+      {8,
+       [this] {
+         m_db->exec("INSERT OR IGNORE INTO profiles(name, kind, builtin, created_at, updated_at) "
+                    "VALUES('global:gamepad', 0, 1, 0, 0), ('global:keyboard', 1, 1, 0, 0);");
+       }},
   };
 
   try {
@@ -227,31 +238,6 @@ void SqliteControllerRepository::updateDeviceInfo(DeviceIdentifier identifier, c
   }
 }
 
-namespace {
-void seedShortcuts(ShortcutMapping &mapping, const std::string &presetId, const DeviceType device) {
-  const auto *preset = ShortcutRegistry::instance().findPreset(presetId);
-  if (!preset) {
-    if (!presetId.empty()) {
-      spdlog::warn("Profile asks for shortcut preset '{}', which the catalog "
-                   "doesn't declare; it starts unbound",
-                   presetId);
-    }
-    return;
-  }
-
-  if (!preset->bindings.contains(device)) {
-    return;
-  }
-  for (const auto &[id, sources] : preset->bindings.at(device)) {
-    if (!sources.empty()) {
-      mapping.setBindings(id, sources);
-    }
-  }
-
-  mapping.sync();
-}
-} // namespace
-
 void SqliteControllerRepository::loadProfileContents(const std::shared_ptr<GamepadProfile> &profile) {
   std::lock_guard lock(m_mutex);
 
@@ -281,81 +267,42 @@ void SqliteControllerRepository::loadProfileContents(const std::shared_ptr<Gamep
     spdlog::error("Failed to read game bindings for profile {}: {}", profile->getId(), e.what());
   }
 
-  profile->setBindingsSync([id = profile->getId(), this](const platforms::ControllerTypeId &type,
-                                                          const BindingSet &overrides) {
+  const bool isGlobalShortcuts = profile->isBuiltin();
+  if (!isGlobalShortcuts) {
+    profile->setGlobalShortcuts(
+        getGlobalShortcutsProfile(profile->isKeyboardProfile() ? DeviceType::Keyboard : DeviceType::Gamepad));
+  }
+
+  profile->setBindingsSync([id = profile->getId(), isGlobalShortcuts, this](const platforms::ControllerTypeId &type,
+                                                                            const BindingSet &overrides) {
+    std::lock_guard syncLock(m_mutex);
     saveBindings(id, type, overrides);
+    if (isGlobalShortcuts) {
+      for (const auto &other : m_profiles) {
+        other->globalShortcutsChanged();
+      }
+    }
   });
   profile->setGameBindingsSync([id = profile->getId(), this](const std::string &game,
                                                               const platforms::ControllerTypeId &type,
                                                               const BindingSet &overrides) {
     saveGameBindings(id, game, type, overrides);
   });
-
-  const auto syncShortcuts = [id = profile->getId(), this](const ShortcutMapping &mapping) {
-    std::lock_guard syncLock(m_mutex);
-    try {
-      SQLite::Statement update(*m_db,
-                               "UPDATE shortcuts SET mapping_data = :mappingData WHERE profile_id = :profileId;");
-      update.bind(":mappingData", mapping.serialize());
-      update.bind(":profileId", id);
-      update.exec();
-    } catch (const std::exception &e) {
-      spdlog::error("Failed to update shortcuts: {}", e.what());
-    }
-  };
-
-  bool hasRow = false;
-  std::string mappingData;
-  try {
-    SQLite::Statement query(*m_db, "SELECT mapping_data FROM shortcuts WHERE profile_id = :profileId;");
-    query.bind(":profileId", profile->getId());
-    if (query.executeStep()) {
-      hasRow = true;
-      mappingData = query.getColumn("mapping_data").getString();
-    }
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to read shortcuts for profile {}: {}", profile->getId(), e.what());
-  }
-
-  if (hasRow) {
-    auto shortcutMapping = std::make_shared<ShortcutMapping>(syncShortcuts);
-    shortcutMapping->deserialize(mappingData);
-    profile->setShortcutMapping(shortcutMapping);
-  } else {
-    try {
-      SQLite::Statement insert(*m_db, "INSERT INTO shortcuts(profile_id, mapping_data, created_at) "
-                                      "VALUES(:profileId, :mappingData, :createdAt);");
-      insert.bind(":profileId", profile->getId());
-      insert.bind(":mappingData", "");
-      insert.bind(":createdAt", nowMs());
-      insert.exec();
-    } catch (const std::exception &e) {
-      spdlog::error("Failed to create shortcuts for profile ID {}: {}", profile->getId(), e.what());
-    }
-
-    auto shortcutMapping = std::make_shared<ShortcutMapping>(syncShortcuts);
-    seedShortcuts(*shortcutMapping, profile->getPresetId(),
-                  profile->isKeyboardProfile() ? DeviceType::Keyboard : DeviceType::Gamepad);
-    profile->setShortcutMapping(shortcutMapping);
-  }
 }
 
 std::shared_ptr<GamepadProfile> SqliteControllerRepository::createProfile(const std::string name,
                                                                           const DeviceType device) {
   std::lock_guard lock(m_mutex);
 
-  const auto presetId = ShortcutRegistry::instance().defaultPresetId();
-
   int newId = -1;
   try {
     SQLite::Statement query(*m_db, "INSERT INTO profiles(name, kind, builtin, based_on_type, icon, analog_json, "
-                                   "preset_id, created_at, updated_at) "
-                                   "VALUES(:name, :kind, 0, -1, '', :analog, :presetId, :createdAt, :updatedAt);");
+                                   "created_at, updated_at) "
+                                   "VALUES(:name, :kind, 0, -1, '', :analog, :createdAt, :updatedAt);");
     const auto now = nowMs();
     query.bind(":name", name);
     query.bind(":kind", device == DeviceType::Keyboard ? 1 : 0);
     query.bind(":analog", serializeAnalog(AnalogSettings{}));
-    query.bind(":presetId", presetId);
     query.bind(":createdAt", now);
     query.bind(":updatedAt", now);
     query.exec();
@@ -368,7 +315,6 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::createProfile(const 
   auto profile = std::make_shared<GamepadProfile>(newId);
   profile->setName(name);
   profile->setIsKeyboardProfile(device == DeviceType::Keyboard);
-  profile->setPresetId(presetId);
   loadProfileContents(profile);
 
   m_profiles.emplace_back(profile);
@@ -399,7 +345,6 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::getProfile(const int
     profile->setBuiltin(query.getColumn("builtin").getInt() != 0);
     profile->setBasedOnType(query.getColumn("based_on_type").getInt());
     profile->setIcon(query.getColumn("icon").getString());
-    profile->setPresetId(query.getColumn("preset_id").getString());
     profile->setDefaultAnalogSettings(deserializeAnalog(query.getColumn("analog_json").getString()));
   } catch (const std::exception &e) {
     spdlog::error("Failed to read profile {}: {}", id, e.what());
@@ -412,12 +357,27 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::getProfile(const int
   return profile;
 }
 
+std::shared_ptr<GamepadProfile> SqliteControllerRepository::getGlobalShortcutsProfile(const DeviceType device) {
+  std::lock_guard lock(m_mutex);
+
+  try {
+    SQLite::Statement query(*m_db, "SELECT id FROM profiles WHERE builtin = 1 AND kind = :kind;");
+    query.bind(":kind", device == DeviceType::Keyboard ? 1 : 0);
+    if (query.executeStep()) {
+      return getProfile(query.getColumn("id").getInt());
+    }
+  } catch (const std::exception &e) {
+    spdlog::error("Failed to read the global profile: {}", e.what());
+  }
+  return nullptr;
+}
+
 std::vector<std::shared_ptr<GamepadProfile>> SqliteControllerRepository::listProfiles() {
   std::lock_guard lock(m_mutex);
 
   std::vector<int> ids;
   try {
-    SQLite::Statement query(*m_db, "SELECT id FROM profiles ORDER BY id;");
+    SQLite::Statement query(*m_db, "SELECT id FROM profiles WHERE builtin = 0 ORDER BY id;");
     while (query.executeStep()) {
       ids.push_back(query.getColumn("id").getInt());
     }
@@ -462,11 +422,6 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::cloneProfile(const i
     }
   }
 
-  if (source->getShortcutMapping() && clone->getShortcutMapping()) {
-    clone->getShortcutMapping()->deserialize(source->getShortcutMapping()->serialize());
-    clone->getShortcutMapping()->sync();
-  }
-
   return clone;
 }
 
@@ -481,8 +436,7 @@ bool SqliteControllerRepository::deleteProfile(const int id) {
 
   try {
     for (const char *sql : {"DELETE FROM profiles WHERE id = :id;", "DELETE FROM bindings WHERE profile_id = :id;",
-                            "DELETE FROM game_bindings WHERE profile_id = :id;",
-                            "DELETE FROM shortcuts WHERE profile_id = :id;"}) {
+                            "DELETE FROM game_bindings WHERE profile_id = :id;"}) {
       SQLite::Statement query(*m_db, sql);
       query.bind(":id", id);
       query.exec();
@@ -536,26 +490,6 @@ void SqliteControllerRepository::setProfileAnalogSettings(const int profileId, c
   }
 }
 
-void SqliteControllerRepository::setProfilePresetId(const int profileId, const std::string &presetId) {
-  std::lock_guard lock(m_mutex);
-
-  try {
-    SQLite::Statement query(*m_db,
-                            "UPDATE profiles SET preset_id = :presetId, updated_at = :updatedAt WHERE id = :id;");
-    query.bind(":presetId", presetId);
-    query.bind(":updatedAt", nowMs());
-    query.bind(":id", profileId);
-    query.exec();
-  } catch (const std::exception &e) {
-    spdlog::error("Failed to update preset for profile {}: {}", profileId, e.what());
-    return;
-  }
-
-  if (const auto profile = getProfile(profileId)) {
-    profile->setPresetId(presetId);
-  }
-}
-
 std::string SqliteControllerRepository::exportProfile(const int id) {
   std::lock_guard lock(m_mutex);
 
@@ -585,9 +519,6 @@ std::string SqliteControllerRepository::exportProfile(const int id) {
   j["analog"] = profile->getDefaultAnalogSettings();
   j["bindings"] = bindings;
   j["games"] = games;
-  if (profile->getShortcutMapping()) {
-    j["shortcuts"] = profile->getShortcutMapping()->serialize();
-  }
   return j.dump(2);
 }
 
@@ -618,7 +549,7 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
     setProfileAnalogSettings(profile->getId(), j.at("analog").get<AnalogSettings>());
   }
 
-  // Before version 5 a keyboard profile's keys were Qt key codes, so it keeps what it was seeded with instead
+  // Before version 5 a keyboard profile's keys were Qt key codes, so it keeps the defaults instead
   if (profile->isKeyboardProfile() && j.value("version", 0) < 5) {
     return profile;
   }
@@ -648,11 +579,6 @@ std::shared_ptr<GamepadProfile> SqliteControllerRepository::importProfile(const 
                                   bindingSetFromJson(item.at("data")));
       }
     }
-  }
-
-  if (j.contains("shortcuts") && profile->getShortcutMapping()) {
-    profile->getShortcutMapping()->deserialize(j.at("shortcuts").get<std::string>());
-    profile->getShortcutMapping()->sync();
   }
 
   return profile;

@@ -18,6 +18,9 @@ class IAchievementService;
 namespace settings {
 class SettingsService;
 }
+namespace emulation {
+class ShortcutActions;
+}
 namespace input {
 class InputService;
 }
@@ -40,6 +43,7 @@ public:
   static void setSettingsService(settings::SettingsService *service);
   static void setAchievementService(achievements::IAchievementService *service);
   static void setLibraryService(library::IUserLibrary *service);
+  static void setShortcutActions(emulation::ShortcutActions *actions);
 
 protected:
   static gui::GameImageProvider *getGameImageProvider();
@@ -52,6 +56,7 @@ protected:
   static settings::SettingsService *getSettingsService();
   static achievements::IAchievementService *getAchievementService();
   static library::IUserLibrary *getLibraryService();
+  static emulation::ShortcutActions *getShortcutActions();
 
 private:
   static gui::GameImageProvider *s_gameImageProvider;
@@ -64,6 +69,7 @@ private:
   static settings::SettingsService *s_settingsService;
   static achievements::IAchievementService *s_achievementService;
   static library::IUserLibrary *s_libraryService;
+  static emulation::ShortcutActions *s_shortcutActions;
 };
 
 } // namespace firelight

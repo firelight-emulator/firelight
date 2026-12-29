@@ -1,22 +1,25 @@
 #pragma once
-#include <firelight/input/input_source.hpp>
+#include <firelight/input/binding.hpp>
+#include <firelight/platforms/controller_type.hpp>
 
 #include <string>
 #include <vector>
 
 namespace firelight::input {
 
-/// Stable id
 using ShortcutId = std::string;
 
 inline constexpr auto TOGGLE_HOTKEYS_ID = "toggle_hotkeys";
 
+inline const platforms::ControllerTypeId ANY_CONTROLLER{""};
+
+inline BindTarget shortcutTarget(const ShortcutId &id) { return {platforms::ControlId{"shortcut:" + id}}; }
+
 enum class ActivationType {
-  Press, // fires once on the rising edge
-  Hold,  // active while held (Started on press, Ended on release)
+  Press,
+  Hold,
 };
 
-// Where a shortcut is allowed to fire
 enum ShortcutScope {
   ScopeInGame = 1,
   ScopeInMenu = 2,
@@ -29,6 +32,7 @@ struct ShortcutAction {
   std::string category;
   ActivationType activation = ActivationType::Press;
   int scope = ScopeInGame;
+  bool disabled = false;
 };
 
 enum class ShortcutPhase { Started, Ended };

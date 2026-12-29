@@ -1,11 +1,10 @@
 #include "firelight/event_dispatcher.hpp"
 
-#include <firelight/input/gamepad_profile.hpp>
 #include <firelight/input/igamepad.hpp>
 #include <firelight/input/shortcut_engine.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/input/shortcut_registry.hpp>
 
+#include <algorithm>
 #include <vector>
 
 namespace firelight::input {
@@ -31,21 +30,49 @@ bool ShortcutEngine::hotkeysEnabled(IGamepad *device) const {
 }
 
 void ShortcutEngine::setHotkeysEnabled(IGamepad *device, const bool enabled) {
-  std::lock_guard lock(m_mutex);
-  m_hotkeysDisabled[device] = !enabled;
-  if (!enabled) {
-    // Anything this device was withholding goes back to the game immediately;
-    // handing the game its inputs is the entire point of turning these off
-    device->clearSuppressed();
+  std::vector<ShortcutEvent> ended;
+  {
+    std::lock_guard lock(m_mutex);
+    m_hotkeysDisabled[device] = !enabled;
+    if (!enabled) {
+      device->clearSuppressed();
+      ended = endActiveHolds(device);
+    }
+  }
+
+  for (const auto &event : ended) {
+    EventDispatcher::instance().publish(event);
   }
 }
 
-void ShortcutEngine::forgetDevice(IGamepad *device) {
+void ShortcutEngine::setOnlyPlayerOneHotkeys(const bool onlyPlayerOne) {
   std::lock_guard lock(m_mutex);
-  device->clearSuppressed();
-  m_held.erase(device);
-  m_satisfied.erase(device);
-  m_holdActive.erase(device);
+  m_onlyPlayerOneHotkeys = onlyPlayerOne;
+}
+
+void ShortcutEngine::forgetDevice(IGamepad *device) {
+  std::vector<ShortcutEvent> ended;
+  {
+    std::lock_guard lock(m_mutex);
+    device->clearSuppressed();
+    m_held.erase(device);
+    m_satisfied.erase(device);
+    ended = endActiveHolds(device);
+  }
+
+  for (const auto &event : ended) {
+    EventDispatcher::instance().publish(event);
+  }
+}
+
+std::vector<ShortcutEvent> ShortcutEngine::endActiveHolds(IGamepad *device) {
+  std::vector<ShortcutEvent> events;
+  for (const auto &[id, playerIndex] : m_activeHoldPlayers[device]) {
+    events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Ended});
+  }
+
+  m_activeHoldPlayers.erase(device);
+  return events;
 }
 
 bool ShortcutEngine::isSourceSatisfied(IGamepad *device, const InputSource &source) const {
@@ -73,7 +100,8 @@ bool ShortcutEngine::isSourceSatisfied(IGamepad *device, const InputSource &sour
   return true;
 }
 
-void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int code, const bool pressed) {
+void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const BindingSet &bindings, const int code,
+                             const bool pressed) {
   if (!device) {
     return;
   }
@@ -88,55 +116,66 @@ void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int 
       device->unsuppress(code);
     }
 
-    const auto profile = device->getProfile();
-    if (!profile) {
-      return;
-    }
-    const auto shortcuts = profile->getShortcutMapping();
-    if (!shortcuts) {
-      return;
-    }
-
-    auto &registry = ShortcutRegistry::instance();
-
     const bool disabled = m_hotkeysDisabled[device];
 
-    for (const auto &[id, sources] : shortcuts->getAll()) {
-      const auto *action = registry.getAction(id);
-      if (!action) {
+    const auto canFireNow = [&](const ShortcutAction &action) {
+      const bool playerAllowed = !m_onlyPlayerOneHotkeys || playerIndex <= 0 || action.id == TOGGLE_HOTKEYS_ID;
+      return playerAllowed && (action.scope & m_context) != 0;
+    };
+
+    size_t mostModifiers = 0;
+    for (const auto &action : ShortcutRegistry::instance().listActions()) {
+      const auto bound = bindings.find(shortcutTarget(action.id));
+      if (!pressed || bound == bindings.end() || action.disabled || (disabled && action.id != TOGGLE_HOTKEYS_ID) ||
+          !canFireNow(action)) {
         continue;
       }
 
-      if (disabled && id != TOGGLE_HOTKEYS_ID) {
+      for (const auto &binding : bound->second) {
+        if (binding.source.code == code && isSourceSatisfied(device, binding.source)) {
+          mostModifiers = std::max(mostModifiers, binding.source.modifiers.size());
+        }
+      }
+    }
+
+    for (const auto &action : ShortcutRegistry::instance().listActions()) {
+      const auto &id = action.id;
+      const auto bound = bindings.find(shortcutTarget(id));
+      if (action.disabled || (disabled && id != TOGGLE_HOTKEYS_ID)) {
         continue;
       }
 
+      bool &previous = m_satisfied[device][id];
       bool satisfied = false;
       int satisfiedBy = -1;
-      for (const auto &source : sources) {
-        if (isSourceSatisfied(device, source)) {
+      for (const auto &binding : bound == bindings.end() ? std::vector<Binding>{} : bound->second) {
+
+        // Makes sure to pick the longest binding so something like "Select+Start" doesn't trigger another shortcut
+        // that only has "Start", etc
+        const bool canStart = pressed && binding.source.code == code && binding.source.modifiers.size() >= mostModifiers;
+        if ((previous || canStart) && isSourceSatisfied(device, binding.source)) {
           satisfied = true;
-          satisfiedBy = source.code;
+          satisfiedBy = binding.source.code;
           break;
         }
       }
 
-      bool &previous = m_satisfied[device][id];
       if (satisfied == previous) {
         continue;
       }
+
       const bool rising = satisfied && !previous;
       previous = satisfied;
 
-      const bool inScope = (action->scope & m_context) != 0;
+      const bool canFire = canFireNow(action);
 
-      if (rising && inScope) {
+      if (rising && canFire) {
         device->suppress(satisfiedBy);
       }
 
-      switch (action->activation) {
+      switch (action.activation) {
       case ActivationType::Press:
-        if (rising && inScope) {
+        if (rising && canFire) {
           if (id == TOGGLE_HOTKEYS_ID) {
             m_hotkeysDisabled[device] = !disabled;
             if (!disabled) {
@@ -149,17 +188,22 @@ void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const int 
         break;
 
       case ActivationType::Hold: {
-        bool &active = m_holdActive[device][id];
-        if (rising && inScope) {
-          active = true;
+        auto &holdPlayers = m_activeHoldPlayers[device];
+        if (rising && canFire) {
+          holdPlayers[id] = playerIndex;
           events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Started});
-        } else if (!satisfied && active) {
-          active = false;
-          events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Ended});
+        } else if (!satisfied && holdPlayers.contains(id)) {
+          events.push_back(ShortcutEvent{.playerIndex = holdPlayers[id], .id = id, .phase = ShortcutPhase::Ended});
+          holdPlayers.erase(id);
         }
         break;
       }
       }
+    }
+
+    if (!disabled && m_hotkeysDisabled[device]) {
+      const auto ended = endActiveHolds(device);
+      events.insert(events.end(), ended.begin(), ended.end());
     }
   }
 

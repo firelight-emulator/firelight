@@ -10,7 +10,6 @@ add_library(firelight_input STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/key.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shaping.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/evaluate.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_mapping.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_registry.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/shortcut_engine.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/gamepad_profile.cpp

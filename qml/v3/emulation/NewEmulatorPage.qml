@@ -9,22 +9,16 @@ FocusScope {
     objectName: "emulatorPage"
 
     Connections {
-        target: InputService
+        target: ShortcutDispatcher
 
-        function onShortcutToggled(player, shortcut) {
-            if (root.paused) {
-                return;
-            }
-
-            if (shortcut === 0 && !AchievementService.inHardcoreMode) {
-                root.createRewindPoints();
-            } else if (shortcut === 3) {
-                emulator.incrementPlaybackMultiplier();
-            } else if (shortcut === 4) {
-                emulator.decrementPlaybackMultiplier();
-            }
+        function onOpenRewindMenuRequested() {
+            root.createRewindPoints();
         }
     }
+
+    onPausedChanged: InputService.setShortcutsInGame(!root.paused)
+    Component.onCompleted: InputService.setShortcutsInGame(!root.paused)
+    Component.onDestruction: InputService.setShortcutsInGame(false)
 
     property alias audioBufferLevel: emulator.audioBufferLevel
     property alias emulatorItem: emulator

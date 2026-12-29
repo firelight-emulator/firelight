@@ -1,7 +1,6 @@
 #pragma once
 #include <firelight/input/analog_settings.hpp>
 #include <firelight/input/binding.hpp>
-#include <firelight/input/shortcut_mapping.hpp>
 #include <firelight/platforms/controller_type.hpp>
 
 #include <functional>
@@ -28,9 +27,6 @@ public:
 
   [[nodiscard]] int getBasedOnType() const;
   void setBasedOnType(int type);
-
-  [[nodiscard]] std::string getPresetId() const;
-  void setPresetId(std::string presetId);
 
   [[nodiscard]] std::string getIcon() const;
   void setIcon(const std::string &icon);
@@ -63,14 +59,13 @@ public:
   [[nodiscard]] std::shared_ptr<const BindingSet> effectiveBindings(const platforms::ControllerTypeId &type,
                                                                     const std::string &game = {}) const;
 
+  void setGlobalShortcuts(std::shared_ptr<const GamepadProfile> profile);
+  void globalShortcutsChanged();
+
   void setBindingsSync(std::function<void(const platforms::ControllerTypeId &, const BindingSet &)> sync);
 
   void setGameBindingsSync(
       std::function<void(const std::string &, const platforms::ControllerTypeId &, const BindingSet &)> sync);
-
-  void setShortcutMapping(std::shared_ptr<ShortcutMapping> mapping);
-
-  [[nodiscard]] std::shared_ptr<ShortcutMapping> getShortcutMapping() const;
 
   [[nodiscard]] AnalogSettings getDefaultAnalogSettings() const;
   void setDefaultAnalogSettings(const AnalogSettings &settings);
@@ -84,19 +79,18 @@ private:
   void gameChanged(const std::string &game, const platforms::ControllerTypeId &type);
 
   mutable std::mutex m_bindingsMutex;
+  std::shared_ptr<const GamepadProfile> m_globalShortcuts;
   std::map<platforms::ControllerTypeId, BindingSet> m_overrides;
   GameOverrides m_gameOverrides;
   mutable std::map<std::pair<std::string, platforms::ControllerTypeId>, std::shared_ptr<const BindingSet>> m_effective;
   std::function<void(const platforms::ControllerTypeId &, const BindingSet &)> m_bindingsSync;
   std::function<void(const std::string &, const platforms::ControllerTypeId &, const BindingSet &)> m_gameBindingsSync;
-  std::shared_ptr<ShortcutMapping> m_shortcutMapping;
   AnalogSettings m_defaultAnalogSettings;
 
   bool m_isKeyboardProfile = false;
   bool m_builtin = false;
   int m_basedOnType = -1;
   std::string m_icon;
-  std::string m_presetId;
 };
 
 } // namespace firelight::input

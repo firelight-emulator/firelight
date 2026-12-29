@@ -4,6 +4,8 @@
 #include "app/audio/SfxPlayer.hpp"
 #include "app/audio/ui_sound_player.hpp"
 #include "app/db/sqlite_userdata_database.hpp"
+#include "app/emulation/shortcut_actions.hpp"
+#include "app/emulation/shortcut_dispatcher.hpp"
 #include "app/emulator_item.hpp"
 #include "app/firelight_application.hpp"
 #include "app/input/gui/controller_list_model.hpp"
@@ -42,6 +44,7 @@
 #include "gui/qt_input_service_proxy.hpp"
 #include "gui/qt_save_manager_proxy.hpp"
 #include "gui/router.hpp"
+#include "gui/shortcuts_model.hpp"
 #include "network_cache.hpp"
 #include "qt_credential_store.hpp"
 
@@ -54,6 +57,7 @@
 #include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
+#include <firelight/settings/setting_watcher.hpp>
 #include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
@@ -341,6 +345,7 @@ int main(int argc, char *argv[]) {
 
   qmlRegisterType<firelight::input::InputMappingsModel>("Firelight", 1, 0,
                                                         "InputMappingsModel");
+  qmlRegisterType<firelight::gui::ShortcutsModel>("Firelight", 1, 0, "ShortcutsModel");
   qmlRegisterType<firelight::gui::ControllerListModel>("Firelight", 1, 0,
                                                        "GamepadListModel");
   qmlRegisterType<firelight::settings::EmulationSettingsModel>(
@@ -379,6 +384,27 @@ int main(int argc, char *argv[]) {
   firelight::emulation::EmulationService emuService(userLibrary,
                                                     settingsService);
   firelight::emulation::EmulationService::setInstance(&emuService);
+
+  firelight::emulation::ShortcutActions shortcutActions(
+      [] {
+        const auto emulator = firelight::emulation::EmulationService::getInstance()->getCurrentEmulatorInstance();
+        return emulator && emulator->hardcoreModeActive();
+      },
+      firelight::emulation::ShortcutActions::Intents{});
+  firelight::ServiceAccessor::setShortcutActions(&shortcutActions);
+
+  firelight::settings::SettingWatcher onlyPlayerOneHotkeysWatcher(
+      settingsService, "only-player-one-hotkeys",
+      [&inputService](const std::string &value) { inputService.setOnlyPlayerOneHotkeys(value == "true"); });
+
+  firelight::emulation::ShortcutDispatcher shortcutDispatcher(shortcutActions);
+  shortcutActions.setIntents({
+      .openQuickMenu = [&] { emit shortcutDispatcher.openQuickMenuRequested(); },
+      .openRewindMenu = [&] { emit shortcutDispatcher.openRewindMenuRequested(); },
+      .toggleFullscreen = [&] { emit shortcutDispatcher.toggleFullscreenRequested(); },
+      .resetGame = [&] { emuService.resetGame(); },
+      .notify = [&](const std::string &message) { emit shortcutDispatcher.notified(QString::fromStdString(message)); },
+  });
 
   firelight::gui::LibraryFolderListModel libraryFolderListModel;
 
@@ -420,6 +446,7 @@ int main(int argc, char *argv[]) {
   auto *inputServiceProxy =
       new firelight::gui::QtInputServiceProxy(inputService, settingsService);
   engine.rootContext()->setContextProperty("InputService", inputServiceProxy);
+  engine.rootContext()->setContextProperty("ShortcutDispatcher", &shortcutDispatcher);
   engine.rootContext()->setContextProperty(
       "EmulationService", new firelight::gui::QtEmulationServiceProxy());
   engine.rootContext()->setContextProperty(

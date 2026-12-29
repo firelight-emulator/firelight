@@ -244,6 +244,7 @@ add_library(firelight_lib
         src/app/library/gui/content_directory_model.cpp
         src/app/input/gui/input_mappings_model.cpp
         src/gui/gamepad_profile_item.cpp
+        src/gui/shortcuts_model.cpp
         src/gui/qt_input_service_proxy.cpp
         src/gui/EventEmitter.h
         src/gui/qt_input_service_proxy.hpp
@@ -252,6 +253,8 @@ add_library(firelight_lib
         src/image_cache.cpp
         src/app/emulation/emulation_service.cpp
         src/app/emulation/emulator_instance.cpp
+        src/app/emulation/shortcut_actions.cpp
+        src/app/emulation/shortcut_dispatcher.cpp
         src/app/libretro/core_option_defaults.cpp
         libs/firelight/cores/src/platform_cores.cpp
         src/gui/models/game_activity_list_model.cpp
@@ -470,6 +473,7 @@ add_executable(fl_test
         src/gui/models/emulation_settings_model.cpp
         src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
+        tests/app/input/gamepad_status_item_test.cpp
         tests/app/input/session_input_test.cpp
         tests/app/input/input_settings_applier_test.cpp
         tests/app/input/controller_settings_applier_test.cpp
@@ -480,6 +484,8 @@ add_executable(fl_test
         tests/app/emulation/emulation_service_test.cpp
         tests/app/emulation/emulator_instance_test.cpp
         tests/app/emulation/emulator_instance_core_test.cpp
+        tests/app/emulation/shortcut_actions_test.cpp
+        tests/app/emulation/shortcut_dispatcher_test.cpp
         tests/mocks/mock_library.hpp
         tests/app/cli/cli_app_test.cpp
         tests/app/cli/data_dirs_test.cpp
@@ -493,7 +499,9 @@ add_executable(fl_test
         tests/app/gui/qt_input_service_proxy_test.cpp
         tests/app/gui/qt_achievement_service_proxy_test.cpp
         tests/app/gui/qt_emulation_service_proxy_test.cpp
+        tests/app/gui/shortcuts_model_test.cpp
         tests/app/achievements/retro_achievements_game_item_test.cpp
+        tests/app/saves/suspend_points_item_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp
 )
@@ -560,7 +568,8 @@ add_test(NAME QMLTests COMMAND fl_qml_test)
 add_dependencies(fl_test copy_resources)
 
 target_compile_definitions(fl_test PRIVATE
-        FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings")
+        FL_SETTINGS_CATALOG_DIR="${CMAKE_SOURCE_DIR}/data/settings"
+        FL_SHORTCUTS_FILE="${CMAKE_SOURCE_DIR}/data/shortcuts.json")
 
 target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src libs/firelight/input/src)
 target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
@@ -637,6 +646,7 @@ install(
 install(
         FILES
         ${CMAKE_SOURCE_DIR}/content.db
+        ${CMAKE_SOURCE_DIR}/data/shortcuts.json
         DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
 )
 

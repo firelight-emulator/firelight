@@ -18,15 +18,15 @@ FLButton {
         anchors.margins: AppStyle.spacingMd
         spacing: AppStyle.spacingMd
 
-        Image {
-            Layout.fillHeight: true
-            Layout.preferredWidth: height
-            sourceSize.width: 128
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            visible: EmulationService.isGameRunning
-            source: EmulationService.isGameRunning ? nowPlayingEntry.icon1x1SourceUrl : ""
-        }
+        // Image {
+        //     Layout.fillHeight: true
+        //     Layout.preferredWidth: height
+        //     sourceSize.width: 128
+        //     fillMode: Image.PreserveAspectFit
+        //     asynchronous: true
+        //     visible: EmulationService.isGameRunning
+        //     source: EmulationService.isGameRunning ? nowPlayingEntry.icon1x1SourceUrl : ""
+        // }
 
         Text {
             Layout.fillWidth: true

@@ -102,7 +102,7 @@ Button {
             }
 
             onClicked: function(event) {
-                EmulationService.loadSuspendPoint(theThing.index)
+                EmulationService.loadSuspendPoint(theThing.index + 1)
             }
 
             HoverHandler {

@@ -10,15 +10,7 @@
 
 namespace firelight::input {
 
-struct ShortcutPreset {
-  std::string id;
-  std::string label;
-  std::map<DeviceType, std::map<ShortcutId, std::vector<InputSource>>> bindings;
-
-  [[nodiscard]] bool appliesTo(DeviceType device) const;
-
-  [[nodiscard]] const std::vector<InputSource> &sourcesFor(DeviceType device, const ShortcutId &id) const;
-};
+using ShortcutDefaults = std::map<ShortcutId, std::vector<InputSource>>;
 
 class ShortcutRegistry {
 public:
@@ -33,16 +25,13 @@ public:
   [[nodiscard]] const ShortcutAction *getAction(const ShortcutId &id) const;
   [[nodiscard]] std::vector<ShortcutAction> listActions() const;
 
-  [[nodiscard]] const std::vector<ShortcutPreset> &presets() const;
-  [[nodiscard]] const ShortcutPreset *findPreset(const std::string &id) const;
-  [[nodiscard]] const std::string &defaultPresetId() const;
+  [[nodiscard]] const ShortcutDefaults &defaultsFor(DeviceType device) const;
 
   void clear();
 
 private:
   std::map<ShortcutId, ShortcutAction> m_actions;
-  std::vector<ShortcutPreset> m_presets;
-  std::string m_defaultPresetId;
+  std::map<DeviceType, ShortcutDefaults> m_defaults;
 };
 
 std::optional<InputSource> parseInputSource(std::string_view text, DeviceType device);
