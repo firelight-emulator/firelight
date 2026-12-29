@@ -6,6 +6,7 @@
 #include <firelight/controls/session_port_setup_source.hpp>
 #include <firelight/event_dispatcher.hpp>
 #include <firelight/input/input_service_impl.hpp>
+#include <firelight/input/shortcut_registry.hpp>
 #include <firelight/input/sqlite_controller_repository.hpp>
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/settings/settings_catalog.hpp>
@@ -190,6 +191,36 @@ TEST_F(QtInputServiceProxyTest, SelectNavigatesMenusButNotAGame) {
   QTest::qWait(PAST_THE_INITIAL_REPEAT_DELAY_MS);
   EXPECT_GT(repeats.getCount(), 0);
   send(false);
+}
+
+TEST_F(QtInputServiceProxyTest, SuspendedShortcutsDoNotFireInMenusOrGames) {
+  input::ShortcutRegistry::instance().clear();
+  input::ShortcutRegistry::instance().registerAction({.id = "toggle_fullscreen", .scope = input::ScopeAlways});
+  const auto proxy = makeProxy();
+  const auto pad = std::make_shared<input::TestGamepad>(7);
+  inputService.addGamepad(pad);
+  pad->getProfile()->setBindings(input::ANY_CONTROLLER, input::shortcutTarget("toggle_fullscreen"),
+                                 {{.source = {.type = input::SourceType::Button, .code = input::SouthFace}}});
+
+  int fired = 0;
+  const auto connection =
+      EventDispatcher::instance().subscribe<input::ShortcutEvent>([&fired](const input::ShortcutEvent &) { ++fired; });
+  const auto press = [this] {
+    inputService.setInput(7, input::SouthFace, 32767);
+    inputService.setInput(7, input::SouthFace, 0);
+  };
+
+  proxy->setShortcutsSuspended(true);
+  press();
+  proxy->setShortcutsInGame(true);
+  press();
+  EXPECT_EQ(fired, 0);
+
+  proxy->setShortcutsSuspended(false);
+  press();
+  EXPECT_EQ(fired, 1);
+
+  input::ShortcutRegistry::instance().clear();
 }
 
 TEST_F(QtInputServiceProxyTest, AButtonAHotkeyUsedDoesNotNavigate) {

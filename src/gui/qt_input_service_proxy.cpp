@@ -248,7 +248,21 @@ int QtInputServiceProxy::getCurrentGamepadType() const { return m_currentGamepad
 
 void QtInputServiceProxy::setShortcutsInGame(const bool inGame) {
   m_shortcutsInGame = inGame;
-  m_inputService->setShortcutContext(inGame ? input::ScopeInGame : input::ScopeInMenu);
+  updateShortcutContext();
+}
+
+void QtInputServiceProxy::setShortcutsSuspended(const bool suspended) {
+  m_shortcutsSuspended = suspended;
+  updateShortcutContext();
+}
+
+void QtInputServiceProxy::updateShortcutContext() {
+  if (m_shortcutsSuspended) {
+    m_inputService->setShortcutContext(0);
+    return;
+  }
+
+  m_inputService->setShortcutContext(m_shortcutsInGame ? input::ScopeInGame : input::ScopeInMenu);
 }
 
 void QtInputServiceProxy::swapGamepads(const int firstIndex, const int secondIndex) {

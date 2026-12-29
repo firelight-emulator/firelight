@@ -59,6 +59,9 @@ signals:
   void inputChanged(int input, bool pressed);
 
 private:
+  void onGamepadConnected();
+  void onGamepadDisconnected(int playerIndex);
+
   IGamepad *m_controller = nullptr;
   QString m_name;
   int m_playerNumber = -1;
@@ -66,6 +69,8 @@ private:
   bool m_northFaceDown = false;
 
   ScopedConnection m_gamepadInputHandler;
+  ScopedConnection m_gamepadConnectedHandler;
+  ScopedConnection m_gamepadDisconnectedHandler;
 };
 } // namespace firelight::input
 // firelight

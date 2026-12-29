@@ -473,6 +473,7 @@ add_executable(fl_test
         src/gui/models/emulation_settings_model.cpp
         src/gui/models/emulation_settings_model.hpp
         tests/app/event_dispatcher_test.cpp
+        tests/app/input/gamepad_status_item_test.cpp
         tests/app/input/session_input_test.cpp
         tests/app/input/input_settings_applier_test.cpp
         tests/app/input/controller_settings_applier_test.cpp

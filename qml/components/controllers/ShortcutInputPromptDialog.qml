@@ -43,6 +43,7 @@ FirelightDialog {
     }
 
     onAboutToShow: {
+        InputService.setShortcutsSuspended(true)
         frameAnimation.reset()
         heldInputs = []
     }
@@ -53,13 +54,21 @@ FirelightDialog {
 
     onClosed: function () {
         timer.stop()
+        InputService.setShortcutsSuspended(false)
     }
+
+    Component.onDestruction: InputService.setShortcutsSuspended(false)
 
     Connections {
         target: gamepad
         enabled: root.visible && !root.isKeyboard
         function onInputChanged(input, activated) {
             root.inputChanged(input, activated)
+        }
+        function onIsConnectedChanged() {
+            if (!gamepad.connected) {
+                root.reject()
+            }
         }
     }
 
@@ -69,12 +78,21 @@ FirelightDialog {
         focus: true
 
         function handleKey(event, pressed) {
+            if (event.key === Qt.Key_Escape) {
+                event.accepted = true
+                if (pressed) {
+                    root.reject()
+                }
+
+                return
+            }
+
             if (!root.visible || !root.isKeyboard) {
                 return
             }
 
             event.accepted = true
-            if (event.isAutoRepeat || event.key === Qt.Key_Escape) {
+            if (event.isAutoRepeat) {
                 return
             }
 

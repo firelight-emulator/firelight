@@ -32,6 +32,8 @@ public:
 
   Q_INVOKABLE void setShortcutsInGame(bool inGame);
 
+  Q_INVOKABLE void setShortcutsSuspended(bool suspended);
+
   Q_INVOKABLE void swapGamepads(int firstIndex, int secondIndex);
 
   Q_INVOKABLE void moveGamepad(int from, int to);
@@ -48,10 +50,13 @@ protected:
 private:
   void markGamepadTypeChanged();
 
+  void updateShortcutContext();
+
   input::InputService *m_inputService;
 
   std::atomic<bool> m_onlyPlayerOneCanNavigateMenus{false};
   std::atomic<bool> m_shortcutsInGame{false};
+  bool m_shortcutsSuspended = false;
 
   settings::SettingWatcher m_onlyPlayerOneCanNavigateMenusWatcher;
 
