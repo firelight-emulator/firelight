@@ -1,5 +1,6 @@
 #include <firelight/input/player_slots.hpp>
 
+#include <algorithm>
 #include <spdlog/spdlog.h>
 
 namespace firelight::input {
@@ -19,8 +20,32 @@ int PlayerSlots::firstFreeSlot() const {
   return -1;
 }
 
+std::optional<int> PlayerSlots::takeRememberedSlot(const DeviceIdentifier &identifier) {
+  const auto matches = [&](const auto &entry) { return entry.second == identifier; };
+
+  auto it = std::ranges::find_if(
+      m_rememberedSlots, [&](const auto &entry) { return matches(entry) && !m_slots.contains(entry.first); });
+  if (it != m_rememberedSlots.end()) {
+    const int slot = it->first;
+    m_rememberedSlots.erase(it);
+    return slot;
+  }
+
+  it = std::ranges::find_if(m_rememberedSlots, matches);
+  if (it != m_rememberedSlots.end()) {
+    m_rememberedSlots.erase(it);
+  }
+
+  return std::nullopt;
+}
+
 bool PlayerSlots::addGamepad(const std::shared_ptr<IGamepad> &gamepad) {
   m_gamepads.push_back(gamepad);
+
+  if (const auto slot = takeRememberedSlot(gamepad->getDeviceIdentifier())) {
+    assign(*slot, gamepad);
+    return true;
+  }
 
   if (gamepad->getDeviceType() == DeviceType::Gamepad && m_preferGamepadOverKeyboard && m_keyboard) {
     const int freeSlot = firstFreeSlot();
@@ -65,6 +90,10 @@ std::optional<PlayerSlots::Removed> PlayerSlots::removeGamepad(const int instanc
 
     Removed removed{.gamepad = *it, .slot = (*it)->getPlayerIndex()};
     std::erase_if(m_slots, [&](const auto &entry) { return entry.second == removed.gamepad; });
+    if (removed.slot >= 0) {
+      m_rememberedSlots.emplace(removed.slot, removed.gamepad->getDeviceIdentifier());
+    }
+
     removed.gamepad->setPlayerIndex(-1);
     m_gamepads.erase(it);
 

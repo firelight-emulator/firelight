@@ -112,7 +112,7 @@ void GamepadStatusItem::setPlayerNumber(const int playerNumber) {
     }
   }
 
-  m_name = QString::fromStdString(m_controller->getName());
+  m_name = m_controller ? QString::fromStdString(m_controller->getName()) : QString();
   emit nameChanged();
 
   emit profileIdChanged();

@@ -11,5 +11,7 @@ struct DeviceIdentifier {
   int vendorId = 0;
   int productId = 0;
   int productVersion = 0;
+
+  bool operator==(const DeviceIdentifier &) const = default;
 };
 } // namespace firelight::input
