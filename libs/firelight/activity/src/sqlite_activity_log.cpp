@@ -11,7 +11,7 @@
 
 namespace firelight::activity {
 namespace {
-PlaySession readSession(SQLite::Statement &query) {
+PlaySession readSession(const SQLite::Statement &query) {
   PlaySession session;
   session.id = query.getColumn("id").getInt();
   session.contentHash = query.getColumn("content_hash").getString();
@@ -26,14 +26,9 @@ PlaySession readSession(SQLite::Statement &query) {
 SqliteActivityLog::SqliteActivityLog(std::string databaseFile) : m_databaseFile(std::move(databaseFile)) {
   m_db = std::make_unique<SQLite::Database>(m_databaseFile, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
   try {
-    // Forward-only schema migrations (see migration_runner). A future change
-    // adds the next-numbered migration
     const std::vector<migrations::Migration> schema = {
         {1,
          [this] {
-           // Durations were stored in seconds while the field was milliseconds, so every
-           // session lost its sub-second remainder on the way in and gained fake precision
-           // on the way back out
            m_db->exec("CREATE TABLE IF NOT EXISTS play_sessions("
                       "id INTEGER PRIMARY KEY,"
                       "content_hash TEXT NOT NULL,"
@@ -44,6 +39,22 @@ SqliteActivityLog::SqliteActivityLog(std::string databaseFile) : m_databaseFile(
 
            m_db->exec("CREATE INDEX IF NOT EXISTS playSessionContentHashIdx ON "
                       "play_sessions(content_hash);");
+         }},
+        {2,
+         [this] {
+           // v0.12.2 and earlier had different column names and stored whole seconds instead of millis
+           const auto oldColumns = m_db->execAndGet("SELECT COUNT(*) FROM pragma_table_info('play_sessions') "
+                                                    "WHERE name = 'unpaused_duration_seconds'")
+                                       .getInt();
+           if (oldColumns == 0) {
+             return;
+           }
+
+           m_db->exec("ALTER TABLE play_sessions RENAME COLUMN savefile_slot_number TO save_slot;"
+                      "ALTER TABLE play_sessions RENAME COLUMN start_time TO started_at;"
+                      "ALTER TABLE play_sessions RENAME COLUMN end_time TO ended_at;"
+                      "ALTER TABLE play_sessions RENAME COLUMN unpaused_duration_seconds TO unpaused_duration_millis;"
+                      "UPDATE play_sessions SET unpaused_duration_millis = unpaused_duration_millis * 1000;");
          }},
     };
 

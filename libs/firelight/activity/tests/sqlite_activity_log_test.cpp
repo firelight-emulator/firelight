@@ -3,6 +3,7 @@
 #include <firelight/activity/play_session.hpp>
 #include <firelight/activity/sqlite_activity_log.hpp>
 
+#include <SQLiteCpp/Database.h>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -20,6 +21,13 @@ PlaySession makeSession(const std::string &hash, uint64_t start, uint64_t end, u
   s.endedAt = end;
   s.unpausedDurationMillis = durationMillis;
   return s;
+}
+
+std::string tempDatabasePath() {
+  static std::atomic_int counter{0};
+  const auto unique =
+      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(counter++);
+  return (std::filesystem::temp_directory_path() / ("fl_activity_test_" + unique + ".db")).string();
 }
 } // namespace
 
@@ -82,11 +90,7 @@ TEST_F(SqliteActivityLogTest, GetLatestForUnknownHashIsEmpty) {
 }
 
 TEST(SqliteActivityLogFileTest, DataAndSchemaSurviveReopen) {
-  namespace fs = std::filesystem;
-  static std::atomic_int counter{0};
-  const auto unique =
-      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(counter++);
-  const auto dbPath = (fs::temp_directory_path() / ("fl_activity_test_" + unique + ".db")).string();
+  const auto dbPath = tempDatabasePath();
 
   {
     SqliteActivityLog log(dbPath);
@@ -104,10 +108,79 @@ TEST(SqliteActivityLogFileTest, DataAndSchemaSurviveReopen) {
 
   const auto info = db::inspect(dbPath);
   EXPECT_TRUE(info.integrityOk);
-  EXPECT_EQ(info.userVersion, 1);
+  EXPECT_EQ(info.userVersion, 2);
 
   std::error_code ec;
-  fs::remove(dbPath, ec);
+  std::filesystem::remove(dbPath, ec);
+}
+
+class SqliteActivityLogUpgradeTest : public testing::Test {
+protected:
+  void SetUp() override {
+    execute("CREATE TABLE play_sessions("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "content_hash TEXT NOT NULL,"
+            "savefile_slot_number INTEGER NOT NULL,"
+            "start_time INTEGER NOT NULL,"
+            "end_time INTEGER NOT NULL,"
+            "unpaused_duration_seconds INTEGER NOT NULL);"
+            "INSERT INTO play_sessions(content_hash, savefile_slot_number, start_time, end_time, "
+            "unpaused_duration_seconds) VALUES('hash_old', 3, 1000, 200000, 120);");
+  }
+
+  void TearDown() override {
+    std::error_code ec;
+    std::filesystem::remove(m_dbPath, ec);
+  }
+
+  void execute(const std::string &sql) const {
+    SQLite::Database db(m_dbPath, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE);
+    db.exec(sql);
+  }
+
+  void expectOldSessionReadable() const {
+    SqliteActivityLog log(m_dbPath);
+    const auto session = log.getLatestPlaySession("hash_old");
+    ASSERT_TRUE(session.has_value());
+    EXPECT_EQ(session->id, 1);
+    EXPECT_EQ(session->saveSlot, 3);
+    EXPECT_EQ(session->startedAt, 1000u);
+    EXPECT_EQ(session->endedAt, 200000u);
+    EXPECT_EQ(session->unpausedDurationMillis, 120000u);
+  }
+
+  const std::string m_dbPath = tempDatabasePath();
+};
+
+TEST_F(SqliteActivityLogUpgradeTest, KeepsHistoryFromV0122) {
+  expectOldSessionReadable();
+
+  const auto info = db::inspect(m_dbPath);
+  EXPECT_TRUE(info.integrityOk);
+  EXPECT_EQ(info.userVersion, 2);
+}
+
+TEST_F(SqliteActivityLogUpgradeTest, KeepsHistoryWhenOldTableIsAlreadyMarkedVersion1) {
+  execute("CREATE INDEX playSessionContentHashIdx ON play_sessions(content_hash); PRAGMA user_version = 1;");
+
+  expectOldSessionReadable();
+  EXPECT_EQ(db::inspect(m_dbPath).userVersion, 2);
+}
+
+TEST_F(SqliteActivityLogUpgradeTest, ConvertsDurationsOnlyOnce) {
+  expectOldSessionReadable();
+  expectOldSessionReadable();
+}
+
+TEST_F(SqliteActivityLogUpgradeTest, NewSessionsSaveNextToOldOnes) {
+  SqliteActivityLog log(m_dbPath);
+  auto session = makeSession("hash_old", 300000, 400000, 8456);
+  ASSERT_TRUE(log.createPlaySession(session));
+
+  const auto sessions = log.getPlaySessions("hash_old");
+  ASSERT_EQ(sessions.size(), 2u);
+  EXPECT_EQ(sessions[0].unpausedDurationMillis, 8456u);
+  EXPECT_EQ(sessions[1].unpausedDurationMillis, 120000u);
 }
 
 TEST_F(SqliteActivityLogTest, SubSecondDurationSurvives) {
