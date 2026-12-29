@@ -32,6 +32,7 @@ target_include_directories(firelight_activity_test
 target_link_libraries(firelight_activity_test
         PRIVATE firelight_activity
         PRIVATE firelight_util
+        PRIVATE SQLiteCpp
         PRIVATE GTest::gtest
 )
 gtest_discover_tests(firelight_activity_test)
