@@ -476,7 +476,7 @@ TEST_F(ShortcutTest, HoldEndsEvenAfterScopeChange) {
   EXPECT_EQ(events[1].phase, ShortcutPhase::Ended);
 }
 
-TEST_F(ShortcutTest, ForgetDeviceResetsHoldState) {
+TEST_F(ShortcutTest, ForgettingADeviceEndsItsActiveHolds) {
   addAction("ff", ActivationType::Hold, ScopeInGame);
   auto profile = makeProfile();
   bind(*profile, "ff", {btn(GamepadInput::Start)});
@@ -493,8 +493,56 @@ TEST_F(ShortcutTest, ForgetDeviceResetsHoldState) {
   engine.forgetDevice(&pad);
   engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Start, false);
 
-  ASSERT_EQ(events.size(), 1u);
+  ASSERT_EQ(events.size(), 2u);
   EXPECT_EQ(events[0].phase, ShortcutPhase::Started);
+  EXPECT_EQ(events[1].phase, ShortcutPhase::Ended);
+}
+
+TEST_F(ShortcutTest, TurningHotkeysOffEndsActiveHolds) {
+  addAction("ff", ActivationType::Hold, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, true);
+  engine.setHotkeysEnabled(&pad, false);
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, false);
+
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[1].phase, ShortcutPhase::Ended);
+  EXPECT_EQ(events[1].playerIndex, 1);
+}
+
+TEST_F(ShortcutTest, TheToggleHotkeysShortcutEndsActiveHolds) {
+  addAction("ff", ActivationType::Hold, ScopeInGame);
+  addAction(TOGGLE_HOTKEYS_ID, ActivationType::Press, ScopeAlways);
+  auto profile = makeProfile();
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
+  bind(*profile, TOGGLE_HOTKEYS_ID, {btn(GamepadInput::Home)});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, true);
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Home, true);
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, false);
+
+  ASSERT_EQ(events.size(), 3u);
+  EXPECT_EQ(events[2].id, "ff");
+  EXPECT_EQ(events[2].phase, ShortcutPhase::Ended);
+  EXPECT_EQ(events[2].playerIndex, 1);
 }
 
 TEST_F(ShortcutTest, AHeldShortcutEndsAfterItIsUnbound) {

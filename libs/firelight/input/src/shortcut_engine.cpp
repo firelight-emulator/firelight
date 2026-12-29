@@ -30,12 +30,18 @@ bool ShortcutEngine::hotkeysEnabled(IGamepad *device) const {
 }
 
 void ShortcutEngine::setHotkeysEnabled(IGamepad *device, const bool enabled) {
-  std::lock_guard lock(m_mutex);
-  m_hotkeysDisabled[device] = !enabled;
-  if (!enabled) {
-    // Anything this device was withholding goes back to the game immediately;
-    // handing the game its inputs is the entire point of turning these off
-    device->clearSuppressed();
+  std::vector<ShortcutEvent> ended;
+  {
+    std::lock_guard lock(m_mutex);
+    m_hotkeysDisabled[device] = !enabled;
+    if (!enabled) {
+      device->clearSuppressed();
+      ended = endActiveHolds(device);
+    }
+  }
+
+  for (const auto &event : ended) {
+    EventDispatcher::instance().publish(event);
   }
 }
 
@@ -45,11 +51,28 @@ void ShortcutEngine::setOnlyPlayerOneHotkeys(const bool onlyPlayerOne) {
 }
 
 void ShortcutEngine::forgetDevice(IGamepad *device) {
-  std::lock_guard lock(m_mutex);
-  device->clearSuppressed();
-  m_held.erase(device);
-  m_satisfied.erase(device);
-  m_holdActive.erase(device);
+  std::vector<ShortcutEvent> ended;
+  {
+    std::lock_guard lock(m_mutex);
+    device->clearSuppressed();
+    m_held.erase(device);
+    m_satisfied.erase(device);
+    ended = endActiveHolds(device);
+  }
+
+  for (const auto &event : ended) {
+    EventDispatcher::instance().publish(event);
+  }
+}
+
+std::vector<ShortcutEvent> ShortcutEngine::endActiveHolds(IGamepad *device) {
+  std::vector<ShortcutEvent> events;
+  for (const auto &[id, playerIndex] : m_activeHoldPlayers[device]) {
+    events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Ended});
+  }
+
+  m_activeHoldPlayers.erase(device);
+  return events;
 }
 
 bool ShortcutEngine::isSourceSatisfied(IGamepad *device, const InputSource &source) const {
@@ -165,17 +188,22 @@ void ShortcutEngine::onInput(const int playerIndex, IGamepad *device, const Bind
         break;
 
       case ActivationType::Hold: {
-        bool &active = m_holdActive[device][id];
+        auto &holdPlayers = m_activeHoldPlayers[device];
         if (rising && canFire) {
-          active = true;
+          holdPlayers[id] = playerIndex;
           events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Started});
-        } else if (!satisfied && active) {
-          active = false;
-          events.push_back(ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = ShortcutPhase::Ended});
+        } else if (!satisfied && holdPlayers.contains(id)) {
+          events.push_back(ShortcutEvent{.playerIndex = holdPlayers[id], .id = id, .phase = ShortcutPhase::Ended});
+          holdPlayers.erase(id);
         }
         break;
       }
       }
+    }
+
+    if (!disabled && m_hotkeysDisabled[device]) {
+      const auto ended = endActiveHolds(device);
+      events.insert(events.end(), ended.begin(), ended.end());
     }
   }
 

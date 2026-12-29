@@ -3,6 +3,7 @@
 
 #include <map>
 #include <mutex>
+#include <vector>
 
 namespace firelight::input {
 class IGamepad;
@@ -24,13 +25,14 @@ public:
 
 private:
   [[nodiscard]] bool isSourceSatisfied(IGamepad *device, const InputSource &source) const;
+  [[nodiscard]] std::vector<ShortcutEvent> endActiveHolds(IGamepad *device);
 
   mutable std::mutex m_mutex;
   int m_context = ScopeInMenu;
   bool m_onlyPlayerOneHotkeys = false;
   std::map<IGamepad *, std::map<int, bool>> m_held;
   std::map<IGamepad *, std::map<ShortcutId, bool>> m_satisfied;
-  std::map<IGamepad *, std::map<ShortcutId, bool>> m_holdActive;
+  std::map<IGamepad *, std::map<ShortcutId, int>> m_activeHoldPlayers;
   std::map<IGamepad *, bool> m_hotkeysDisabled;
 };
 
