@@ -73,7 +73,6 @@
 #include <QWindow>
 #include <QtConcurrent>
 #include <QtQml/QQmlExtensionPlugin>
-#include <atomic>
 #include <cpr_http_client.hpp>
 #include <csignal>
 #include <cstdlib>
@@ -394,15 +393,11 @@ int main(int argc, char *argv[]) {
       firelight::emulation::ShortcutActions::Intents{});
   firelight::ServiceAccessor::setShortcutActions(&shortcutActions);
 
-  // Read on the input thread, which the settings service can't be called from
-  std::atomic<bool> onlyPlayerOneHotkeys{false};
   firelight::settings::SettingWatcher onlyPlayerOneHotkeysWatcher(
       settingsService, "only-player-one-hotkeys",
-      [&onlyPlayerOneHotkeys](const std::string &value) { onlyPlayerOneHotkeys = value == "true"; });
+      [&inputService](const std::string &value) { inputService.setOnlyPlayerOneHotkeys(value == "true"); });
 
-  firelight::emulation::ShortcutDispatcher shortcutDispatcher(
-      shortcutActions,
-      [&onlyPlayerOneHotkeys](const int playerIndex) { return !onlyPlayerOneHotkeys || playerIndex <= 0; });
+  firelight::emulation::ShortcutDispatcher shortcutDispatcher(shortcutActions);
   shortcutActions.setIntents({
       .openQuickMenu = [&] { emit shortcutDispatcher.openQuickMenuRequested(); },
       .openRewindMenu = [&] { emit shortcutDispatcher.openRewindMenuRequested(); },

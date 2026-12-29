@@ -2,16 +2,12 @@
 
 namespace firelight::emulation {
 
-ShortcutDispatcher::ShortcutDispatcher(ShortcutActions &actions, std::function<bool(int)> playerAllowed,
-                                       QObject *parent)
-    : QObject(parent), m_actions(actions), m_playerAllowed(std::move(playerAllowed)) {
+ShortcutDispatcher::ShortcutDispatcher(ShortcutActions &actions, QObject *parent)
+    : QObject(parent), m_actions(actions) {
   m_shortcutConnection =
       EventDispatcher::instance().subscribe<input::ShortcutEvent>([this](const input::ShortcutEvent &event) {
-        if (m_playerAllowed && !m_playerAllowed(event.playerIndex)) {
-          return;
-        }
         QMetaObject::invokeMethod(this, "run", Qt::QueuedConnection, Q_ARG(QString, QString::fromStdString(event.id)),
-                                  Q_ARG(int, static_cast<int>(event.phase)));
+                                  Q_ARG(int, static_cast<int>(event.phase)), Q_ARG(int, event.playerIndex));
       });
 
   m_hotkeysToggledConnection = EventDispatcher::instance().subscribe<input::HotkeysToggledEvent>(
@@ -21,8 +17,8 @@ ShortcutDispatcher::ShortcutDispatcher(ShortcutActions &actions, std::function<b
       });
 }
 
-void ShortcutDispatcher::run(const QString &id, const int phase) {
-  m_actions.handle(id.toStdString(), static_cast<input::ShortcutPhase>(phase));
+void ShortcutDispatcher::run(const QString &id, const int phase, const int playerIndex) {
+  m_actions.handle(id.toStdString(), static_cast<input::ShortcutPhase>(phase), playerIndex);
 }
 
 void ShortcutDispatcher::trigger(const QString &id) {

@@ -60,6 +60,10 @@ void InputServiceImpl::setHotkeysEnabled(const bool enabled, const std::optional
   }
 }
 
+void InputServiceImpl::setOnlyPlayerOneHotkeys(const bool onlyPlayerOne) {
+  m_shortcutEngine.setOnlyPlayerOneHotkeys(onlyPlayerOne);
+}
+
 void InputServiceImpl::setShortcutContext(const int scope) { m_shortcutEngine.setContext(scope); }
 
 void InputServiceImpl::setRumbleScale(const int profileId, const int percent) {

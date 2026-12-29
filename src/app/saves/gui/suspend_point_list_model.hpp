@@ -6,8 +6,6 @@
 #include <QAbstractListModel>
 
 namespace firelight::saves {
-static constexpr int MAX_NUM_SUSPEND_POINTS = 16;
-
 class SuspendPointListModel final : public QAbstractListModel {
   Q_OBJECT
 

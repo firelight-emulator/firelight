@@ -25,13 +25,13 @@ public:
 
   void setIntents(Intents intents) { m_intents = std::move(intents); }
 
-  void handle(const input::ShortcutId &id, input::ShortcutPhase phase);
+  void handle(const input::ShortcutId &id, input::ShortcutPhase phase, int playerIndex = -1);
 
   [[nodiscard]] int suspendPointSlot() const { return m_suspendPointSlot; }
 
 private:
-  void beginHold(const input::ShortcutId &id, float multiplier);
-  void endHold(const input::ShortcutId &id);
+  void beginHold(const input::ShortcutId &id, float multiplier, int playerIndex);
+  void endHold(const input::ShortcutId &id, int playerIndex);
   void stepSpeed(bool faster);
   void setSuspendPointSlot(int slot);
   void notify(const std::string &message) const;
@@ -48,6 +48,7 @@ private:
   int m_suspendPointSlot = 1;
   float m_speedBeforeHold = 1.0f;
   input::ShortcutId m_activeSpeedHold;
+  int m_speedHoldPlayer = -1;
 };
 
 } // namespace firelight::emulation

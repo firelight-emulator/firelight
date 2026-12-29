@@ -1,5 +1,7 @@
 #include "shortcut_actions.hpp"
 
+#include <firelight/saves/suspend_point.hpp>
+
 #include <algorithm>
 
 namespace firelight::emulation {
@@ -9,7 +11,6 @@ constexpr float FAST_FORWARD_SPEED = 4.0f;
 constexpr float SLOW_MOTION_SPEED = 0.5f;
 constexpr float MIN_SPEED = 0.25f;
 constexpr float MAX_SPEED = 16.0f;
-constexpr int MAX_SUSPEND_POINT_SLOT = 8;
 } // namespace
 
 ShortcutActions::ShortcutActions(std::function<bool()> hardcoreModeActive, Intents intents)
@@ -30,18 +31,19 @@ bool ShortcutActions::blockedByHardcore(const input::ShortcutId &id) const {
          (id == "open_rewind_menu" || id == "slow_motion" || id == "load_state" || id == "frame_advance");
 }
 
-void ShortcutActions::beginHold(const input::ShortcutId &id, const float multiplier) {
+void ShortcutActions::beginHold(const input::ShortcutId &id, const float multiplier, const int playerIndex) {
   if (!m_controller || !m_activeSpeedHold.empty()) {
     return;
   }
   m_activeSpeedHold = id;
+  m_speedHoldPlayer = playerIndex;
   m_speedBeforeHold = m_controller->playbackMultiplier();
   m_controller->setPlaybackMultiplier(multiplier);
   notify("Speed " + speedLabel(multiplier));
 }
 
-void ShortcutActions::endHold(const input::ShortcutId &id) {
-  if (!m_controller || m_activeSpeedHold != id) {
+void ShortcutActions::endHold(const input::ShortcutId &id, const int playerIndex) {
+  if (!m_controller || m_activeSpeedHold != id || m_speedHoldPlayer != playerIndex) {
     return;
   }
   m_activeSpeedHold.clear();
@@ -62,7 +64,7 @@ void ShortcutActions::stepSpeed(const bool faster) {
 }
 
 void ShortcutActions::setSuspendPointSlot(const int slot) {
-  m_suspendPointSlot = slot < 1 ? MAX_SUSPEND_POINT_SLOT : (slot > MAX_SUSPEND_POINT_SLOT ? 1 : slot);
+  m_suspendPointSlot = slot < 1 ? saves::MAX_NUM_SUSPEND_POINTS : (slot > saves::MAX_NUM_SUSPEND_POINTS ? 1 : slot);
   notify("Suspend point slot " + std::to_string(m_suspendPointSlot));
 }
 
@@ -81,7 +83,7 @@ std::string ShortcutActions::speedLabel(const float multiplier) {
   return text + "x";
 }
 
-void ShortcutActions::handle(const input::ShortcutId &id, const input::ShortcutPhase phase) {
+void ShortcutActions::handle(const input::ShortcutId &id, const input::ShortcutPhase phase, const int playerIndex) {
   if (blockedByHardcore(id)) {
     return;
   }
@@ -89,11 +91,11 @@ void ShortcutActions::handle(const input::ShortcutId &id, const input::ShortcutP
   const bool started = phase == input::ShortcutPhase::Started;
 
   if (id == "fast_forward") {
-    started ? beginHold(id, FAST_FORWARD_SPEED) : endHold(id);
+    started ? beginHold(id, FAST_FORWARD_SPEED, playerIndex) : endHold(id, playerIndex);
     return;
   }
   if (id == "slow_motion") {
-    started ? beginHold(id, SLOW_MOTION_SPEED) : endHold(id);
+    started ? beginHold(id, SLOW_MOTION_SPEED, playerIndex) : endHold(id, playerIndex);
     return;
   }
   if (!started) {

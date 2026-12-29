@@ -77,6 +77,7 @@ public:
   virtual void setShortcutContext(int scope) = 0;
 
   virtual void setHotkeysEnabled(bool enabled, std::optional<DeviceType> only = {}) = 0;
+  virtual void setOnlyPlayerOneHotkeys(bool onlyPlayerOne) = 0;
 
   virtual void setRumbleScale(int profileId, int percent) = 0;
 

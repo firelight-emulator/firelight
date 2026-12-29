@@ -20,11 +20,14 @@ public:
   [[nodiscard]] bool hotkeysEnabled(IGamepad *device) const;
   void setHotkeysEnabled(IGamepad *device, bool enabled);
 
+  void setOnlyPlayerOneHotkeys(bool onlyPlayerOne);
+
 private:
   [[nodiscard]] bool isSourceSatisfied(IGamepad *device, const InputSource &source) const;
 
   mutable std::mutex m_mutex;
   int m_context = ScopeInMenu;
+  bool m_onlyPlayerOneHotkeys = false;
   std::map<IGamepad *, std::map<int, bool>> m_held;
   std::map<IGamepad *, std::map<ShortcutId, bool>> m_satisfied;
   std::map<IGamepad *, std::map<ShortcutId, bool>> m_holdActive;

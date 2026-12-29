@@ -1,6 +1,7 @@
 #include "emulation/shortcut_actions.hpp"
 
 #include <firelight/input/shortcut_registry.hpp>
+#include <firelight/saves/suspend_point.hpp>
 
 #include <gtest/gtest.h>
 
@@ -160,7 +161,7 @@ TEST_F(ShortcutActionsTest, SaveAndLoadUseTheSlotCursor) {
 
 TEST_F(ShortcutActionsTest, SlotCursorWrapsRatherThanSticking) {
   press("state_slot_prev");
-  EXPECT_EQ(m_actions.suspendPointSlot(), 8) << "stepping below the first slot wraps";
+  EXPECT_EQ(m_actions.suspendPointSlot(), saves::MAX_NUM_SUSPEND_POINTS) << "stepping below the first slot wraps";
 
   press("state_slot_next");
   EXPECT_EQ(m_actions.suspendPointSlot(), 1) << "and stepping past the last wraps back";

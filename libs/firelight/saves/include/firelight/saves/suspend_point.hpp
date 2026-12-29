@@ -6,6 +6,10 @@
 #include <string>
 #include <vector>
 
+namespace firelight::saves {
+inline constexpr int MAX_NUM_SUSPEND_POINTS = 16;
+}
+
 struct SuspendPoint {
   std::string contentHash;
   std::vector<uint8_t> state;

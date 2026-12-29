@@ -314,6 +314,128 @@ TEST_F(ShortcutTest, ComboRequiresModifierHeld) {
   EXPECT_EQ(events[0].id, "ff");
 }
 
+TEST_F(ShortcutTest, AModifierPressedLastDoesNotFireTheCombo) {
+  addAction("save_state", ActivationType::Press, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "save_state", {btn(GamepadInput::RightBumper, {GamepadInput::Select})});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  EXPECT_TRUE(events.empty());
+  EXPECT_FALSE(pad.isSuppressed(GamepadInput::RightBumper));
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, true);
+  EXPECT_EQ(events.size(), 1u);
+}
+
+TEST_F(ShortcutTest, AComboDoesNotAlsoFireItsTriggersOwnShortcut) {
+  addAction("save_state", ActivationType::Press, ScopeInGame);
+  addAction("load_state", ActivationType::Press, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "save_state", {btn(GamepadInput::RightBumper)});
+  bind(*profile, "load_state", {btn(GamepadInput::RightBumper, {GamepadInput::Select})});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, true);
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(events[0].id, "load_state");
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, false);
+  EXPECT_EQ(events.size(), 1u);
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, false);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, true);
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[1].id, "save_state");
+}
+
+TEST_F(ShortcutTest, AComboOutOfScopeDoesNotBlockItsTriggersOwnShortcut) {
+  addAction("save_state", ActivationType::Press, ScopeInGame);
+  addAction("load_state", ActivationType::Press, ScopeInMenu);
+  auto profile = makeProfile();
+  bind(*profile, "save_state", {btn(GamepadInput::RightBumper)});
+  bind(*profile, "load_state", {btn(GamepadInput::RightBumper, {GamepadInput::Select})});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::Select, true);
+  engine.onInput(0, &pad, bindingsOf(pad), GamepadInput::RightBumper, true);
+  ASSERT_EQ(events.size(), 1u);
+  EXPECT_EQ(events[0].id, "save_state");
+}
+
+TEST_F(ShortcutTest, OnlyPlayerOneHotkeysLeavesOtherPlayersButtonsAlone) {
+  addAction("pause", ActivationType::Press, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "pause", {btn(GamepadInput::SouthFace)});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  engine.setOnlyPlayerOneHotkeys(true);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::SouthFace, true);
+  EXPECT_TRUE(events.empty());
+  EXPECT_FALSE(pad.isSuppressed(GamepadInput::SouthFace));
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::SouthFace, false);
+
+  for (const auto player : {0, -1}) {
+    events.clear();
+    engine.onInput(player, &pad, bindingsOf(pad), GamepadInput::SouthFace, true);
+    EXPECT_EQ(events.size(), 1u);
+    EXPECT_TRUE(pad.isSuppressed(GamepadInput::SouthFace));
+    engine.onInput(player, &pad, bindingsOf(pad), GamepadInput::SouthFace, false);
+  }
+}
+
+TEST_F(ShortcutTest, AHoldStillEndsAfterOnlyPlayerOneIsTurnedOn) {
+  addAction("ff", ActivationType::Hold, ScopeInGame);
+  auto profile = makeProfile();
+  bind(*profile, "ff", {btn(GamepadInput::Start)});
+  TestGamepad pad;
+  pad.setProfile(profile);
+
+  ShortcutEngine engine;
+  engine.setContext(ScopeInGame);
+  std::vector<ShortcutEvent> events;
+  const auto conn =
+      EventDispatcher::instance().subscribe<ShortcutEvent>([&events](const ShortcutEvent &e) { events.push_back(e); });
+
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, true);
+  engine.setOnlyPlayerOneHotkeys(true);
+  engine.onInput(1, &pad, bindingsOf(pad), GamepadInput::Start, false);
+
+  ASSERT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[1].phase, ShortcutPhase::Ended);
+}
+
 TEST_F(ShortcutTest, AlternateSourcesEitherFires) {
   addAction("ss", ActivationType::Press, ScopeInGame);
   auto profile = makeProfile();

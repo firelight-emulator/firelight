@@ -61,6 +61,7 @@ public:
 
   void setShortcutContext(int scope) override;
   void setHotkeysEnabled(bool enabled, std::optional<DeviceType> only = {}) override;
+  void setOnlyPlayerOneHotkeys(bool onlyPlayerOne) override;
 
   void setRumbleScale(int profileId, int percent) override;
 

@@ -12,10 +12,11 @@ namespace {
 class RecordingController final : public IEmulatorController {
 public:
   std::vector<int> written;
+  float multiplier = 1.0f;
 
-  [[nodiscard]] float playbackMultiplier() const override { return 1.0f; }
+  [[nodiscard]] float playbackMultiplier() const override { return multiplier; }
 
-  void setPlaybackMultiplier(float) override {}
+  void setPlaybackMultiplier(const float m) override { multiplier = m; }
 
   [[nodiscard]] bool paused() const override { return false; }
 
@@ -34,7 +35,6 @@ public:
 class ShortcutDispatcherTest : public testing::Test {
 protected:
   RecordingController m_controller;
-  bool m_onlyPlayerOne = false;
 
   ShortcutActions m_actions{[] { return false; }, ShortcutActions::Intents{}};
 
@@ -42,13 +42,13 @@ protected:
 
   void SetUp() override {
     m_actions.setController(&m_controller);
-    m_dispatcher = std::make_unique<ShortcutDispatcher>(
-        m_actions, [this](const int playerIndex) { return !m_onlyPlayerOne || playerIndex <= 0; });
+    m_dispatcher = std::make_unique<ShortcutDispatcher>(m_actions);
   }
 
-  void fire(const int playerIndex, const std::string &id) {
+  void fire(const int playerIndex, const std::string &id,
+            const input::ShortcutPhase phase = input::ShortcutPhase::Started) {
     EventDispatcher::instance().publish(
-        input::ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = input::ShortcutPhase::Started});
+        input::ShortcutEvent{.playerIndex = playerIndex, .id = id, .phase = phase});
     QCoreApplication::processEvents();
   }
 };
@@ -60,32 +60,20 @@ TEST_F(ShortcutDispatcherTest, EveryPlayerFiresShortcutsByDefault) {
   EXPECT_EQ(m_controller.written.size(), 2u);
 }
 
-TEST_F(ShortcutDispatcherTest, PlayerOneOnlyBlocksTheOtherPlayers) {
-  m_onlyPlayerOne = true;
+TEST_F(ShortcutDispatcherTest, OnlyThePlayerWhoStartedAHoldEndsIt) {
+  fire(0, "fast_forward");
+  const auto fastForwarding = m_controller.multiplier;
+  ASSERT_GT(fastForwarding, 1.0f);
 
-  fire(1, "save_state");
-  EXPECT_TRUE(m_controller.written.empty());
+  fire(1, "fast_forward");
+  fire(1, "fast_forward", input::ShortcutPhase::Ended);
+  EXPECT_FLOAT_EQ(m_controller.multiplier, fastForwarding);
 
-  fire(0, "save_state");
-  EXPECT_EQ(m_controller.written.size(), 1u);
-}
-
-TEST_F(ShortcutDispatcherTest, PlayerOneOnlyStillAllowsDevicelessEvents) {
-  m_onlyPlayerOne = true;
-
-  fire(-1, "save_state");
-  EXPECT_EQ(m_controller.written.size(), 1u);
+  fire(0, "fast_forward", input::ShortcutPhase::Ended);
+  EXPECT_FLOAT_EQ(m_controller.multiplier, 1.0f);
 }
 
 TEST_F(ShortcutDispatcherTest, TriggerRunsTheActionImmediately) {
-  m_dispatcher->trigger("save_state");
-
-  EXPECT_EQ(m_controller.written.size(), 1u);
-}
-
-TEST_F(ShortcutDispatcherTest, TriggerIgnoresThePlayerPolicy) {
-  m_onlyPlayerOne = true;
-
   m_dispatcher->trigger("save_state");
 
   EXPECT_EQ(m_controller.written.size(), 1u);
