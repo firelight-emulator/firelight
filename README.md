@@ -6,6 +6,16 @@ awesome mods for those games, and just have a dang good time.
 Plus, it's all in one, so you don't need to do anything but download the app, tell it where to find your games, and
 start playing! Firelight takes care of the rest.
 
+(The mod stuff is gonna come sometime after the 1.0 release)
+
+## Contribution Guidelines
+See [Contributing Guidelines](CONTRIBUTING.md). 
+
+## AI Policy
+In general, LLM and AI tools may be used to ASSIST in development, but not to replace human work. Commits and pull requests that are generated entirely or primarily by LLMs or AI tools will be rejected. 
+
+See [LLM/AI Policy](CONTRIBUTING.md#llmai-policy) in the Contribution Guidelines for specific info.
+
 ## Getting Started
 
 These instructions will get you a copy of the project up and running on your local machine for development and testing

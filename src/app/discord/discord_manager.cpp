@@ -37,6 +37,8 @@ std::string largeImageName(const int platformId) {
     return "psp";
   case platforms::PLATFORM_ID_TURBOGRAFX16:
     return "pce";
+  case platforms::PLATFORM_ID_SUPERGRAFX:
+    return "sgx";
   case platforms::PLATFORM_ID_WONDERSWAN:
     return "ws";
   case platforms::PLATFORM_ID_POKEMON_MINI:

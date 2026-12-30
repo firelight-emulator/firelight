@@ -19,7 +19,6 @@ public:
   [[nodiscard]] const ControllerType *findControllerType(const ControllerTypeId &id) const;
   [[nodiscard]] std::span<const ControllerType> controllerTypes() const;
   [[nodiscard]] int platformIdForExtension(const std::string &extension) const;
-  [[nodiscard]] int platformIdForRcConsole(int rcConsoleId) const;
 
   /// @param platformId The platform ID to look up
   /// @return The RetroAchievements console ID this platform maps to, or RC_CONSOLE_UNKNOWN if it maps to none

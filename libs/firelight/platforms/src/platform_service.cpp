@@ -43,6 +43,7 @@ constexpr std::array PLATFORM_RC_CONSOLES = {
     PlatformRcConsole{PLATFORM_ID_PS2, RC_CONSOLE_PLAYSTATION_2},
     PlatformRcConsole{PLATFORM_ID_PLAYSTATION_PORTABLE, RC_CONSOLE_PSP},
     PlatformRcConsole{PLATFORM_ID_TURBOGRAFX16, RC_CONSOLE_PC_ENGINE},
+    PlatformRcConsole{PLATFORM_ID_SUPERGRAFX, RC_CONSOLE_PC_ENGINE},
     PlatformRcConsole{PLATFORM_ID_PC_ENGINE_CD, RC_CONSOLE_PC_ENGINE_CD},
     PlatformRcConsole{PLATFORM_ID_POKEMON_MINI, RC_CONSOLE_POKEMON_MINI},
     PlatformRcConsole{PLATFORM_ID_WONDERSWAN, RC_CONSOLE_WONDERSWAN},
@@ -51,12 +52,10 @@ constexpr std::array PLATFORM_RC_CONSOLES = {
     PlatformRcConsole{PLATFORM_ID_NEOGEO_POCKET, RC_CONSOLE_NEOGEO_POCKET},
     PlatformRcConsole{PLATFORM_ID_3DO, RC_CONSOLE_3DO}};
 
-// Neither a platform nor a console may appear twice
-constexpr bool isBijection() {
+constexpr bool eachPlatformAppearsOnce() {
   for (size_t i = 0; i < PLATFORM_RC_CONSOLES.size(); ++i) {
     for (size_t j = i + 1; j < PLATFORM_RC_CONSOLES.size(); ++j) {
-      if (PLATFORM_RC_CONSOLES[i].platformId == PLATFORM_RC_CONSOLES[j].platformId ||
-          PLATFORM_RC_CONSOLES[i].rcConsoleId == PLATFORM_RC_CONSOLES[j].rcConsoleId) {
+      if (PLATFORM_RC_CONSOLES[i].platformId == PLATFORM_RC_CONSOLES[j].platformId) {
         return false;
       }
     }
@@ -65,7 +64,7 @@ constexpr bool isBijection() {
   return true;
 }
 
-static_assert(isBijection());
+static_assert(eachPlatformAppearsOnce());
 } // namespace
 
 PlatformService::PlatformService() {
@@ -122,18 +121,18 @@ PlatformService::PlatformService() {
                            .typeId = ControllerTypeId{"nes.zapper"},
                            .controls = pads::nesZapper()}},
   });
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_FAMICOM_DISK_SYSTEM,
-      .name = "Famicom Disk System",
-      .abbreviation = "FDS",
-      .slug = "fds",
-      .fileAssociations = {"fds"},
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/nes",
-                           .typeId = NES_PAD,
-                           .controls = pads::nes()}},
-  });
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_FAMICOM_DISK_SYSTEM,
+  //     .name = "Famicom Disk System",
+  //     .abbreviation = "FDS",
+  //     .slug = "fds",
+  //     .fileAssociations = {"fds"},
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/nes",
+  //                          .typeId = NES_PAD,
+  //                          .controls = pads::nes()}},
+  // });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_SNES,
       .name = "SNES/Super Famicom",
@@ -168,12 +167,12 @@ PlatformService::PlatformService() {
                            .typeId = ControllerTypeId{"n64.pad"},
                            .controls = pads::nintendo64()}},
   });
-  m_platforms.emplace_back(Platform{.id = PLATFORM_ID_GAMECUBE,
-                                    .name = "GameCube",
-                                    .abbreviation = "GameCube",
-                                    .slug = "gcn",
-                                    .fileAssociations = {"gcn"},
-                                    .controllerTypes = {}});
+  // m_platforms.emplace_back(Platform{.id = PLATFORM_ID_GAMECUBE,
+  //                                   .name = "GameCube",
+  //                                   .abbreviation = "GameCube",
+  //                                   .slug = "gcn",
+  //                                   .fileAssociations = {"gcn"},
+  //                                   .controllerTypes = {}});
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_NINTENDO_DS,
       .name = "Nintendo DS",
@@ -223,9 +222,7 @@ PlatformService::PlatformService() {
       .name = "Genesis/Mega Drive",
       .abbreviation = "Genesis/MD",
       .slug = "gen",
-      // smd and mdx are containers rather than dumps, and ContentHasher normalises both back to
-      // the plain ROM so they carry the same identity as the .md of the same game
-      .fileAssociations = {"md", "gen", "smd", "mdx"},
+      .fileAssociations = {"md", "gen"},
       .controllerTypes = {{.id = 1,
                            .name = "Retropad",
                            .imageUrl = "qrc:/images/controllers/gen-threebutton",
@@ -254,25 +251,25 @@ PlatformService::PlatformService() {
                            .typeId = ControllerTypeId{"gg.pad"},
                            .controls = pads::gameGear()}},
   });
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_PLAYSTATION_PORTABLE,
-      .name = "PlayStation Portable",
-      .abbreviation = "PSP",
-      .slug = "psp",
-      .fileAssociations = {},
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/psp",
-                           .typeId = ControllerTypeId{"psp.pad"},
-                           .controls = pads::playStationPortable()}},
-  });
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_PLAYSTATION_PORTABLE,
+  //     .name = "PlayStation Portable",
+  //     .abbreviation = "PSP",
+  //     .slug = "psp",
+  //     .fileAssociations = {},
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/psp",
+  //                          .typeId = ControllerTypeId{"psp.pad"},
+  //                          .controls = pads::playStationPortable()}},
+  // });
 
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_TURBOGRAFX16,
       .name = "PC Engine/TurboGrafx-16",
       .abbreviation = "PCE/TG-16",
       .slug = "pce",
-      .fileAssociations = {"pce", "sgx"},
+      .fileAssociations = {"pce"},
       .controllerTypes = {{.id = 1,
                            .name = "Retropad",
                            .imageUrl = "qrc:/images/controllers/tgx-twobutton",
@@ -280,16 +277,28 @@ PlatformService::PlatformService() {
                            .controls = pads::pcEngine6Button()}},
   });
   m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_PC_ENGINE_CD,
-      .name = "PC Engine CD/TurboGrafx-CD",
-      .abbreviation = "PCE-CD/TG-CD",
-      .slug = "pcecd",
+      .id = PLATFORM_ID_SUPERGRAFX,
+      .name = "SuperGrafx",
+      .abbreviation = "SuperGrafx",
+      .slug = "sgx",
+      .fileAssociations = {"sgx"},
       .controllerTypes = {{.id = 1,
                            .name = "Retropad",
                            .imageUrl = "qrc:/images/controllers/tgx-twobutton",
                            .typeId = PCE_PAD6,
                            .controls = pads::pcEngine6Button()}},
   });
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_PC_ENGINE_CD,
+  //     .name = "PC Engine CD/TurboGrafx-CD",
+  //     .abbreviation = "PCE-CD/TG-CD",
+  //     .slug = "pcecd",
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/tgx-twobutton",
+  //                          .typeId = PCE_PAD6,
+  //                          .controls = pads::pcEngine6Button()}},
+  // });
   m_platforms.emplace_back(Platform{
       .id = PLATFORM_ID_POKEMON_MINI,
       .name = "Pokémon Mini",
@@ -326,60 +335,60 @@ PlatformService::PlatformService() {
                            .typeId = ControllerTypeId{"ngp.pad"},
                            .controls = pads::neoGeoPocket()}},
   });
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_PS1,
-      .name = "PlayStation",
-      .abbreviation = "PS1",
-      .slug = "ps1",
-      .fileAssociations = {},
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/ngp",
-                           .typeId = ControllerTypeId{"ps1.dualshock"},
-                           .controls = pads::playStationDualShock()}},
-  });
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_PS1,
+  //     .name = "PlayStation",
+  //     .abbreviation = "PS1",
+  //     .slug = "ps1",
+  //     .fileAssociations = {},
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/ngp",
+  //                          .typeId = ControllerTypeId{"ps1.dualshock"},
+  //                          .controls = pads::playStationDualShock()}},
+  // });
 
   // Modeled with legacy ids but without full controller/extension data yet
   // (identity only, so names/abbreviations still render)
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_VIRTUAL_BOY,
-      .name = "Virtual Boy",
-      .abbreviation = "Virtual Boy",
-      .slug = "vb",
-      .fileAssociations = {"vb"},
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/placeholder",
-                           .typeId = ControllerTypeId{"vb.pad"},
-                           .controls = pads::virtualBoy()}},
-  });
-  m_platforms.emplace_back(Platform{.id = PLATFORM_ID_SEGA_SATURN, .name = "Sega Saturn", .abbreviation = "Saturn"});
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_SEGA_32X,
-      .name = "Sega 32X",
-      .abbreviation = "32X",
-      .slug = "32x",
-      .fileAssociations = {"32x"},
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/gen-threebutton",
-                           .typeId = MD_PAD6,
-                           .controls = pads::genesis6Button()}},
-  });
-  m_platforms.emplace_back(Platform{
-      .id = PLATFORM_ID_SEGA_CD,
-      .name = "Sega CD/Mega CD",
-      .abbreviation = "Sega CD",
-      .slug = "segacd",
-      .controllerTypes = {{.id = 1,
-                           .name = "Retropad",
-                           .imageUrl = "qrc:/images/controllers/gen-threebutton",
-                           .typeId = MD_PAD6,
-                           .controls = pads::genesis6Button()}},
-  });
-  m_platforms.emplace_back(Platform{.id = PLATFORM_ID_PS2, .name = "PlayStation 2", .abbreviation = "PS2"});
-  m_platforms.emplace_back(
-      Platform{.id = PLATFORM_ID_3DO, .name = "3DO Interactive Multiplayer", .abbreviation = "3DO"});
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_VIRTUAL_BOY,
+  //     .name = "Virtual Boy",
+  //     .abbreviation = "Virtual Boy",
+  //     .slug = "vb",
+  //     .fileAssociations = {"vb"},
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/placeholder",
+  //                          .typeId = ControllerTypeId{"vb.pad"},
+  //                          .controls = pads::virtualBoy()}},
+  // });
+  // m_platforms.emplace_back(Platform{.id = PLATFORM_ID_SEGA_SATURN, .name = "Sega Saturn", .abbreviation = "Saturn"});
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_SEGA_32X,
+  //     .name = "Sega 32X",
+  //     .abbreviation = "32X",
+  //     .slug = "32x",
+  //     .fileAssociations = {"32x"},
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/gen-threebutton",
+  //                          .typeId = MD_PAD6,
+  //                          .controls = pads::genesis6Button()}},
+  // });
+  // m_platforms.emplace_back(Platform{
+  //     .id = PLATFORM_ID_SEGA_CD,
+  //     .name = "Sega CD/Mega CD",
+  //     .abbreviation = "Sega CD",
+  //     .slug = "segacd",
+  //     .controllerTypes = {{.id = 1,
+  //                          .name = "Retropad",
+  //                          .imageUrl = "qrc:/images/controllers/gen-threebutton",
+  //                          .typeId = MD_PAD6,
+  //                          .controls = pads::genesis6Button()}},
+  // });
+  // m_platforms.emplace_back(Platform{.id = PLATFORM_ID_PS2, .name = "PlayStation 2", .abbreviation = "PS2"});
+  // m_platforms.emplace_back(
+  //     Platform{.id = PLATFORM_ID_3DO, .name = "3DO Interactive Multiplayer", .abbreviation = "3DO"});
 
   // A view of the table rather than a value anybody maintains by hand, so the two cannot disagree
   for (auto &platform : m_platforms) {
@@ -442,16 +451,6 @@ int PlatformService::platformIdForExtension(const std::string &extension) const 
 
   const auto it = m_platformIdByExtension.find(lower);
   return it == m_platformIdByExtension.end() ? PLATFORM_ID_UNKNOWN : it->second;
-}
-
-int PlatformService::platformIdForRcConsole(const int rcConsoleId) const {
-  for (const auto &[platformId, consoleId] : PLATFORM_RC_CONSOLES) {
-    if (consoleId == rcConsoleId) {
-      return platformId;
-    }
-  }
-
-  return PLATFORM_ID_UNKNOWN;
 }
 
 int PlatformService::rcConsoleForPlatform(const int platformId) {

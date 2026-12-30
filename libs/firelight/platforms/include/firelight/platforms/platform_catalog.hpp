@@ -19,8 +19,6 @@ namespace firelight::platforms {
 /// @return The platform ID corresponding to the given file extension, or PLATFORM_ID_UNKNOWN if no platform is found
 [[nodiscard]] int platformIdForExtension(const std::string &extension);
 
-[[nodiscard]] int platformIdForRcConsole(int rcConsoleId);
-
 [[nodiscard]] int rcConsoleIdForPlatform(int platformId);
 
 }

@@ -327,6 +327,7 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
       rcConsoleId = RC_CONSOLE_PSP;
       break;
     case platforms::PLATFORM_ID_TURBOGRAFX16:
+    case platforms::PLATFORM_ID_SUPERGRAFX:
       rcConsoleId = RC_CONSOLE_PC_ENGINE;
       break;
     case platforms::PLATFORM_ID_POKEMON_MINI:
