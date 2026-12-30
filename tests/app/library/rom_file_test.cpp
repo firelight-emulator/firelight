@@ -243,6 +243,40 @@ TEST_F(RomFileLoadTest, MissingFileIsInvalid) {
   EXPECT_TRUE(loaded.getContentHash().isEmpty());
 }
 
+TEST_F(RomFileLoadTest, UnrecognizedFileTypeIsInvalid) {
+  const auto bytes = makeRom(4096, 1);
+  const auto path = tempDir.filePath("game.smd");
+  writeFile(path, bytes);
+
+  RomFile fromPath(path);
+  auto fromData = romFrom(path, bytes);
+
+  for (auto *rom : {&fromPath, &fromData}) {
+    EXPECT_FALSE(rom->isValid());
+    EXPECT_TRUE(rom->getContentHash().isEmpty());
+
+    rom->load();
+
+    EXPECT_FALSE(rom->isValid());
+    EXPECT_TRUE(rom->getContentHash().isEmpty());
+    EXPECT_TRUE(rom->getContentBytes().isEmpty());
+  }
+}
+
+TEST_F(RomFileLoadTest, UnrecognizedFileTypeInArchiveIsInvalid) {
+  const auto zipPath = writeZip("game.zip", "inner.smd", makeRom(4096, 1));
+  const auto zipBytes = readFile(zipPath);
+  RomFile rom("inner.smd", zipBytes.constData(), zipBytes.size(), zipPath);
+
+  EXPECT_FALSE(rom.isValid());
+
+  rom.load();
+
+  EXPECT_FALSE(rom.isValid());
+  EXPECT_TRUE(rom.getContentHash().isEmpty());
+  EXPECT_TRUE(rom.getContentBytes().isEmpty());
+}
+
 TEST_F(RomFileLoadTest, ApplyPatchOnEmptyContentIsNoOp) {
   RomFile content(tempDir.filePath("nope.gb"));
   const PatchFile patch;
