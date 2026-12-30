@@ -327,6 +327,7 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
       rcConsoleId = RC_CONSOLE_PSP;
       break;
     case platforms::PLATFORM_ID_TURBOGRAFX16:
+    case platforms::PLATFORM_ID_SUPERGRAFX:
       rcConsoleId = RC_CONSOLE_PC_ENGINE;
       break;
     case platforms::PLATFORM_ID_POKEMON_MINI:
@@ -345,10 +346,15 @@ void RomFile::generateContentBytesAndHash(const QByteArray &fileBytes) {
       rcConsoleId = RC_CONSOLE_UNKNOWN;
     }
 
-    char hash[33];
-    rc_hash_generate_from_buffer(
-        hash, rcConsoleId, reinterpret_cast<const uint8_t *>(fileBytes.data()),
-        fileBytes.size());
+    char hash[33] = {};
+    if (!rc_hash_generate_from_buffer(
+            hash, rcConsoleId,
+            reinterpret_cast<const uint8_t *>(fileBytes.data()),
+            fileBytes.size())) {
+      m_contentHash.clear();
+      m_contentBytes.clear();
+      return;
+    }
 
     m_contentHash = QByteArray::fromHex(hash).toHex();
     m_contentBytes = fileBytes;

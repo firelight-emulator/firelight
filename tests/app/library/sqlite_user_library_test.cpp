@@ -434,6 +434,94 @@ TEST_F(SqliteUserLibraryTest, RomsRemovedWhenContentDirectoryDeletedTest) {
   ASSERT_FALSE(actualRomInfo.has_value());
 }
 
+TEST_F(SqliteUserLibraryTest, GetEntriesAttachesJoinsToTheRightRows) {
+  auto library = library::SqliteUserLibrary(":memory:", "file.txt");
+
+  auto folder = library::FolderInfo{.displayName = "Favorites"};
+  ASSERT_TRUE(library.create(folder));
+
+  library::Entry inFolder{.displayName = "Alpha", .contentHash = "hashAlpha", .platformId = 6};
+  library::Entry bare{.displayName = "Bravo", .contentHash = "hashBravo", .platformId = 6};
+  ASSERT_TRUE(library.createEntry(inFolder));
+  ASSERT_TRUE(library.createEntry(bare));
+
+  auto membership = library::FolderEntryInfo{.folderId = folder.id, .entryId = inFolder.id};
+  ASSERT_TRUE(library.create(membership));
+
+  const auto entries = library.getEntries(0, 0);
+  ASSERT_EQ(entries.size(), 2u);
+
+  for (const auto &entry : entries) {
+    if (entry.id == inFolder.id) {
+      EXPECT_EQ(entry.folderIds, (std::vector<int>{folder.id}));
+    } else {
+      EXPECT_TRUE(entry.folderIds.empty());
+    }
+  }
+}
+
+TEST_F(SqliteUserLibraryTest, RemovingAndReaddingAFileKeepsTheEntryIntact) {
+  auto library = library::SqliteUserLibrary(":memory:", "file.txt");
+
+  library::RomFileInfo romFile{.m_fileSizeBytes = 123456,
+                               .m_filePath = "/roms/Chrono Trigger (USA).sfc",
+                               .m_fileMd5 = "md5-hashKeep",
+                               .m_fileCrc32 = "crc-hashKeep",
+                               .m_platformId = 6,
+                               .m_contentHash = "hashKeep"};
+  ASSERT_TRUE(library.create(romFile));
+
+  auto entry = library.getEntryWithContentHash("hashKeep");
+  ASSERT_TRUE(entry.has_value());
+  const auto originalId = entry->id;
+
+  entry->displayName = "Chrono Trigger";
+  entry->activeSaveSlot = 3;
+  ASSERT_TRUE(library.update(*entry));
+
+  auto folder = library::FolderInfo{.displayName = "Favorites"};
+  ASSERT_TRUE(library.create(folder));
+  auto membership = library::FolderEntryInfo{.folderId = folder.id, .entryId = originalId};
+  ASSERT_TRUE(library.create(membership));
+
+  ASSERT_TRUE(library.deleteRomFile(romFile.m_id));
+
+  entry = library.getEntryWithContentHash("hashKeep");
+  ASSERT_TRUE(entry.has_value());
+  EXPECT_TRUE(entry->hidden);
+
+  auto readded = romFile;
+  readded.m_id = -1;
+  readded.m_filePath = "D:/elsewhere/Chrono Trigger (USA).sfc";
+  ASSERT_TRUE(library.create(readded));
+
+  entry = library.getEntryWithContentHash("hashKeep");
+  ASSERT_TRUE(entry.has_value());
+  EXPECT_FALSE(entry->hidden);
+  EXPECT_EQ(entry->id, originalId);
+  EXPECT_EQ(entry->displayName, "Chrono Trigger");
+  EXPECT_EQ(entry->activeSaveSlot, 3u);
+  EXPECT_EQ(entry->folderIds, (std::vector<int>{folder.id}));
+
+  EXPECT_EQ(library.getEntries(0, 0).size(), 1u);
+}
+
+TEST_F(SqliteUserLibraryTest, DisplayNameFallsBackToWholePathWithoutSlash) {
+  auto library = library::SqliteUserLibrary(":memory:", "file.txt");
+
+  library::RomFileInfo romFile{.m_fileSizeBytes = 123456,
+                               .m_filePath = "Game.gba",
+                               .m_fileMd5 = "md5-hashE",
+                               .m_fileCrc32 = "crc-hashE",
+                               .m_platformId = 3,
+                               .m_contentHash = "hashE"};
+  ASSERT_TRUE(library.create(romFile));
+
+  const auto entry = library.getEntryWithContentHash("hashE");
+  ASSERT_TRUE(entry.has_value());
+  EXPECT_EQ(entry->displayName, "Game.gba");
+}
+
 // TODO: Delete content directory, deletes all rom files in it, does the above
 
 TEST_F(SqliteUserLibraryTest, UpdateEntryTest) {

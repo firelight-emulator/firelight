@@ -27,6 +27,7 @@ std::string coreNameForPlatform(const int platformId) {
   case platforms::PLATFORM_ID_PLAYSTATION_PORTABLE:
     return "ppsspp_libretro";
   case platforms::PLATFORM_ID_TURBOGRAFX16:
+  case platforms::PLATFORM_ID_SUPERGRAFX:
     return "mednafen_supergrafx_libretro";
   case platforms::PLATFORM_ID_POKEMON_MINI:
     return "pokemini_libretro";

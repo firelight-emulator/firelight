@@ -481,6 +481,9 @@ add_executable(fl_test
 
         tests/main.cpp
         tests/app/library/sqlite_user_library_test.cpp
+        tests/app/library/rom_file_test.cpp
+        tests/app/library/library_scanner_test.cpp
+        tests/app/library/library_e2e_test.cpp
         tests/app/emulation/emulation_service_test.cpp
         tests/app/emulation/emulator_instance_test.cpp
         tests/app/emulation/emulator_instance_core_test.cpp

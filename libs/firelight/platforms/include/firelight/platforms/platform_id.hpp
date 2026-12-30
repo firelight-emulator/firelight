@@ -21,6 +21,7 @@ static constexpr int PLATFORM_ID_PS1 = 18;
 static constexpr int PLATFORM_ID_PS2 = 19;
 static constexpr int PLATFORM_ID_PLAYSTATION_PORTABLE = 20;
 static constexpr int PLATFORM_ID_TURBOGRAFX16 = 21;
+static constexpr int PLATFORM_ID_SUPERGRAFX = 22;
 static constexpr int PLATFORM_ID_POKEMON_MINI = 23;
 static constexpr int PLATFORM_ID_WONDERSWAN = 24;
 static constexpr int PLATFORM_ID_SG1000 = 25;

@@ -27,8 +27,6 @@ int platformIdForExtension(const std::string &extension) {
   return service().platformIdForExtension(extension);
 }
 
-int platformIdForRcConsole(const int rcConsoleId) { return service().platformIdForRcConsole(rcConsoleId); }
-
 int rcConsoleIdForPlatform(const int platformId) {
   return PlatformService::rcConsoleForPlatform(platformId);
 }
