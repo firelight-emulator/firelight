@@ -117,6 +117,81 @@ TEST(PlayerSlotsTest, RemovingAGamepadFreesItsSlotForTheNextOne) {
   EXPECT_EQ(d->getPlayerIndex(), 1);
 }
 
+TEST(PlayerSlotsTest, AReconnectedGamepadReturnsToItsSlotPastEmptyOnes) {
+  PlayerSlots slots;
+  slots.addGamepad(pad(1));
+  ASSERT_TRUE(slots.move(0, 3));
+  slots.removeGamepad(1);
+
+  const auto again = pad(2);
+  EXPECT_TRUE(slots.addGamepad(again));
+
+  EXPECT_EQ(again->getPlayerIndex(), 3);
+  EXPECT_EQ(slots.gamepadInSlot(3), again);
+}
+
+TEST(PlayerSlotsTest, GamepadsReconnectingInReverseOrderKeepTheirSlots) {
+  PlayerSlots slots;
+  slots.addGamepad(std::make_shared<TestGamepad>(1, 10));
+  slots.addGamepad(std::make_shared<TestGamepad>(2, 20));
+  slots.removeGamepad(1);
+  slots.removeGamepad(2);
+
+  const auto second = std::make_shared<TestGamepad>(3, 20);
+  const auto first = std::make_shared<TestGamepad>(4, 10);
+  slots.addGamepad(second);
+  slots.addGamepad(first);
+
+  EXPECT_EQ(first->getPlayerIndex(), 0);
+  EXPECT_EQ(second->getPlayerIndex(), 1);
+}
+
+TEST(PlayerSlotsTest, AReconnectedGamepadLeavesTheKeyboardAsPlayerOne) {
+  PlayerSlots slots;
+  const auto keyboard = pad(-2);
+  slots.setKeyboard(keyboard);
+  slots.addGamepad(pad(1));
+  ASSERT_TRUE(slots.swap(0, 1));
+  ASSERT_EQ(keyboard->getPlayerIndex(), 0);
+  slots.removeGamepad(1);
+
+  const auto again = pad(2);
+  slots.addGamepad(again);
+
+  EXPECT_EQ(keyboard->getPlayerIndex(), 0);
+  EXPECT_EQ(again->getPlayerIndex(), 1);
+}
+
+TEST(PlayerSlotsTest, AReconnectedGamepadTakesTheFirstFreeSlotWhenItsOwnWasTaken) {
+  PlayerSlots slots;
+  slots.addGamepad(std::make_shared<TestGamepad>(1, 10));
+  slots.removeGamepad(1);
+  const auto other = std::make_shared<TestGamepad>(2, 20);
+  slots.addGamepad(other);
+
+  const auto again = std::make_shared<TestGamepad>(3, 10);
+  slots.addGamepad(again);
+
+  EXPECT_EQ(other->getPlayerIndex(), 0);
+  EXPECT_EQ(again->getPlayerIndex(), 1);
+}
+
+TEST(PlayerSlotsTest, IdenticalGamepadsReturnToTheLowestRememberedSlotFirst) {
+  PlayerSlots slots;
+  slots.addGamepad(pad(1));
+  slots.addGamepad(pad(2));
+  slots.removeGamepad(2);
+  slots.removeGamepad(1);
+
+  const auto first = pad(3);
+  const auto second = pad(4);
+  slots.addGamepad(first);
+  slots.addGamepad(second);
+
+  EXPECT_EQ(first->getPlayerIndex(), 0);
+  EXPECT_EQ(second->getPlayerIndex(), 1);
+}
+
 TEST(PlayerSlotsTest, RemovingAnUnknownGamepadDoesNothing) {
   PlayerSlots slots;
   slots.addGamepad(pad(1));

@@ -50,9 +50,11 @@ public:
 private:
   void assign(int slot, const std::shared_ptr<IGamepad> &gamepad);
   [[nodiscard]] int firstFreeSlot() const;
+  std::optional<int> takeRememberedSlot(const DeviceIdentifier &identifier);
 
   std::vector<std::shared_ptr<IGamepad>> m_gamepads;
   std::map<int, std::shared_ptr<IGamepad>> m_slots;
+  std::multimap<int, DeviceIdentifier> m_rememberedSlots;
   std::shared_ptr<IGamepad> m_keyboard;
   bool m_preferGamepadOverKeyboard = true;
 };

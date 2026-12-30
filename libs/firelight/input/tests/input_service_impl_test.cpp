@@ -338,6 +338,20 @@ TEST_F(InputServiceImplTest, ReplugSameDeviceReusesItsProfile) {
   EXPECT_EQ(again->getProfile()->getId(), profileId);
 }
 
+TEST_F(InputServiceImplTest, GamepadsWithTheSameNameButDifferentIdsGetTheirOwnProfiles) {
+  input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
+  auto usb = std::make_shared<input::TestGamepad>(1, 10, 1);
+  auto bluetooth = std::make_shared<input::TestGamepad>(2, 10, 2);
+  ASSERT_EQ(usb->getName(), bluetooth->getName());
+
+  inputService.addGamepad(usb);
+  inputService.addGamepad(bluetooth);
+
+  ASSERT_TRUE(usb->getProfile());
+  ASSERT_TRUE(bluetooth->getProfile());
+  EXPECT_NE(usb->getProfile()->getId(), bluetooth->getProfile()->getId());
+}
+
 TEST_F(InputServiceImplTest, RemoveUnknownInstanceIsNoOp) {
   input::InputServiceImpl inputService(m_layouts, m_portSetup, m_repo);
   auto pad = std::make_shared<input::TestGamepad>(1);
