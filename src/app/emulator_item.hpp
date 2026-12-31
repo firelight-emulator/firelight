@@ -106,6 +106,8 @@ public:
 
   Q_INVOKABLE void loadSuspendPoint(int index) override;
 
+  void setMicrophoneSoundHeld(firelight::audio::MicrophoneSound sound, bool held) override;
+
   void exitGame() override;
 
   Q_INVOKABLE void undoLastLoadSuspendPoint();

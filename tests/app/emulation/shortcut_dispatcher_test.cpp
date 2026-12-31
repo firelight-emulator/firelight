@@ -1,5 +1,7 @@
 #include "emulation/shortcut_dispatcher.hpp"
 
+#include "emulation/emulator_instance.hpp"
+
 #include <firelight/event_dispatcher.hpp>
 
 #include <QCoreApplication>
@@ -28,6 +30,7 @@ public:
 
   void loadSuspendPoint(int) override {}
 
+  void setMicrophoneSoundHeld(audio::MicrophoneSound, bool) override {}
   void exitGame() override {}
 };
 } // namespace
@@ -87,6 +90,18 @@ TEST_F(ShortcutDispatcherTest, HotkeysToggledBecomesAMessageNamingThePlayer) {
 
   ASSERT_EQ(spy.count(), 1);
   EXPECT_EQ(spy.at(0).at(0).toString(), QString("Hotkeys off — Player 2"));
+}
+
+TEST_F(ShortcutDispatcherTest, TogglingTheMicrophoneSaysSo) {
+  QSignalSpy spy(m_dispatcher.get(), &ShortcutDispatcher::notified);
+
+  EventDispatcher::instance().publish(MicrophoneToggledEvent{.on = true});
+  EventDispatcher::instance().publish(MicrophoneToggledEvent{.on = false});
+  QCoreApplication::processEvents();
+
+  ASSERT_EQ(spy.count(), 2);
+  EXPECT_EQ(spy.at(0).at(0).toString(), QString("Microphone on"));
+  EXPECT_EQ(spy.at(1).at(0).toString(), QString("Microphone off"));
 }
 
 TEST_F(ShortcutDispatcherTest, TurningHotkeysBackOnSaysSo) {

@@ -82,6 +82,7 @@ std::vector<Control> nintendoDs() {
   controls.push_back(button("touch", "Touch"));
   controls.push_back(stick("touch_cursor", "Touch Cursor"));
   controls.push_back(button("touch_cursor_press", "Touch at Cursor"));
+  controls.push_back(button("next_screen_layout", "Next Screen Layout"));
   return controls;
 }
 

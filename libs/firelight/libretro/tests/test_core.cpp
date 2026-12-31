@@ -19,6 +19,8 @@ static retro_audio_sample_batch_t audio_batch;
 static retro_input_poll_t input_poll;
 static retro_input_state_t input_state;
 static struct retro_rumble_interface rumble;
+static struct retro_microphone_interface microphones;
+static retro_microphone_t *microphone;
 
 extern "C" TEST_CORE_EXPORT const struct test_core_report *test_core_report(void) { return &report; }
 
@@ -26,6 +28,8 @@ extern "C" TEST_CORE_EXPORT void test_core_reset(void) {
   memset(&report, 0, sizeof(report));
   memset(save_ram, 0, sizeof(save_ram));
   memset(&rumble, 0, sizeof(rumble));
+  memset(&microphones, 0, sizeof(microphones));
+  microphone = NULL;
 }
 
 static void copy(char *to, const char *from, size_t size) {
@@ -98,10 +102,29 @@ void retro_init(void) {
 
   environment(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumble);
 
+  microphones.interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
+  if (environment(RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE, &microphones)) {
+    const retro_microphone_params_t wanted = {TEST_CORE_MICROPHONE_RATE};
+    microphone = microphones.open_mic(&wanted);
+    report.microphone_opened = microphone != NULL;
+
+    retro_microphone_params_t given = {0};
+    microphones.get_params(microphone, &given);
+    report.microphone_rate = given.rate;
+    microphones.set_mic_state(microphone, true);
+  }
+
   report.bitmasks_supported = environment(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL);
 }
 
-void retro_deinit(void) { report.deinit_calls++; }
+void retro_deinit(void) {
+  report.deinit_calls++;
+
+  if (microphone) {
+    microphones.close_mic(microphone);
+    microphone = NULL;
+  }
+}
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
@@ -148,6 +171,12 @@ void retro_run(void) {
   struct retro_variable option = {"test_option", NULL};
   if (environment(RETRO_ENVIRONMENT_GET_VARIABLE, &option)) {
     copy(report.option_value, option.value, sizeof(report.option_value));
+  }
+
+  if (microphone) {
+    int16_t heard[64];
+    report.microphone_samples_read = microphones.read_mic(microphone, heard, 64);
+    report.microphone_first_sample = heard[0];
   }
 
   static uint16_t pixels[16];

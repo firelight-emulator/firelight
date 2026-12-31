@@ -8,6 +8,7 @@
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/platforms/platform_id.hpp>
 
+#include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
 #include <map>
@@ -119,9 +120,6 @@ TEST(CoreInputProfilesTest, NoTwoControlsOfADeviceShareARetroPadQuestion) {
     for (const auto &device : profile->devices) {
       std::set<std::tuple<unsigned, unsigned, unsigned>> queries;
       for (const auto &[control, part, query, inverted] : device.encodings) {
-        if (device.type.value == "nds.pad" && control.value == "lid" && query.id == RETRO_DEVICE_ID_JOYPAD_Y) {
-          continue;
-        }
         EXPECT_TRUE(queries.insert({query.device, query.index, query.id}).second)
             << core << " " << device.type.value << " " << control.value;
       }
@@ -196,8 +194,10 @@ TEST(CoreInputProfilesTest, ButtonsReachTheRetroPadButtonTheCoreReads) {
            {"mupen64plus_next_libretro", "n64.pad", "a", RETRO_DEVICE_ID_JOYPAD_B},
            // {"ppsspp_libretro", "psp.pad", "circle", RETRO_DEVICE_ID_JOYPAD_A},
            // {"ppsspp_libretro", "psp.pad", "square", RETRO_DEVICE_ID_JOYPAD_Y},
-           {"melondsds_libretro", "nds.pad", "mic", RETRO_DEVICE_ID_JOYPAD_L3},
-           {"melondsds_libretro", "nds.pad", "touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R2},
+           {"melondsds_libretro", "nds.pad", "mic", RETRO_DEVICE_ID_JOYPAD_L2},
+           {"melondsds_libretro", "nds.pad", "lid", RETRO_DEVICE_ID_JOYPAD_L3},
+           {"melondsds_libretro", "nds.pad", "next_screen_layout", RETRO_DEVICE_ID_JOYPAD_R2},
+           {"melondsds_libretro", "nds.pad", "touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R3},
        }) {
     ProfileReader reader(core, type);
     EXPECT_EQ(reader.joypadWhenHeld(control, retroId), 1) << core << " " << type << " " << control;
@@ -248,22 +248,34 @@ TEST(CoreInputProfilesTest, TheDsTouchCursorIsTheRightAnalogStick) {
   EXPECT_EQ(ds.read(RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X), 32767);
 }
 
-TEST(CoreInputProfilesTest, ClosingTheDsLidHoldsL2AndY) {
+TEST(CoreInputProfilesTest, ClosingTheDsLidHoldsOnlyL3) {
   ProfileReader ds("melondsds_libretro", "nds.pad");
   ds.hold("lid");
 
-  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2), 1);
-  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y), 1);
-  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK),
-            (1 << RETRO_DEVICE_ID_JOYPAD_L2) | (1 << RETRO_DEVICE_ID_JOYPAD_Y));
+  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK), 1 << RETRO_DEVICE_ID_JOYPAD_L3);
 }
 
-TEST(CoreInputProfilesTest, TheDsYButtonAloneDoesNotHoldL2) {
-  ProfileReader ds("melondsds_libretro", "nds.pad");
-  ds.hold("y");
+TEST(CoreInputProfilesTest, TheDsMicrophoneIsHeardThroughFirelightAlone) {
+  const ProfileReader ds("melondsds_libretro", "nds.pad");
 
-  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y), 1);
-  EXPECT_EQ(ds.read(RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2), 0);
+  EXPECT_EQ(ds.pinned("melonds_mic_input"), "microphone");
+  EXPECT_EQ(ds.pinned("melonds_mic_input_active"), "always");
+  EXPECT_EQ(ds.pinned("melonds_show_mic_state"), "disabled");
+}
+
+TEST(CoreInputProfilesTest, EveryMicrophoneControlIsOnOneOfTheCoresDevices) {
+  for (const auto *core : CORES_WITH_PROFILES) {
+    const auto profile = inputProfileForCore(core);
+    ASSERT_TRUE(profile.has_value()) << core;
+    if (!profile->microphoneControl) {
+      continue;
+    }
+
+    EXPECT_TRUE(std::ranges::any_of(profile->devices, [&](const PortDevice &device) {
+      return std::ranges::any_of(
+          device.encodings, [&](const Encoding &encoding) { return encoding.control == *profile->microphoneControl; });
+    })) << core;
+  }
 }
 
 TEST(CoreInputProfilesTest, EveryControllerTypeOfAPlatformIsInItsCoresProfile) {

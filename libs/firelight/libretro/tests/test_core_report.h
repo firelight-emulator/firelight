@@ -41,10 +41,16 @@ struct test_core_report {
   int eject_calls;
   int disk_ejected;
   int unserialize_calls;
+
+  int microphone_opened;
+  unsigned microphone_rate;
+  int microphone_samples_read;
+  int16_t microphone_first_sample;
 };
 
 #define TEST_CORE_SAVE_RAM_SIZE 32
 #define TEST_CORE_STATE_SIZE 16
 #define TEST_CORE_DISKS 3
+#define TEST_CORE_MICROPHONE_RATE 47605
 
 #endif

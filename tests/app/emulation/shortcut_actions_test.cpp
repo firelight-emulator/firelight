@@ -4,6 +4,7 @@
 #include <firelight/saves/suspend_point.hpp>
 
 #include <gtest/gtest.h>
+#include <set>
 
 namespace firelight::emulation {
 
@@ -16,6 +17,7 @@ public:
   std::vector<int> written;
   std::vector<int> loaded;
   int exits = 0;
+  std::set<audio::MicrophoneSound> heldSounds;
 
   [[nodiscard]] float playbackMultiplier() const override { return multiplier; }
 
@@ -30,6 +32,14 @@ public:
   void writeSuspendPoint(const int index) override { written.push_back(index); }
 
   void loadSuspendPoint(const int index) override { loaded.push_back(index); }
+
+  void setMicrophoneSoundHeld(const audio::MicrophoneSound sound, const bool held) override {
+    if (held) {
+      heldSounds.insert(sound);
+    } else {
+      heldSounds.erase(sound);
+    }
+  }
 
   void exitGame() override { ++exits; }
 };
@@ -213,6 +223,18 @@ TEST_F(ShortcutActionsTest, ExitGameNeedsARunningGame) {
   EXPECT_EQ(m_controller.exits, 1);
 }
 
+TEST_F(ShortcutActionsTest, MicrophoneSoundsLastAsLongAsTheirShortcutsAreHeld) {
+  press("microphone_blow");
+  press("microphone_noise");
+  EXPECT_EQ(m_controller.heldSounds, (std::set{audio::MicrophoneSound::Blow, audio::MicrophoneSound::Noise}));
+
+  release("microphone_blow");
+  EXPECT_EQ(m_controller.heldSounds, std::set{audio::MicrophoneSound::Noise});
+
+  release("microphone_noise");
+  EXPECT_TRUE(m_controller.heldSounds.empty());
+}
+
 TEST_F(ShortcutActionsTest, FrameAdvanceGoesToTheEmulator) {
   press("frame_advance");
   EXPECT_EQ(m_controller.framesAdvanced, 1);
@@ -247,7 +269,7 @@ TEST_F(ShortcutActionsTest, EveryShippedActionActuallyDoesSomething) {
 
     const bool touchedEmulator = controller.multiplier != 1.0f || controller.isPaused ||
                                  controller.framesAdvanced > 0 || !controller.written.empty() ||
-                                 !controller.loaded.empty() || controller.exits > 0;
+                                 !controller.loaded.empty() || controller.exits > 0 || !controller.heldSounds.empty();
     const bool touchedUi = m_quickMenus != quickMenus || m_rewindMenus != rewindMenus || m_fullscreens != fullscreens;
     const bool touchedLifecycle = m_resets > 0;
     const bool movedSlotCursor = action.id == "state_slot_next" || action.id == "state_slot_prev";

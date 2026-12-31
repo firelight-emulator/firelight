@@ -29,6 +29,8 @@ public:
 
   [[nodiscard]] int16_t getState(unsigned port, unsigned device, unsigned index, unsigned id);
 
+  [[nodiscard]] bool isMicrophoneButtonHeld();
+
   [[nodiscard]] std::optional<std::string> pinnedOption(const std::string &key) const;
 
 private:

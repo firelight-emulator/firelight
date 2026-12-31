@@ -19,7 +19,8 @@ AudioResampler::~AudioResampler() {
 
 void AudioResampler::initialize(const int sampleRate) { initialize(sampleRate, sampleRate); }
 
-void AudioResampler::initialize(const int inputRate, const int outputRate) {
+void AudioResampler::initialize(const int inputRate, const int outputRate, const int channels) {
+  m_channels = channels;
   m_sampleRate = inputRate;
   m_outputSampleRate = outputRate;
   m_activeRatio = m_requestedRatio.load();
@@ -44,7 +45,7 @@ void AudioResampler::rebuild() {
   m_swrContext = swr_alloc();
   m_compensationRemainder = 0.0;
 
-  av_channel_layout_default(&m_channelLayout, 2);
+  av_channel_layout_default(&m_channelLayout, m_channels);
 
   // If the game is running faster or slower, we resample to accomodate
   const int outputRate = static_cast<int>(std::lround(m_outputSampleRate / m_activeRatio));
@@ -106,7 +107,7 @@ std::vector<int16_t> AudioResampler::process(const int16_t *data, const size_t n
     return {};
   }
 
-  std::vector<int16_t> output(static_cast<size_t>(maxOut) * 2); // stereo
+  std::vector<int16_t> output(static_cast<size_t>(maxOut) * m_channels);
   auto *outPtr = reinterpret_cast<uint8_t *>(output.data());
   const auto *inPtr = reinterpret_cast<const uint8_t *>(data);
 
@@ -116,7 +117,7 @@ std::vector<int16_t> AudioResampler::process(const int16_t *data, const size_t n
     return {};
   }
 
-  output.resize(static_cast<size_t>(outSamples) * 2);
+  output.resize(static_cast<size_t>(outSamples) * m_channels);
   return output;
 }
 }

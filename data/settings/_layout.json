@@ -345,6 +345,15 @@
       ]
     },
     {
+      "id": "emulation-microphone",
+      "label": "Microphone",
+      "settings": [
+        "microphone-enabled",
+        "microphone-gain",
+        "microphone-button-mode"
+      ]
+    },
+    {
       "id": "emulation-input",
       "label": "Input",
       "settings": [

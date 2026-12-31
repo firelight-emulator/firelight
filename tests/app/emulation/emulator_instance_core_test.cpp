@@ -13,6 +13,7 @@
 #include <emulation/emulation_service.hpp>
 #include <emulation/emulator_instance.hpp>
 #include <firelight/achievements/events.hpp>
+#include <algorithm>
 #include <QCoreApplication>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -562,6 +563,126 @@ TEST_F(EmulatorCommandTest, WithoutAchievementsNothingIsLimited) {
   EXPECT_FALSE(m_instance->hardcoreModeActive());
   EXPECT_FALSE(m_instance->inHardcoreSession());
   EXPECT_EQ(m_instance->unconfirmedHardcoreUnlocks(), 0u);
+}
+
+class HeldButtonInput final : public controls::IControllerInput {
+public:
+  HeldButtonInput(const controls::LayoutRegistry &layouts, const std::string &type, const std::string &control)
+      : m_layout(layouts.find({type})), m_values(m_layout->size()), m_slot(m_layout->indexOf({control}).value()) {}
+
+  void poll() override { m_values[m_slot] = held ? 1 : 0; }
+  [[nodiscard]] controls::ControllerFrame getFrame(int) const override { return {m_layout, m_values}; }
+
+  bool held = false;
+
+private:
+  const controls::ControllerLayout *m_layout;
+  std::vector<int16_t> m_values;
+  std::size_t m_slot;
+};
+
+class EmulatorMicrophoneTest : public EmulatorInstanceCoreTest {
+protected:
+  void SetUp() override {
+    EmulatorInstanceCoreTest::SetUp();
+
+    auto core = std::make_unique<FakeCore>();
+    m_core = core.get();
+    m_instance = std::make_unique<EmulatorInstance>(
+        std::move(core), "game.nds", "hash", 10, 1, std::vector<uint8_t>{}, std::vector<uint8_t>{},
+        std::make_unique<libretro::CoreInputAdapter>(*libretro::inputProfileForCore("melondsds_libretro"), m_layouts,
+                                                     m_input, m_ports));
+    ASSERT_TRUE(m_instance->initialize(nullptr));
+  }
+
+  void TearDown() override {
+    m_instance.reset();
+    EmulatorInstanceCoreTest::TearDown();
+  }
+
+  bool gameHearsSomething() {
+    m_instance->drainCommands();
+    m_instance->runFrame();
+    return std::ranges::any_of(m_core->heard, [](const int16_t sample) { return sample != 0; });
+  }
+
+  void hold(const audio::MicrophoneSound sound, const bool held) {
+    m_instance->submitCommand(
+        {.type = EmulatorCommandType::SetMicrophoneSoundHeld, .microphoneSound = sound, .microphoneSoundHeld = held});
+  }
+
+  controls::LayoutRegistry m_layouts{platforms::controllerTypes()};
+  HeldButtonInput m_input{m_layouts, "nds.pad", "mic"};
+  controls::FixedPortSetupSource m_ports{controls::PortSetup{.ports = {{platforms::ControllerTypeId{"nds.pad"}}}}};
+  FakeCore *m_core = nullptr;
+  std::unique_ptr<EmulatorInstance> m_instance;
+};
+
+TEST_F(EmulatorMicrophoneTest, BlowingWorksWithTheMicrophoneTurnedOff) {
+  m_settings.setGlobalValue("microphone-enabled", "false");
+  EXPECT_FALSE(gameHearsSomething());
+
+  hold(audio::MicrophoneSound::Blow, true);
+  EXPECT_TRUE(gameHearsSomething());
+
+  hold(audio::MicrophoneSound::Blow, false);
+  EXPECT_FALSE(gameHearsSomething());
+}
+
+TEST_F(EmulatorMicrophoneTest, PausingTheGameEndsAHeldSound) {
+  hold(audio::MicrophoneSound::Noise, true);
+  ASSERT_TRUE(gameHearsSomething());
+
+  EventDispatcher::instance().publish(GamePausedChangedEvent{.paused = true});
+  EventDispatcher::instance().publish(GamePausedChangedEvent{.paused = false});
+
+  EXPECT_FALSE(gameHearsSomething());
+}
+
+TEST_F(EmulatorInstanceCoreTest, AGamePausedBeforeItStartsKeepsTheMicrophonePausedUntilItResumes) {
+  auto core = std::make_unique<FakeCore>();
+  auto &fake = *core;
+  EmulatorInstance instance(std::move(core), "game.nds", "hash", 10, 1, {}, {});
+  const auto hearsNoise = [&] {
+    instance.submitCommand({.type = EmulatorCommandType::SetMicrophoneSoundHeld,
+                            .microphoneSound = audio::MicrophoneSound::Noise,
+                            .microphoneSoundHeld = true});
+    instance.drainCommands();
+    instance.runFrame();
+    return std::ranges::any_of(fake.heard, [](const int16_t sample) { return sample != 0; });
+  };
+
+  instance.setPaused(true);
+  ASSERT_TRUE(instance.initialize(nullptr));
+  EXPECT_FALSE(hearsNoise());
+
+  instance.setPaused(false);
+  EXPECT_TRUE(hearsNoise());
+}
+
+TEST_F(EmulatorMicrophoneTest, TheButtonModeFollowsTheMostSpecificSettingMidGame) {
+  std::vector<bool> toggles;
+  const auto connection = EventDispatcher::instance().subscribe<MicrophoneToggledEvent>(
+      [&toggles](const MicrophoneToggledEvent &event) { toggles.push_back(event.on); });
+  const auto press = [this] {
+    for (const bool held : {true, false}) {
+      m_input.held = held;
+      m_instance->runFrame();
+    }
+  };
+
+  m_settings.setGlobalValue("microphone-button-mode", "toggle");
+  m_settings.setPlatformValue(10, "microphone-button-mode", "hold");
+  press();
+  EXPECT_TRUE(toggles.empty());
+
+  m_settings.setGameValue("hash", "microphone-button-mode", "toggle");
+  press();
+  EXPECT_EQ(toggles, (std::vector{true}));
+
+  m_settings.resetGameValue("hash", "microphone-button-mode");
+  press();
+  EXPECT_EQ(toggles, (std::vector{true}));
 }
 
 } // namespace firelight::emulation

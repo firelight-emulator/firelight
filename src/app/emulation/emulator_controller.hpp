@@ -1,5 +1,7 @@
 #pragma once
 
+#include <firelight/audio/microphone_sound.hpp>
+
 namespace firelight::emulation {
 
 class IEmulatorController {
@@ -17,6 +19,8 @@ public:
   /// Suspend points count from 1
   virtual void writeSuspendPoint(int index) = 0;
   virtual void loadSuspendPoint(int index) = 0;
+
+  virtual void setMicrophoneSoundHeld(audio::MicrophoneSound sound, bool held) = 0;
 
   virtual void exitGame() = 0;
 };

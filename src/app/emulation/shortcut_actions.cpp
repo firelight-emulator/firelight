@@ -98,6 +98,16 @@ void ShortcutActions::handle(const input::ShortcutId &id, const input::ShortcutP
     started ? beginHold(id, SLOW_MOTION_SPEED, playerIndex) : endHold(id, playerIndex);
     return;
   }
+
+  if (id == "microphone_blow" || id == "microphone_noise") {
+    if (m_controller) {
+      const auto sound = id == "microphone_blow" ? audio::MicrophoneSound::Blow : audio::MicrophoneSound::Noise;
+      m_controller->setMicrophoneSoundHeld(sound, started);
+    }
+
+    return;
+  }
+
   if (!started) {
     return;
   }

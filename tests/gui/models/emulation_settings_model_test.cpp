@@ -11,6 +11,7 @@ namespace {
 constexpr int kGba = 3;
 constexpr int kGameBoy = 1;
 constexpr int kNes = 5;
+constexpr int kDs = 10;
 const QString kHash = "abc123";
 
 class EmulationSettingsModelTest : public testing::Test {
@@ -112,6 +113,40 @@ TEST_F(EmulationSettingsModelTest, PlatformWithNoCatalogCoreSettingsGetsTheCommo
   EmulationSettingsModel m;
   m.setPlatformId(kNes);
   EXPECT_EQ(keys(m), (QStringList{"picture-mode", "integer-scale", "aspect-ratio", "rewind-enabled"}));
+}
+
+TEST_F(EmulationSettingsModelTest, MicrophoneRowsAreOnlyForCoresWithAMicrophone) {
+  EmulationSettingsModel m;
+  const QStringList microphoneKeys{"microphone-enabled", "microphone-gain", "microphone-button-mode"};
+
+  m.setPlatformId(kDs);
+  for (const auto &key : microphoneKeys) {
+    EXPECT_TRUE(keys(m).contains(key)) << key.toStdString();
+    EXPECT_EQ(get(m, key, "section").toString(), "Microphone");
+  }
+
+  m.setPlatformId(kGba);
+  for (const auto &key : microphoneKeys) {
+    EXPECT_FALSE(keys(m).contains(key)) << key.toStdString();
+  }
+}
+
+TEST_F(EmulationSettingsModelTest, SlidersCarryTheirRangeAndStayInIt) {
+  EmulationSettingsModel m;
+  m.setContentHash(kHash);
+  m.setPlatformId(kDs);
+
+  EXPECT_EQ(get(m, "microphone-gain", "type").toString(), "slider");
+  EXPECT_EQ(get(m, "microphone-gain", "value").toDouble(), 100.0);
+  EXPECT_EQ(get(m, "microphone-gain", "minValue").toDouble(), 0.0);
+  EXPECT_EQ(get(m, "microphone-gain", "maxValue").toDouble(), 400.0);
+
+  const auto gain = m.index(row(m, "microphone-gain"));
+  ASSERT_TRUE(m.setData(gain, 250.0, role(m, "value")));
+  EXPECT_EQ(service.getGameValue(kHash.toStdString(), "microphone-gain"), "250");
+
+  ASSERT_TRUE(m.setData(gain, 900.0, role(m, "value")));
+  EXPECT_EQ(service.getGameValue(kHash.toStdString(), "microphone-gain"), "400");
 }
 
 TEST_F(EmulationSettingsModelTest, GameLevelShowsInheritedValuesAndWritesTheGameTier) {

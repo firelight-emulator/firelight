@@ -7,5 +7,6 @@
 namespace firelight::audio {
 
 [[nodiscard]] QAudioDevice selectOutputDevice(settings::SettingsService &settingsService);
+[[nodiscard]] QAudioDevice selectInputDevice(settings::SettingsService &settingsService);
 
 } // namespace firelight::audio

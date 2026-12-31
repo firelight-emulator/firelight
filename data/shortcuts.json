@@ -71,6 +71,20 @@
       "scope": "in-game"
     },
     {
+      "id": "microphone_blow",
+      "label": "Blow into microphone",
+      "category": "Microphone",
+      "activation": "hold",
+      "scope": "in-game"
+    },
+    {
+      "id": "microphone_noise",
+      "label": "Microphone noise",
+      "category": "Microphone",
+      "activation": "hold",
+      "scope": "in-game"
+    },
+    {
       "id": "open_rewind_menu",
       "label": "Open rewind menu",
       "category": "System",
@@ -195,6 +209,9 @@
       "state_slot_prev": [
         "Select+DpadDown"
       ],
+      "microphone_blow": [
+        "Select+L3"
+      ],
       "open_quick_menu": [
         "Select+Start"
       ],
@@ -233,6 +250,12 @@
       ],
       "state_slot_prev": [
         "F4"
+      ],
+      "microphone_blow": [
+        "V"
+      ],
+      "microphone_noise": [
+        "N"
       ],
       "open_quick_menu": [
         "Escape"

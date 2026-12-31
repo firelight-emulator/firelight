@@ -207,6 +207,8 @@ add_library(firelight_lib
         src/app/audio/audio_manager.cpp
         src/app/audio/audio_device_selection.cpp
         src/app/audio/audio_device_selection.hpp
+        src/app/audio/microphone_stream.cpp
+        src/app/audio/qt_microphone.cpp
         src/app/audio/ui_sound_player.cpp
         src/app/audio/ui_sound_player.hpp
         src/app/db/sqlite_userdata_database.cpp
@@ -518,6 +520,7 @@ add_executable(fl_test
         tests/app/gui/shortcuts_model_test.cpp
         tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/saves/suspend_points_item_test.cpp
+        tests/app/audio/qt_microphone_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp
 )

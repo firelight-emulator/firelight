@@ -41,6 +41,21 @@ TEST(PcmRing, RefusesWhatDoesNotFit) {
   EXPECT_EQ(ring.push(in.data(), 1), 0u);
 }
 
+TEST(PcmRing, DiscardsTheOldestFirst) {
+  PcmRing ring(8);
+  const auto in = counting(1, 5);
+  ring.push(in.data(), in.size());
+
+  ring.discardOldest(3);
+  std::vector<int16_t> out(2);
+  ASSERT_EQ(ring.pop(out.data(), out.size()), 2u);
+  EXPECT_EQ(out, counting(4, 2));
+
+  ring.push(in.data(), 2);
+  ring.discardOldest(100);
+  EXPECT_EQ(ring.getSize(), 0u);
+}
+
 TEST(PcmRing, DeliversOnlyWhatIsThere) {
   PcmRing ring(8);
   const auto in = counting(1, 3);
