@@ -30,6 +30,9 @@ public:
               getRomFileWithPathAndSize, (const QString &, size_t, bool),
               (override));
 
+  MOCK_METHOD(std::optional<firelight::library::RomFileInfo>,
+              getRomFileWithPath, (const QString &), (override));
+
   MOCK_METHOD(std::vector<firelight::library::RomFileInfo>, getRomFiles, (),
               (override));
 

@@ -6,9 +6,12 @@
 #include <firelight/platforms/platform_catalog.hpp>
 #include <firelight/saves/isave_manager.hpp>
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <audio/audio_manager.hpp>
 #include <library/rom_file.hpp>
+#include <library/rom_importer.hpp>
 #include <firelight/libretro/core.hpp>
 #include <firelight/libretro/core_input_profiles.hpp>
 #include <libretro/core_configuration.hpp>
@@ -21,23 +24,31 @@ namespace firelight::emulation {
 
 namespace {
 
-// Where the bundled libretro cores live, relative to the working directory
+// Where the bundled libretro cores live, relative to the executable
 #if defined(_WIN32)
-constexpr auto CORE_DIRECTORY = "./system/_cores/windows/";
+constexpr auto CORE_DIRECTORY = "/system/_cores/windows/";
 constexpr auto CORE_EXTENSION = ".dll";
 #elif defined(__APPLE__)
-constexpr auto CORE_DIRECTORY = "";
+constexpr auto CORE_DIRECTORY = "/";
 constexpr auto CORE_EXTENSION = ".dylib";
 #elif defined(__linux__)
-constexpr auto CORE_DIRECTORY = "./system/_cores/linux/";
+constexpr auto CORE_DIRECTORY = "/system/_cores/linux/";
 constexpr auto CORE_EXTENSION = ".so";
 #else
-constexpr auto CORE_DIRECTORY = "";
+constexpr auto CORE_DIRECTORY = "/";
 constexpr auto CORE_EXTENSION = "";
 #endif
 
 std::string coreLibraryPath(const int platformId) {
-  return std::string(CORE_DIRECTORY) + coreNameForPlatform(platformId) + CORE_EXTENSION;
+  return QCoreApplication::applicationDirPath().toStdString() + CORE_DIRECTORY + coreNameForPlatform(platformId) +
+         CORE_EXTENSION;
+}
+
+std::future<EmulatorInstance *> failed(std::string reason) {
+  std::promise<EmulatorInstance *> promise;
+  promise.set_value(nullptr);
+  EventDispatcher::instance().publish(GameLoadFailedEvent{.reason = std::move(reason)});
+  return promise.get_future();
 }
 
 } // namespace
@@ -48,14 +59,63 @@ EmulationService::EmulationService(library::IUserLibrary &library,
 EmulationService::~EmulationService() {
   spdlog::info("[EmulationService] Stopping EmulationService");
 }
-std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
-  const auto failed = [](std::string reason) {
-    std::promise<EmulatorInstance *> promise;
-    promise.set_value(nullptr);
-    EventDispatcher::instance().publish(GameLoadFailedEvent{.reason = std::move(reason)});
-    return promise.get_future();
-  };
 
+std::future<EmulatorInstance *> EmulationService::loadFile(const std::string &path, const LaunchOptions &options) {
+  const QFileInfo file(QString::fromStdString(path));
+  const auto name = "\"" + file.fileName().toStdString() + "\"";
+
+  if (!file.isFile()) {
+    spdlog::warn("[EmulationService] No file at {}", path);
+    return failed("Could not find " + name + ".");
+  }
+
+  const library::RomImporter importer(m_library);
+  std::vector<library::RomFileInfo> roms;
+
+  if (library::RomImporter::isArchive(file)) {
+    roms = importer.importArchive(file, library::KnownFiles::Rehash);
+  } else if (library::RomImporter::isRom(file)) {
+    if (const auto rom = importer.importRom(file, library::KnownFiles::Rehash)) {
+      roms.push_back(*rom);
+    }
+  } else {
+    return failed(name + " is not a type of file Firelight can play.");
+  }
+
+  if (roms.empty()) {
+    return failed("Could not add " + name + " to the library.");
+  }
+
+  if (roms.size() > 1) {
+    return failed(name + " has more than one game in it.");
+  }
+
+  const auto entry = m_library.getEntryWithContentHash(QString::fromStdString(roms.front().m_contentHash));
+  if (!entry) {
+    spdlog::error("[EmulationService] No entry for {} after adding it to the library", path);
+    return failed("Could not add " + name + " to the library.");
+  }
+
+  return loadEntry(entry->id, options);
+}
+
+library::RunConfiguration
+EmulationService::firstLaunchable(const std::vector<library::RunConfiguration> &runConfigurations) const {
+  for (const auto &runConfig : runConfigurations) {
+    if (runConfig.type != library::RunConfiguration::TYPE_ROM) {
+      continue;
+    }
+
+    const auto rom = m_library.getRomFile(runConfig.romId);
+    if (rom && QFile::exists(QString::fromStdString(rom->m_inArchive ? rom->m_archivePathName : rom->m_filePath))) {
+      return runConfig;
+    }
+  }
+
+  return runConfigurations.front();
+}
+
+std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId, const LaunchOptions &options) {
   if (m_emulatorInstance) {
     stopEmulation();
   }
@@ -78,7 +138,7 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     return failed("Nothing left to launch this game with.");
   }
 
-  auto runConfig = runConfigurations[0];
+  const auto runConfig = firstLaunchable(runConfigurations);
   spdlog::info("[EmulationService] Got run configuration for entry with "
                "contentHash {}: {}",
                entry->contentHash.toStdString(), runConfig.id);
@@ -139,10 +199,10 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
     }
 
     std::string corePath = coreLibraryPath(entry->platformId);
+    const auto saveSlotNumber = options.saveSlot.value_or(static_cast<int>(entry->activeSaveSlot));
 
     QByteArray saveDataBytes;
-    const auto saveData = getSaveManager()->readSaveData(rom.getContentHash().toStdString(),
-                                                         entry->activeSaveSlot);
+    const auto saveData = getSaveManager()->readSaveData(rom.getContentHash().toStdString(), saveSlotNumber);
     if (saveData.has_value()) {
       saveDataBytes = QByteArray(saveData->getSaveRamData().data(),
                                  saveData->getSaveRamData().size());
@@ -190,7 +250,7 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
 
     auto instance = std::make_unique<EmulatorInstance>(
         std::move(m_core), rom.getFilePath().toStdString(), m_currentContentHash, entry->platformId,
-        entry->activeSaveSlot, std::vector<uint8_t>(contentBytes.begin(), contentBytes.end()),
+        saveSlotNumber, std::vector<uint8_t>(contentBytes.begin(), contentBytes.end()),
         std::vector<uint8_t>(saveDataBytes.begin(), saveDataBytes.end()), std::move(input));
 
     {
@@ -250,11 +310,13 @@ std::future<EmulatorInstance *> EmulationService::loadEntry(int entryId) {
 }
 void EmulationService::stopEmulation() {
   setSuspended(false);
+  bool gameStarted;
   {
     std::lock_guard lock(m_instanceMutex);
+    gameStarted = m_emulatorInstance && m_emulatorInstance->isInitialized();
     m_emulatorInstance.reset();
   }
-  EventDispatcher::instance().publish(EmulationStoppedEvent{});
+  EventDispatcher::instance().publish(EmulationStoppedEvent{.gameStarted = gameStarted});
 }
 
 void EmulationService::suspend() {

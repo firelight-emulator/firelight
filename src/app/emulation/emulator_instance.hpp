@@ -81,6 +81,11 @@ public:
     m_frameRestorer = std::move(restorer);
   }
 
+  void setFrameListener(std::function<void()> listener) {
+    std::lock_guard lock(m_hooksMutex);
+    m_frameListener = std::move(listener);
+  }
+
   struct RewindPointPicture {
     int64_t timestamp = 0;
     Image image;
@@ -106,6 +111,7 @@ private:
   std::function<void(const EmulatorCommand &)> m_commandSink;
   std::function<Image()> m_thumbnailProvider;
   std::function<void(const Image &)> m_frameRestorer;
+  std::function<void()> m_frameListener;
   mutable std::mutex m_hooksMutex;
 
   // Newest first

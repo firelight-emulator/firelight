@@ -38,8 +38,8 @@ QtEmulationServiceProxy::QtEmulationServiceProxy(QObject *parent)
 
   m_emulationStoppedConnection =
       EventDispatcher::instance().subscribe<emulation::EmulationStoppedEvent>(
-          [this](emulation::EmulationStoppedEvent) {
-            emit emulationStopped();
+          [this](const emulation::EmulationStoppedEvent &event) {
+            emit emulationStopped(event.gameStarted);
             emit gameRunningChanged(false);
             emit currentGameNameChanged();
             QMetaObject::invokeMethod(this, [this] { emit canUndoLoadSuspendPointChanged(); });
@@ -170,6 +170,13 @@ void QtEmulationServiceProxy::loadEntry(const int entryId) {
   QThreadPool::globalInstance()->start(
       [this, entryId] { m_emulationService->loadEntry(entryId); });
 }
+
+void QtEmulationServiceProxy::loadFile(const QString &path, const emulation::LaunchOptions &options) {
+  emit gameLoadStarted();
+  QThreadPool::globalInstance()->start(
+      [this, path = path.toStdString(), options] { m_emulationService->loadFile(path, options); });
+}
+
 void QtEmulationServiceProxy::stopEmulation() { m_emulationService->stopEmulation(); }
 
 void QtEmulationServiceProxy::resetGame() { m_emulationService->resetGame(); }

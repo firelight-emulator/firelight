@@ -136,4 +136,25 @@ TEST_F(LibraryScannerTest, IgnoresUnknownAndPatchFiles) {
   EXPECT_TRUE(m_library->getRomFiles().empty());
 }
 
+TEST_F(LibraryScannerTest, ScansOnlyOnceResumedWhenSuspended) {
+  writeFile(path("game.gb"), romBytes(1024, 1));
+  WatchedDirectory dir{.path = tempDir.path()};
+  ASSERT_TRUE(m_library->create(dir));
+
+  LibraryScanner2 scanner(*m_library);
+  QEventLoop loop;
+  QObject::connect(&scanner, &LibraryScanner2::scanFinished, &loop, &QEventLoop::quit);
+
+  scanner.setScanningSuspended(true);
+  scanner.scanAll();
+  QTimer::singleShot(300, &loop, &QEventLoop::quit);
+  loop.exec();
+  EXPECT_TRUE(m_library->getRomFiles().empty());
+
+  scanner.setScanningSuspended(false);
+  QTimer::singleShot(20000, &loop, &QEventLoop::quit);
+  loop.exec();
+  EXPECT_EQ(m_library->getRomFiles().size(), 1u);
+}
+
 } // namespace firelight::library

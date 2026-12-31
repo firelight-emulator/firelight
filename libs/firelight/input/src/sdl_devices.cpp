@@ -30,7 +30,7 @@ const std::map<int, GamepadInput> sdlToGamepadInputs = {{SDL_CONTROLLER_BUTTON_A
 constexpr int SDL_SERVICES = SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC;
 } // namespace
 
-SdlDevices::SdlDevices(InputServiceImpl &service) : m_service(service) {
+SdlDevices::SdlDevices(InputServiceImpl &service, const std::string &mappingsPath) : m_service(service) {
   SDL_SetHint(SDL_HINT_APP_NAME, "Firelight");
   SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
 
@@ -38,7 +38,9 @@ SdlDevices::SdlDevices(InputServiceImpl &service) : m_service(service) {
     spdlog::error("SDL could not initialize! SDL_Error: {}", SDL_GetError());
   }
 
-  SDL_GameControllerAddMappingsFromFile("gamecontrollerdb.txt");
+  if (SDL_GameControllerAddMappingsFromFile(mappingsPath.c_str()) < 0) {
+    spdlog::warn("Could not load the controller mappings from {}: {}", mappingsPath, SDL_GetError());
+  }
 }
 
 SdlDevices::~SdlDevices() {

@@ -37,6 +37,9 @@ public:
                                                        size_t fileSizeBytes,
                                                        bool inArchive) override;
 
+  std::optional<RomFileInfo>
+  getRomFileWithPath(const QString &filePath) override;
+
   bool deleteRomFile(int id) override;
 
   std::vector<Entry> getEntries(int offset, int limit) override;

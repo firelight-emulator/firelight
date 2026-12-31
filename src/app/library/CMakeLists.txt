@@ -6,6 +6,7 @@ set(LIBRARY_SOURCES
         library_scanner2.cpp
         library_scanner2.hpp
         rom_file.cpp
+        rom_importer.cpp
         sqlite_user_library.cpp
         sqlite_user_library.hpp
         patch_file.cpp

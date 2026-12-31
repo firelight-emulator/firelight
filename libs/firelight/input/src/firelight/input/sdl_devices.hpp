@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -13,7 +14,7 @@ class InputServiceImpl;
 
 class SdlDevices {
 public:
-  explicit SdlDevices(InputServiceImpl &service);
+  SdlDevices(InputServiceImpl &service, const std::string &mappingsPath);
   ~SdlDevices();
 
   SdlDevices(const SdlDevices &) = delete;

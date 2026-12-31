@@ -148,6 +148,15 @@ void EmulatorInstance::runFrame() {
     CoreMemory memory(*m_core);
     m_achievementSession->doFrame(memory);
   }
+
+  const auto frameListener = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_frameListener;
+  }();
+
+  if (frameListener) {
+    frameListener();
+  }
 }
 
 void EmulatorInstance::submitCommand(const EmulatorCommand &command) {

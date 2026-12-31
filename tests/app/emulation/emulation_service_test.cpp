@@ -312,4 +312,47 @@ TEST_F(EmulationServiceTest, RelaunchStartsUnsuspended) {
   ASSERT_EQ((std::vector{true, false}), published);
 }
 
+TEST_F(EmulationServiceTest, LoadFileAddsAnUnknownFileAndUsesTheGivenSlot) {
+  const auto *instance = m_emulationService->loadFile("test_resources/testrom.gba", {.saveSlot = 3}).get();
+
+  ASSERT_NE(nullptr, instance);
+  ASSERT_EQ("e26ee0d44e809351c8ce2d73c7400cdd", instance->getContentHash());
+  ASSERT_EQ(3, instance->getSaveSlotNumber());
+
+  const auto entry = m_library->getEntryWithContentHash("e26ee0d44e809351c8ce2d73c7400cdd");
+  ASSERT_TRUE(entry.has_value());
+  ASSERT_EQ(1, entry->activeSaveSlot);
+}
+
+TEST_F(EmulationServiceTest, LoadFileWithoutASlotUsesTheActiveOne) {
+  const auto *instance = m_emulationService->loadFile("test_resources/testrom.gba.zip").get();
+
+  ASSERT_NE(nullptr, instance);
+  ASSERT_EQ(1, instance->getSaveSlotNumber());
+}
+
+TEST_F(EmulationServiceTest, LoadFileSaysWhyItFailed) {
+  std::vector<std::string> reasons;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameLoadFailedEvent>(
+      [&reasons](const GameLoadFailedEvent &event) { reasons.push_back(event.reason); });
+
+  ASSERT_EQ(nullptr, m_emulationService->loadFile("test_resources/nope.gba").get());
+  ASSERT_EQ(nullptr, m_emulationService->loadFile("test_resources/test-content.db").get());
+
+  ASSERT_EQ((std::vector<std::string>{"Could not find \"nope.gba\".",
+                                      "\"test-content.db\" is not a type of file Firelight can play."}),
+            reasons);
+}
+
+TEST_F(EmulationServiceTest, StoppingBeforeTheCoreRunsSaysTheGameNeverStarted) {
+  auto gameStarted = true;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<EmulationStoppedEvent>(
+      [&gameStarted](const EmulationStoppedEvent &event) { gameStarted = event.gameStarted; });
+
+  ASSERT_GE(loadTestRom(), 0);
+  m_emulationService->stopEmulation();
+
+  ASSERT_FALSE(gameStarted);
+}
+
 } // namespace firelight::emulation

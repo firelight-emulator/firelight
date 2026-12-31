@@ -141,12 +141,19 @@ FocusScope {
             root._leaveQuickMenu();
         }
 
-        function onEmulationStopped() {
+        function onEmulationStopped(gameStarted) {
             emulatorLoader.source = "";
 
-            if (!root.launching) {
-                root._leaveQuickMenu();
+            if (root.launching) {
+                return;
             }
+
+            if (gameStarted && StartupOptions.exitOnClose) {
+                Qt.quit();
+                return;
+            }
+
+            root._leaveQuickMenu();
         }
     }
 }

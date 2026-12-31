@@ -39,6 +39,9 @@ public:
   getRomFileWithPathAndSize(const QString &filePath, size_t fileSizeBytes,
                             bool inArchive) = 0;
 
+  virtual std::optional<RomFileInfo>
+  getRomFileWithPath(const QString &filePath) = 0;
+
   virtual std::vector<RomFileInfo> getRomFiles() = 0;
 
   virtual std::optional<RomFileInfo> getRomFile(int id) = 0;
