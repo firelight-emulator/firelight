@@ -267,6 +267,7 @@ add_library(firelight_lib
         src/gui/qt_settings_catalog_proxy.cpp
         src/cli/cli_app.cpp
         src/cli/data_dirs.cpp
+        src/cli/launch_verifier.cpp
         src/gui/image_utils.cpp
         src/gui/models/setting_binding.cpp
         src/gui/focus_action.hpp
@@ -340,12 +341,20 @@ target_link_libraries(firelight_lib PUBLIC
 # qt_import_plugins(firelight_lib
 #         INCLUDE QFFmpegMediaPlugin)
 
-set(app_icon_resource_windows "${CMAKE_CURRENT_SOURCE_DIR}/app_resources.rc")
+if (WIN32)
+    configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/app_resources.rc.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/app_resources.rc"
+            @ONLY)
+    set(FL_WINDOWS_RESOURCE "${CMAKE_CURRENT_BINARY_DIR}/app_resources.rc")
+else ()
+    set(FL_WINDOWS_RESOURCE "")
+endif ()
 
 # main code
 qt6_add_executable(firelight
         resources.qrc
-        app_resources.rc
+        ${FL_WINDOWS_RESOURCE}
         src/main.cpp
         src/gui/models/emulation_settings_model.cpp
         src/gui/models/emulation_settings_model.hpp
@@ -440,7 +449,10 @@ add_custom_target(deploy_runtime_data ALL
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_SOURCE_DIR}/data/shortcuts.json
         $<TARGET_FILE_DIR:firelight>/system/shortcuts.json
-        COMMENT "Deploying data/settings + shortcuts.json")
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_SOURCE_DIR}/gamecontrollerdb.txt
+        $<TARGET_FILE_DIR:firelight>/system/gamecontrollerdb.txt
+        COMMENT "Deploying data/settings + shortcuts.json + gamecontrollerdb.txt")
 
 add_dependencies(firelight deploy_runtime_data)
 
@@ -484,6 +496,7 @@ add_executable(fl_test
         tests/app/library/rom_file_test.cpp
         tests/app/library/library_scanner_test.cpp
         tests/app/library/library_e2e_test.cpp
+        tests/app/library/rom_importer_test.cpp
         tests/app/emulation/emulation_service_test.cpp
         tests/app/emulation/emulator_instance_test.cpp
         tests/app/emulation/emulator_instance_core_test.cpp
@@ -575,8 +588,25 @@ target_compile_definitions(fl_test PRIVATE
         FL_SHORTCUTS_FILE="${CMAKE_SOURCE_DIR}/data/shortcuts.json")
 
 target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src libs/firelight/input/src)
-target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
+target_link_libraries(fl_test PUBLIC firelight_lib GTest::gmock ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
+
+add_executable(fl_e2e_test
+        tests/e2e/main.cpp
+        tests/e2e/launch_e2e_test.cpp
+)
+add_dependencies(fl_e2e_test firelight)
+target_compile_definitions(fl_e2e_test PRIVATE FL_FIRELIGHT_EXE="$<TARGET_FILE:firelight>")
+target_include_directories(fl_e2e_test PRIVATE libs/firelight/saves/src)
+target_link_libraries(fl_e2e_test PRIVATE
+        firelight_activity
+        firelight_saves
+        SQLiteCpp
+        LibArchive::LibArchive
+        Qt6::Core
+        GTest::gtest
+        GTest::gmock)
+gtest_discover_tests(fl_e2e_test PROPERTIES LABELS e2e RUN_SERIAL TRUE TIMEOUT 120)
 #ctest_coverage_collect_gcov()
 #target_compile_options(firelight PRIVATE -Werror -ggdb3 -O0)
 #
@@ -650,6 +680,7 @@ install(
         FILES
         ${CMAKE_SOURCE_DIR}/content.db
         ${CMAKE_SOURCE_DIR}/data/shortcuts.json
+        ${CMAKE_SOURCE_DIR}/gamecontrollerdb.txt
         DESTINATION ${CMAKE_INSTALL_BINDIR}/system/
 )
 

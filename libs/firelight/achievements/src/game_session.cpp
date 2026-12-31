@@ -12,6 +12,10 @@ GameSession::~GameSession() {
   m_client.unloadGame(m_sessionId);
 }
 
+bool GameSession::isWaitingForServer() const {
+  return m_client.isCurrent(m_sessionId) && m_client.isWaitingForServer();
+}
+
 void GameSession::doFrame(ICoreMemory &memory) {
   m_client.doFrame(m_sessionId, memory);
 }

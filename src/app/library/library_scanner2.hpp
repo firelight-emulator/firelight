@@ -26,6 +26,9 @@ public:
 
   void scanAll();
 
+  /// Resuming scans everything again, since changes made in the meantime were ignored
+  void setScanningSuspended(bool suspended);
+
   QFuture<bool> scanPath(const QString &path);
 
 signals:
@@ -39,8 +42,10 @@ private:
   QTimer m_scanTimer;
   IUserLibrary &m_library;
   bool m_shuttingDown = false;
+  std::atomic_bool m_suspended = false;
   QFileSystemWatcher m_watcher;
   std::map<QString, bool> m_scanQueuedByPath;
+  std::atomic_bool m_scanWaiting = false;
   std::atomic_bool m_scanRunning = false;
   QThreadPool m_threadPool;
 

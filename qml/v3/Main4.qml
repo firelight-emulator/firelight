@@ -12,6 +12,12 @@ MainWindow {
         color: "#1A1A1C"
     }
 
+    Component.onCompleted: {
+        if (StartupOptions.romPath !== "") {
+            EmulationService.loadFile(StartupOptions.romPath, StartupOptions.launchOptions);
+        }
+    }
+
     Shortcut {
         sequence: "F9"
         context: Qt.ApplicationShortcut
@@ -370,6 +376,12 @@ MainWindow {
 
             property string reason
 
+            onClosed: {
+                if (StartupOptions.exitOnClose) {
+                    Qt.quit();
+                }
+            }
+
             Text {
                 Layout.fillWidth: true
                 text: loadFailedDialog.reason
@@ -469,6 +481,7 @@ MainWindow {
         id: launchCinematic
         parent: Overlay.overlay
         z: 2000000
+        startsBlack: StartupOptions.romPath !== ""
     }
 
     Connections {

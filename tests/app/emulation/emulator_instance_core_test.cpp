@@ -148,6 +148,7 @@ protected:
   }
 
   void playTo(const int frame) {
+    m_instance->runFrame();
     m_core->frames = frame;
     m_onScreen = pictureOf(frame);
   }
@@ -282,6 +283,36 @@ TEST_F(EmulatorCommandTest, ARewindPointThatIsNotThereChangesNothing) {
   EXPECT_EQ(m_core->frames, 9);
 }
 
+TEST_F(EmulatorCommandTest, NoRewindPointIsWrittenBeforeTheFirstFrame) {
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+
+  EXPECT_TRUE(m_instance->getRewindPointPictures().empty());
+}
+
+TEST_F(EmulatorCommandTest, WritingASuspendPointWaitsForTheFirstFrame) {
+  run({.type = EmulatorCommandType::WriteSuspendPoint, .suspendPointIndex = 4});
+  EXPECT_FALSE(m_saves.readSuspendPoint("hash", 2, 4).has_value());
+
+  m_instance->runFrame();
+  m_instance->drainCommands();
+
+  EXPECT_TRUE(m_saves.readSuspendPoint("hash", 2, 4).has_value());
+}
+
+TEST_F(EmulatorCommandTest, LoadingASuspendPointWaitsForTheFirstFrame) {
+  m_core->frames = 7;
+  m_saves.writeSuspendPoint("hash", 2, 4, {.state = m_core->serializeState()});
+  m_core->frames = 0;
+
+  run({.type = EmulatorCommandType::LoadSuspendPoint, .suspendPointIndex = 4});
+  EXPECT_EQ(m_core->frames, 0);
+
+  m_instance->runFrame();
+  m_instance->drainCommands();
+
+  EXPECT_EQ(m_core->frames, 7);
+}
+
 TEST(CoreMemoryTest, ReadsTheCoresOwnMemory) {
   FakeCore core;
   const CoreMemory memory(core);
@@ -363,6 +394,40 @@ TEST_F(AchievementSessionTest, EachFrameIsCheckedAfterTheCoreRunsIt) {
   EXPECT_EQ(m_session.ramSeenByFrames, (std::vector<uint8_t>{1, 2}));
 }
 
+TEST_F(AchievementSessionTest, TheFirstFrameWaitsForTheServer) {
+  m_session.waitingForServer = true;
+  start();
+
+  m_instance->runFrame();
+  EXPECT_EQ(m_core->frames, 0);
+
+  m_session.waitingForServer = false;
+  m_instance->runFrame();
+  EXPECT_EQ(m_core->frames, 1);
+}
+
+TEST_F(AchievementSessionTest, LaterFramesDoNotWaitForTheServer) {
+  start();
+  m_instance->runFrame();
+
+  m_session.waitingForServer = true;
+  m_instance->runFrame();
+
+  EXPECT_EQ(m_core->frames, 2);
+}
+
+TEST_F(AchievementSessionTest, TheFirstFrameStopsWaitingAtTheLimit) {
+  m_session.waitingForServer = true;
+  auto core = std::make_unique<FakeCore>();
+  const auto &fake = *core;
+  EmulatorInstance instance(std::move(core), "game.gba", "hash", 3, 2, {}, {}, nullptr, std::chrono::milliseconds(0));
+  ASSERT_TRUE(instance.initialize(nullptr));
+
+  instance.runFrame();
+
+  EXPECT_EQ(fake.frames, 1);
+}
+
 TEST_F(AchievementSessionTest, ResettingTheGameResetsTheSession) {
   start();
 
@@ -385,6 +450,7 @@ TEST_F(AchievementSessionTest, AResetTheSessionAsksForWaitsForTheFrameThread) {
 
 TEST_F(AchievementSessionTest, ProgressGoesBackWithTheGame) {
   start();
+  m_instance->runFrame();
   m_session.progress = {1, 2, 3};
   run({.type = EmulatorCommandType::WriteSuspendPoint, .suspendPointIndex = 4});
   run({.type = EmulatorCommandType::WriteRewindPoint});
@@ -402,6 +468,7 @@ TEST_F(AchievementSessionTest, ProgressGoesBackWithTheGame) {
 
 TEST_F(AchievementSessionTest, APointWithoutProgressClearsWhatCameAfterIt) {
   start();
+  m_instance->runFrame();
   m_session.loadResult = std::nullopt;
   run({.type = EmulatorCommandType::WriteRewindPoint});
   m_session.loadResult = LoadResult::Loaded;
@@ -414,6 +481,7 @@ TEST_F(AchievementSessionTest, APointWithoutProgressClearsWhatCameAfterIt) {
 
 TEST_F(AchievementSessionTest, ProgressTheSessionRefusesIsCleared) {
   start();
+  m_instance->runFrame();
   m_session.progress = {1};
   run({.type = EmulatorCommandType::WriteRewindPoint});
   m_session.progress = {9};

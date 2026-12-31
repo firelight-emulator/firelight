@@ -12,6 +12,8 @@ public:
   GameSession(RcheevosClient &client, IUnlockLog &log, std::string contentHash, bool hardcore);
   ~GameSession() override;
 
+  [[nodiscard]] bool isWaitingForServer() const override;
+
   void doFrame(ICoreMemory &memory) override;
   void reset() override;
 

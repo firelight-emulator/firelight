@@ -85,7 +85,48 @@ TEST(CliAppTest, UnknownOptionExitsNonZero) {
 }
 
 TEST(CliAppTest, UnexpectedArgumentExitsNonZero) {
+  const auto opts = parseArgs({"firelight", "game.gba", "other.gba"});
+  EXPECT_EQ(opts.action, CliAction::Exit);
+  EXPECT_NE(opts.exitCode, 0);
+}
+
+TEST(CliAppTest, RomPathWithLaunchOptionsRunsGui) {
+  const auto opts = parseArgs({"firelight", "/roms/game.gba", "--save-slot", "2", "--exit-on-close"});
+  EXPECT_EQ(opts.action, CliAction::RunGui);
+  EXPECT_EQ(opts.romPath, "/roms/game.gba");
+  EXPECT_EQ(opts.launchOptions.saveSlot, 2);
+  EXPECT_TRUE(opts.exitOnClose);
+}
+
+TEST(CliAppTest, LaunchOptionsDefaultToTheActiveSlotAndStayingOpen) {
   const auto opts = parseArgs({"firelight", "game.gba"});
+  EXPECT_EQ(opts.launchOptions.saveSlot, std::nullopt);
+  EXPECT_FALSE(opts.exitOnClose);
+}
+
+TEST(CliAppTest, LaunchOptionsNeedARom) {
+  EXPECT_NE(parseArgs({"firelight", "--save-slot", "2"}).exitCode, 0);
+  EXPECT_NE(parseArgs({"firelight", "--exit-on-close"}).exitCode, 0);
+}
+
+TEST(CliAppTest, SaveSlotsStartAtOne) {
+  EXPECT_NE(parseArgs({"firelight", "game.gba", "--save-slot", "0"}).exitCode, 0);
+  EXPECT_NE(parseArgs({"firelight", "game.gba", "--save-slot", "-1"}).exitCode, 0);
+}
+
+TEST(CliAppTest, VerifyLaunchTakesLaunchOptionsAndFrames) {
+  const auto opts = parseArgs(
+      {"firelight", "verify-launch", "game.gba", "--save-slot", "2", "--exit-on-close", "--frames", "300", "-v"});
+  EXPECT_EQ(opts.action, CliAction::VerifyLaunch);
+  EXPECT_EQ(opts.romPath, "game.gba");
+  EXPECT_EQ(opts.launchOptions.saveSlot, 2);
+  EXPECT_TRUE(opts.exitOnClose);
+  EXPECT_EQ(opts.verifyFrames, 300);
+  EXPECT_TRUE(opts.verbose);
+}
+
+TEST(CliAppTest, VerifyLaunchNeedsARom) {
+  const auto opts = parseArgs({"firelight", "verify-launch"});
   EXPECT_EQ(opts.action, CliAction::Exit);
   EXPECT_NE(opts.exitCode, 0);
 }

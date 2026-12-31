@@ -6,16 +6,24 @@ Item {
 
     property int blackMs: 320
     property int revealMs: 240
+    property bool startsBlack: false
 
     signal blackFull
 
     readonly property bool active: launchAnim.running || black.visible
 
     function launch() {
+        revealAnim.stop();
+
+        if (black.visible && black.opacity === 1) {
+            // Everything else reacting to the launch has to have seen it start first
+            Qt.callLater(root.blackFull);
+            return;
+        }
+
         black.opacity = 0;
         black.visible = true;
 
-        revealAnim.stop();
         launchAnim.restart();
     }
 
@@ -31,8 +39,8 @@ Item {
         id: black
         anchors.fill: parent
         color: "black"
-        opacity: 0
-        visible: false
+        opacity: root.startsBlack ? 1 : 0
+        visible: root.startsBlack
     }
 
     SequentialAnimation {

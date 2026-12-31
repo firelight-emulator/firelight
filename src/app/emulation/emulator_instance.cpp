@@ -24,8 +24,8 @@ EmulatorInstance::EmulatorInstance(
     std::unique_ptr<::libretro::ICore> core, std::string contentPath,
     std::string contentHash, const int platformId, const int saveSlotNumber,
     std::vector<uint8_t> gameData, std::vector<uint8_t> saveData,
-    std::unique_ptr<libretro::CoreInputAdapter> input)
-    : m_input(std::move(input)), m_core(std::move(core)), m_gameData(std::move(gameData)),
+    std::unique_ptr<libretro::CoreInputAdapter> input, const std::chrono::milliseconds maxAchievementWait)
+    : m_maxAchievementWait(maxAchievementWait), m_input(std::move(input)), m_core(std::move(core)), m_gameData(std::move(gameData)),
       m_saveData(std::move(saveData)), m_contentPath(std::move(contentPath)),
       m_contentHash(std::move(contentHash)), m_platformId(platformId),
       m_saveSlotNumber(saveSlotNumber) {
@@ -118,6 +118,7 @@ bool EmulatorInstance::initialize(
   if (const auto achievements = getAchievementService()) {
     const auto hardcore = QSettings().value("RetroAchievements/DefaultToHardcore", true).toBool();
     m_achievementSession = achievements->startSession(m_contentHash, hardcore);
+    m_achievementWaitTimer.start();
   }
 
   m_initialized = true;
@@ -130,7 +131,18 @@ bool EmulatorInstance::isInitialized() { return m_initialized; }
 std::string EmulatorInstance::getContentHash() const { return m_contentHash; }
 int EmulatorInstance::getPlatformId() const { return m_platformId; }
 int EmulatorInstance::getSaveSlotNumber() const { return m_saveSlotNumber; }
+bool EmulatorInstance::isWaitingForAchievements() const {
+  return !m_firstFrameRan && m_achievementSession && m_achievementSession->isWaitingForServer() &&
+         m_achievementWaitTimer.elapsed() < m_maxAchievementWait;
+}
+
 void EmulatorInstance::runFrame() {
+  if (isWaitingForAchievements()) {
+    return;
+  }
+
+  m_firstFrameRan = true;
+
   const auto now = std::chrono::steady_clock::now();
   // spdlog::info("Comparing {} and {}: {}", now.time_since_epoch().count(),
   //              m_lastSaveTime.time_since_epoch().count(),
@@ -147,6 +159,15 @@ void EmulatorInstance::runFrame() {
   if (m_achievementSession) {
     CoreMemory memory(*m_core);
     m_achievementSession->doFrame(memory);
+  }
+
+  const auto frameListener = [this] {
+    std::lock_guard lock(m_hooksMutex);
+    return m_frameListener;
+  }();
+
+  if (frameListener) {
+    frameListener();
   }
 }
 
@@ -240,6 +261,10 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
 
   switch (command.type) {
   case EmulatorCommandType::WriteRewindPoint: {
+    if (!m_firstFrameRan) {
+      break;
+    }
+
     auto point = capturePoint();
     std::lock_guard lock(m_rewindPointsMutex);
     m_rewindPoints.push_front(std::move(point));
@@ -271,6 +296,11 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
   } break;
 
   case EmulatorCommandType::WriteSuspendPoint: {
+    if (!m_firstFrameRan) {
+      submitCommand(command);
+      break;
+    }
+
     if (!getSaveManager()) {
       break;
     }
@@ -279,6 +309,11 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
   } break;
 
   case EmulatorCommandType::LoadSuspendPoint: {
+    if (!m_firstFrameRan) {
+      submitCommand(command);
+      break;
+    }
+
     if (!getSaveManager()) {
       break;
     }

@@ -382,14 +382,14 @@ void EmulatorItem::startGame() {
 
     auto entry = firelight::emulation::EmulationService::getInstance()
                      ->getCurrentEntry();
-    if (!entry) {
+    if (!emuInstance || !entry) {
       return;
     }
 
     m_entryId = entry->id;
     m_gameName = entry->displayName;
     m_contentHash = entry->contentHash;
-    m_saveSlotNumber = entry->activeSaveSlot;
+    m_saveSlotNumber = emuInstance->getSaveSlotNumber();
     m_platformId = entry->platformId;
     m_iconSourceUrl1x1 = entry->icon1x1SourceUrl;
 

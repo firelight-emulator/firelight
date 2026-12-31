@@ -23,6 +23,7 @@
 #include "app/saves/gui/suspend_points_item.hpp"
 #include "cli/cli_app.hpp"
 #include "cli/data_dirs.hpp"
+#include "cli/launch_verifier.hpp"
 #include "cli/startup_options.hpp"
 #include "gui/EventEmitter.h"
 #include "gui/eventhandlers/input_method_detection_handler.hpp"
@@ -89,6 +90,7 @@
 Q_IMPORT_QML_PLUGIN(QMLFirelightOldPlugin)
 
 constexpr int EXIT_ROOT_OBJECT_FAILED = 3;
+constexpr int EXIT_LAUNCH_FAILED = 7;
 
 int main(int argc, char *argv[]) {
   // SDL_setenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "5000", true);
@@ -193,7 +195,8 @@ int main(int argc, char *argv[]) {
   firelight::controls::LayoutRegistry layoutRegistry(firelight::platforms::controllerTypes());
   firelight::input::InputServiceImpl inputService(layoutRegistry, portSetupSource, controllerRepository);
   firelight::input::SessionInput sessionInput(portSetupSource, inputService, inputService);
-  firelight::input::SdlDevices sdlDevices(inputService);
+  const auto mappingsPath = (QCoreApplication::applicationDirPath() + "/system/gamecontrollerdb.txt").toStdString();
+  firelight::input::SdlDevices sdlDevices(inputService, mappingsPath);
 
   firelight::ServiceAccessor::setInputService(&inputService);
   firelight::ServiceAccessor::setControllerFeedback(&inputService);
@@ -237,7 +240,21 @@ int main(int argc, char *argv[]) {
   firelight::ManagerAccessor::setUserLibrary(&userLibrary);
 
   firelight::library::LibraryScanner2 libScanner2(userLibrary);
+  libScanner2.setScanningSuspended(!cliOptions.romPath.empty());
   libScanner2.scanAll();
+
+  const auto resumeScanning = [&] {
+    if (!cliOptions.exitOnClose) {
+      libScanner2.setScanningSuspended(false);
+    }
+  };
+  const auto scanSuspendConnection = EventDispatcher::instance().subscribe<firelight::emulation::EmulationStartedEvent>(
+      [&](const firelight::emulation::EmulationStartedEvent &) { libScanner2.setScanningSuspended(true); });
+  const auto scanResumeConnection = EventDispatcher::instance().subscribe<firelight::emulation::EmulationStoppedEvent>(
+      [&](const firelight::emulation::EmulationStoppedEvent &) { resumeScanning(); });
+  const auto scanResumeAfterFailureConnection =
+      EventDispatcher::instance().subscribe<firelight::emulation::GameLoadFailedEvent>(
+          [&](const firelight::emulation::GameLoadFailedEvent &) { resumeScanning(); });
 
   QObject::connect(
       &userLibrary,
@@ -418,6 +435,16 @@ int main(int argc, char *argv[]) {
   firelight::audio::UiSoundPlayer uiSoundPlayer(settingsService);
   app.setSoundPlayer(&uiSoundPlayer);
 
+  firelight::discord::DiscordManager discordManager;
+  discordManager.initialize();
+  firelight::ManagerAccessor::setDiscordManager(&discordManager);
+
+  std::unique_ptr<firelight::cli::LaunchVerifier> launchVerifier;
+  if (cliOptions.action == firelight::cli::CliAction::VerifyLaunch) {
+    launchVerifier = std::make_unique<firelight::cli::LaunchVerifier>(emuService, shortcutActions,
+                                                                      cliOptions.verifyFrames, cliOptions.exitOnClose);
+  }
+
   QQmlApplicationEngine engine;
   engine.setNetworkAccessManagerFactory(cache);
   // engine.networkAccessManager()->setCache(diskCache);
@@ -470,6 +497,12 @@ int main(int argc, char *argv[]) {
   firelight::cli::StartupOptions::Data startupData;
   startupData.fullscreenOverride = cliOptions.fullscreen ? 1 : (cliOptions.windowed ? 0 : -1);
   startupData.startupRoute = QString::fromStdString(cliOptions.startupRoute);
+  startupData.exitOnClose = cliOptions.exitOnClose;
+  startupData.launchOptions = cliOptions.launchOptions;
+  if (!cliOptions.romPath.empty()) {
+    startupData.romPath = QFileInfo(QString::fromStdString(cliOptions.romPath)).absoluteFilePath();
+  }
+
   engine.rootContext()->setContextProperty("StartupOptions",
                                            new firelight::cli::StartupOptions(std::move(startupData)));
 
@@ -500,10 +533,6 @@ int main(int argc, char *argv[]) {
 
   auto inputLoopFuture = QtConcurrent::run([&] { sdlDevices.run(); });
 
-  firelight::discord::DiscordManager discordManager;
-  discordManager.initialize();
-  firelight::ManagerAccessor::setDiscordManager(&discordManager);
-
   QObject::connect(window, &QQuickWindow::afterRendering,
                    [&]() { discordManager.runCallbacks(); });
 
@@ -518,6 +547,18 @@ int main(int argc, char *argv[]) {
 
   sdlDevices.stop();
   inputLoopFuture.waitForFinished();
+
+  QThreadPool::globalInstance()->waitForDone();
+
+  // Hiding waits for the render thread to finish its frame, so the game isn't destroyed under it
+  window->hide();
+  if (emuService.isGameRunning()) {
+    emuService.stopEmulation();
+  }
+
+  if (launchVerifier && !launchVerifier->passed()) {
+    exitCode = EXIT_LAUNCH_FAILED;
+  }
 
   // engine.removeImageProvider("gameImages");
   // TODO: Let daemons finish

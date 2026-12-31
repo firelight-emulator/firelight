@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <string>
+
 namespace firelight::library {
 struct RomFileInfo {
   int m_id = -1;

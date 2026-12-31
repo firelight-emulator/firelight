@@ -36,6 +36,7 @@ struct FakeSessionState {
   std::string contentHash;
   bool startedInHardcore = false;
   bool running = false;
+  bool waitingForServer = false;
 
   std::optional<LoadResult> loadResult = LoadResult::Loaded;
   HardcoreState hardcore = HardcoreState::OFF;
@@ -52,6 +53,8 @@ public:
   explicit FakeGameSession(FakeSessionState &state) : m_state(state) { m_state.running = true; }
 
   ~FakeGameSession() override { m_state.running = false; }
+
+  [[nodiscard]] bool isWaitingForServer() const override { return m_state.waitingForServer; }
 
   void doFrame(ICoreMemory &memory) override {
     m_state.ramSeenByFrames.push_back(*static_cast<uint8_t *>(memory.memoryData(RETRO_MEMORY_SYSTEM_RAM)));

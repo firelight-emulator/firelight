@@ -546,6 +546,37 @@ std::optional<RomFileInfo> SqliteUserLibrary::getRomFileWithPathAndSize(
       .m_contentHash = query.value("content_hash").toString().toStdString(),
   }};
 }
+
+std::optional<RomFileInfo>
+SqliteUserLibrary::getRomFileWithPath(const QString &filePath) {
+  QSqlQuery query(getDatabase());
+  query.prepare("SELECT * FROM rom_files WHERE file_path = :filePath;");
+  query.bindValue(":filePath", filePath);
+
+  if (!query.exec()) {
+    spdlog::error("Failed to get rom file with path {}: {}",
+                  filePath.toStdString(),
+                  query.lastError().text().toStdString());
+  }
+
+  if (!query.next()) {
+    return std::nullopt;
+  }
+
+  return {RomFileInfo{
+      .m_id = query.value("id").toInt(),
+      .m_fileSizeBytes =
+          static_cast<size_t>(query.value("file_size").toLongLong()),
+      .m_filePath = query.value("file_path").toString().toStdString(),
+      .m_fileMd5 = query.value("file_md5").toString().toStdString(),
+      .m_inArchive = query.value("in_archive").toBool(),
+      .m_archivePathName =
+          query.value("archive_file_path").toString().toStdString(),
+      .m_platformId = query.value("platform_id").toInt(),
+      .m_contentHash = query.value("content_hash").toString().toStdString(),
+  }};
+}
+
 bool SqliteUserLibrary::deleteRomFile(int id) {
   QSqlQuery query(getDatabase());
   query.prepare("SELECT * FROM rom_files WHERE id = :id;");

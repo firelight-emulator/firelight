@@ -1,7 +1,9 @@
+#include "../../mocks/mock_library.hpp"
 #include <firelight/platforms/platform_id.hpp>
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QSettings>
@@ -9,6 +11,8 @@
 #include <QTimer>
 #include <archive.h>
 #include <archive_entry.h>
+#include <atomic>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <library/library_scanner2.hpp>
 #include <library/sqlite_user_library.hpp>
@@ -134,6 +138,52 @@ TEST_F(LibraryScannerTest, IgnoresUnknownAndPatchFiles) {
   scanTempDir();
 
   EXPECT_TRUE(m_library->getRomFiles().empty());
+}
+
+TEST_F(LibraryScannerTest, ScansOnlyOnceResumedWhenSuspended) {
+  writeFile(path("game.gb"), romBytes(1024, 1));
+  WatchedDirectory dir{.path = tempDir.path()};
+  ASSERT_TRUE(m_library->create(dir));
+
+  LibraryScanner2 scanner(*m_library);
+  QEventLoop loop;
+  QObject::connect(&scanner, &LibraryScanner2::scanFinished, &loop, &QEventLoop::quit);
+
+  scanner.setScanningSuspended(true);
+  scanner.scanAll();
+  QTimer::singleShot(300, &loop, &QEventLoop::quit);
+  loop.exec();
+  EXPECT_TRUE(m_library->getRomFiles().empty());
+
+  scanner.setScanningSuspended(false);
+  QTimer::singleShot(20000, &loop, &QEventLoop::quit);
+  loop.exec();
+  EXPECT_EQ(m_library->getRomFiles().size(), 1u);
+}
+
+TEST_F(LibraryScannerTest, AScanRequestedDuringTheMissingFileCheckStillRuns) {
+  MockLibrary library;
+  ON_CALL(library, getWatchedDirectories)
+      .WillByDefault(testing::Return(std::vector{WatchedDirectory{.path = tempDir.path()}}));
+  LibraryScanner2 scanner(library);
+  std::atomic<int> checks = 0;
+  ON_CALL(library, getRomFiles).WillByDefault([&] {
+    if (++checks == 1) {
+      scanner.scanAll();
+    }
+
+    return std::vector<RomFileInfo>{};
+  });
+
+  scanner.scanAll();
+
+  QElapsedTimer timer;
+  timer.start();
+  while (checks < 2 && timer.elapsed() < 2000) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+
+  EXPECT_EQ(checks, 2);
 }
 
 } // namespace firelight::library

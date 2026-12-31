@@ -1,16 +1,10 @@
 #include "library_scanner2.hpp"
-#include "rom_file.hpp"
+#include "rom_importer.hpp"
 #include <QtConcurrent>
-#include <archive.h>
-#include <archive_entry.h>
 #include <qdiriterator.h>
-#include <rc_hash.h>
 #include <spdlog/spdlog.h>
 
 #include <zlib.h>
-
-#include <firelight/platforms/platform_catalog.hpp>
-#include <firelight/platforms/platform_id.hpp>
 
 namespace firelight::library {
 LibraryScanner2::LibraryScanner2(IUserLibrary &library) : m_library(library) {
@@ -30,7 +24,10 @@ LibraryScanner2::LibraryScanner2(IUserLibrary &library) : m_library(library) {
           });
 }
 
-LibraryScanner2::~LibraryScanner2() { m_shuttingDown = true; }
+LibraryScanner2::~LibraryScanner2() {
+  m_shuttingDown = true;
+  m_threadPool.waitForDone();
+}
 
 void LibraryScanner2::watchPath(const QString &path) {
   m_watcher.addPath(path);
@@ -39,17 +36,31 @@ void LibraryScanner2::removePath(const QString &path) {
   m_watcher.removePath(path);
 }
 
+void LibraryScanner2::setScanningSuspended(const bool suspended) {
+  const auto wasSuspended = m_suspended.exchange(suspended);
+  if (wasSuspended && !suspended) {
+    QMetaObject::invokeMethod(this, [this] { scanAll(); }, Qt::QueuedConnection);
+  }
+}
+
 QFuture<bool> LibraryScanner2::startScan() {
-  if (m_scanRunning) {
+  // One already running may be past its last look at the queue, so only one still waiting to run can cover this
+  if (m_suspended || m_scanWaiting.exchange(true)) {
     return QtConcurrent::run([] { return false; });
   }
 
   return QtConcurrent::run(&m_threadPool, [this] {
     QThread::currentThread()->setPriority(QThread::NormalPriority);
+    m_scanWaiting = false;
     m_scanRunning = true;
     emit scanningChanged();
 
-    while (auto nextDirectory = getNextDirectory()) {
+    while (!m_suspended) {
+      const auto nextDirectory = getNextDirectory();
+      if (!nextDirectory) {
+        break;
+      }
+
       scanDirectory(nextDirectory.value());
 
       spdlog::debug("Finished scanning directory: {}",
@@ -119,11 +130,13 @@ void LibraryScanner2::scanDirectory(const QString &path) {
                 dirInfo.filePath().toStdString(),
                 dirInfo.lastModified().toString().toStdString());
 
+  const RomImporter importer(m_library);
+
   // get directory info
   // if last modified is the same, skip
 
   while (iter.hasNext()) {
-    if (m_shuttingDown) {
+    if (m_shuttingDown || m_suspended) {
       return;
     }
 
@@ -143,82 +156,12 @@ void LibraryScanner2::scanDirectory(const QString &path) {
       continue;
     }
 
-    auto extension = fileInfo.suffix().toLower();
-    if (extension == "zip" || extension == "7z" || extension == "tar" ||
-        extension == "rar") {
-      archive_entry *entry;
-
-      archive *a = archive_read_new();
-      archive_read_support_filter_all(a);
-      archive_read_support_format_all(a);
-
-      int r = archive_read_open_filename(
-          a, fileInfo.filePath().toStdString().c_str(), 10240);
-
-      if (r != ARCHIVE_OK) {
-        continue;
-      }
-
-      while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
-        auto size = archive_entry_size(entry);
-        if (size > 0) {
-          auto entryPathName = std::string(archive_entry_pathname(entry));
-          auto dotPos = entryPathName.find_last_of('.');
-
-          if (dotPos == std::string::npos) {
-            continue;
-          }
-
-          auto archiveFileExtension =
-              QString::fromStdString(entryPathName.substr(dotPos + 1))
-                  .toLower();
-
-          if (platforms::platformIdForExtension(
-                  archiveFileExtension.toStdString()) !=
-              platforms::PLATFORM_ID_UNKNOWN) {
-            if (m_library.getRomFileWithPathAndSize(
-                    QString::fromStdString(entryPathName), size, true)) {
-              spdlog::debug("Skipping known file: {}",
-                            archive_entry_pathname(entry));
-              continue;
-            }
-
-            auto buffer = new char[size];
-            archive_read_data(a, buffer, size);
-            auto romFile = RomFile(QString::fromStdString(entryPathName),
-                                   buffer, size, fileInfo.filePath());
-
-            // printf("ROM (platform %d) file: %s\n", romFile.getPlatformId(),
-            //        fileInfo.filePath().toStdString().c_str());
-            // printf("-- content hash: %s\n",
-            //        romFile.getContentHash().toStdString().c_str());
-
-            if (romFile.isValid()) {
-              auto romInfo = RomFileInfo{
-                  .m_fileSizeBytes = romFile.getFileSizeBytes(),
-                  .m_filePath = romFile.getFilePath().toStdString(),
-                  .m_fileMd5 = romFile.getFileMd5().toStdString(),
-                  .m_fileCrc32 = ":)",
-                  .m_inArchive = romFile.inArchive(),
-                  .m_archivePathName =
-                      romFile.getArchivePathName().toStdString(),
-                  .m_platformId = romFile.getPlatformId(),
-                  .m_contentHash = romFile.getContentHash().toStdString()};
-              m_library.create(romInfo);
-            }
-
-            delete[] buffer;
-          }
-        }
-        archive_read_data_skip(a);
-      }
-      r = archive_read_free(a);
-      if (r != ARCHIVE_OK) {
-        continue;
-      }
+    if (RomImporter::isArchive(fileInfo)) {
+      importer.importArchive(fileInfo, KnownFiles::Skip);
       continue;
     }
 
+    const auto extension = fileInfo.suffix().toLower();
     if (extension == "ips" || extension == "bps" || extension == "ups" ||
         extension == "mod") {
 
@@ -259,28 +202,8 @@ void LibraryScanner2::scanDirectory(const QString &path) {
       // we can do
     }
 
-    if (platforms::platformIdForExtension(extension.toStdString()) !=
-        platforms::PLATFORM_ID_UNKNOWN) {
-      if (m_library.getRomFileWithPathAndSize(fileInfo.filePath(),
-                                              fileInfo.size(), false)) {
-        spdlog::debug("Skipping known file: {}",
-                      fileInfo.filePath().toStdString());
-        continue;
-      }
-
-      auto romFile = RomFile(fileInfo.filePath());
-      if (romFile.isValid()) {
-        auto romInfo = RomFileInfo{
-            .m_fileSizeBytes = romFile.getFileSizeBytes(),
-            .m_filePath = romFile.getFilePath().toStdString(),
-            .m_fileMd5 = romFile.getFileMd5().toStdString(),
-            .m_fileCrc32 = ":)",
-            .m_inArchive = romFile.inArchive(),
-            .m_archivePathName = romFile.getArchivePathName().toStdString(),
-            .m_platformId = romFile.getPlatformId(),
-            .m_contentHash = romFile.getContentHash().toStdString()};
-        m_library.create(romInfo);
-      }
+    if (RomImporter::isRom(fileInfo)) {
+      importer.importRom(fileInfo, KnownFiles::Skip);
     }
 
     // metadata scan:

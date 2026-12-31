@@ -51,6 +51,7 @@ public:
   bool canUndoLoadSuspendPoint() const;
 
   Q_INVOKABLE void loadEntry(int entryId);
+  Q_INVOKABLE void loadFile(const QString &path, const firelight::emulation::LaunchOptions &options);
   Q_INVOKABLE void stopEmulation();
   Q_INVOKABLE void resetGame();
   Q_INVOKABLE void suspend();
@@ -64,7 +65,7 @@ signals:
   void gameLoadStarted();
   void gameLoaded();
   void gameLoadFailed(QString reason);
-  void emulationStopped();
+  void emulationStopped(bool gameStarted);
   void gameRunningChanged(bool isGameRunning);
   void currentGameNameChanged();
 

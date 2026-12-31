@@ -21,6 +21,9 @@ class IGameSession {
 public:
   virtual ~IGameSession() = default;
 
+  /// The first frame should wait for this, or achievements earned before the replies arrive are missed
+  [[nodiscard]] virtual bool isWaitingForServer() const = 0;
+
   virtual void doFrame(ICoreMemory &memory) = 0;
   virtual void reset() = 0;
 
