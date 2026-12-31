@@ -588,7 +588,7 @@ target_compile_definitions(fl_test PRIVATE
         FL_SHORTCUTS_FILE="${CMAKE_SOURCE_DIR}/data/shortcuts.json")
 
 target_include_directories(fl_test PRIVATE ${GTEST_INCLUDE_DIRS} include libs/firelight/settings/src libs/firelight/input/src)
-target_link_libraries(fl_test PUBLIC firelight_lib ${GTEST_BOTH_LIBRARIES})
+target_link_libraries(fl_test PUBLIC firelight_lib GTest::gmock ${GTEST_BOTH_LIBRARIES})
 gtest_discover_tests(fl_test)
 
 add_executable(fl_e2e_test

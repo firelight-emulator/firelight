@@ -2,14 +2,41 @@
 #include <firelight/event_dispatcher.hpp>
 #include "library/sqlite_user_library.hpp"
 
+#include <QTemporaryDir>
+#include <archive.h>
+#include <archive_entry.h>
 #include <db/sqlite_userdata_database.hpp>
 #include <emulation/emulation_service.hpp>
 #include <gmock/gmock-function-mocker.h>
 #include <gtest/gtest.h>
+#include <library/rom_importer.hpp>
+#include <map>
 #include <firelight/settings/settings_service.hpp>
 #include <firelight/settings/sqlite_settings_repository.hpp>
 
 namespace firelight::emulation {
+
+namespace {
+void writeZip(const std::string &path, const std::map<std::string, std::string> &files) {
+  archive *zip = archive_write_new();
+  archive_write_set_format_zip(zip);
+  ASSERT_EQ(archive_write_open_filename(zip, path.c_str()), ARCHIVE_OK);
+
+  for (const auto &[name, bytes] : files) {
+    archive_entry *entry = archive_entry_new();
+    archive_entry_set_pathname(entry, name.c_str());
+    archive_entry_set_size(entry, static_cast<la_int64_t>(bytes.size()));
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_perm(entry, 0644);
+    archive_write_header(zip, entry);
+    archive_write_data(zip, bytes.data(), bytes.size());
+    archive_entry_free(entry);
+  }
+
+  archive_write_close(zip);
+  archive_write_free(zip);
+}
+} // namespace
 
 class EmulationServiceTest : public testing::Test {
 protected:
@@ -342,6 +369,22 @@ TEST_F(EmulationServiceTest, LoadFileSaysWhyItFailed) {
   ASSERT_EQ((std::vector<std::string>{"Could not find \"nope.gba\".",
                                       "\"test-content.db\" is not a type of file Firelight can play."}),
             reasons);
+}
+
+TEST_F(EmulationServiceTest, LoadFileCountsGamesInAnArchiveThatTheLibraryRefuses) {
+  std::vector<std::string> reasons;
+  ScopedConnection connection = EventDispatcher::instance().subscribe<GameLoadFailedEvent>(
+      [&reasons](const GameLoadFailedEvent &event) { reasons.push_back(event.reason); });
+  const QTemporaryDir dir;
+  const auto known = dir.filePath("known.zip");
+  const auto two = dir.filePath("two.zip");
+  writeZip(known.toStdString(), {{"one.gb", std::string(1024, 'a')}});
+  writeZip(two.toStdString(), {{"one.gb", std::string(1024, 'b')}, {"two.gb", std::string(1024, 'c')}});
+  library::RomImporter(*m_library).importArchive(QFileInfo(known), library::KnownFiles::Rehash);
+
+  ASSERT_EQ(nullptr, m_emulationService->loadFile(two.toStdString()).get());
+
+  ASSERT_EQ((std::vector<std::string>{"\"two.zip\" has more than one game in it."}), reasons);
 }
 
 TEST_F(EmulationServiceTest, StoppingBeforeTheCoreRunsSaysTheGameNeverStarted) {

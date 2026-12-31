@@ -24,7 +24,10 @@ LibraryScanner2::LibraryScanner2(IUserLibrary &library) : m_library(library) {
           });
 }
 
-LibraryScanner2::~LibraryScanner2() { m_shuttingDown = true; }
+LibraryScanner2::~LibraryScanner2() {
+  m_shuttingDown = true;
+  m_threadPool.waitForDone();
+}
 
 void LibraryScanner2::watchPath(const QString &path) {
   m_watcher.addPath(path);
@@ -41,12 +44,14 @@ void LibraryScanner2::setScanningSuspended(const bool suspended) {
 }
 
 QFuture<bool> LibraryScanner2::startScan() {
-  if (m_suspended || m_scanRunning) {
+  // One already running may be past its last look at the queue, so only one still waiting to run can cover this
+  if (m_suspended || m_scanWaiting.exchange(true)) {
     return QtConcurrent::run([] { return false; });
   }
 
   return QtConcurrent::run(&m_threadPool, [this] {
     QThread::currentThread()->setPriority(QThread::NormalPriority);
+    m_scanWaiting = false;
     m_scanRunning = true;
     emit scanningChanged();
 

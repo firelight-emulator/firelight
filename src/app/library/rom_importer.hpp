@@ -11,6 +11,11 @@ namespace firelight::library {
 
 enum class KnownFiles { Skip, Rehash };
 
+struct ArchiveImport {
+  int gamesFound = 0;
+  std::vector<RomFileInfo> imported;
+};
+
 class RomImporter {
 public:
   explicit RomImporter(IUserLibrary &library) : m_library(library) {}
@@ -19,7 +24,7 @@ public:
   static bool isRom(const QFileInfo &file);
 
   std::optional<RomFileInfo> importRom(const QFileInfo &file, KnownFiles knownFiles) const;
-  std::vector<RomFileInfo> importArchive(const QFileInfo &file, KnownFiles knownFiles) const;
+  ArchiveImport importArchive(const QFileInfo &file, KnownFiles knownFiles) const;
 
 private:
   bool store(RomFileInfo &romInfo) const;

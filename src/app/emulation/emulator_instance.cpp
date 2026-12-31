@@ -261,6 +261,10 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
 
   switch (command.type) {
   case EmulatorCommandType::WriteRewindPoint: {
+    if (!m_firstFrameRan) {
+      break;
+    }
+
     auto point = capturePoint();
     std::lock_guard lock(m_rewindPointsMutex);
     m_rewindPoints.push_front(std::move(point));
@@ -292,6 +296,11 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
   } break;
 
   case EmulatorCommandType::WriteSuspendPoint: {
+    if (!m_firstFrameRan) {
+      submitCommand(command);
+      break;
+    }
+
     if (!getSaveManager()) {
       break;
     }
@@ -300,6 +309,11 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
   } break;
 
   case EmulatorCommandType::LoadSuspendPoint: {
+    if (!m_firstFrameRan) {
+      submitCommand(command);
+      break;
+    }
+
     if (!getSaveManager()) {
       break;
     }

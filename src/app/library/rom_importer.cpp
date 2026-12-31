@@ -57,15 +57,15 @@ std::optional<RomFileInfo> RomImporter::importRom(const QFileInfo &file, const K
   return store(romInfo) ? std::optional(romInfo) : std::nullopt;
 }
 
-std::vector<RomFileInfo> RomImporter::importArchive(const QFileInfo &file, const KnownFiles knownFiles) const {
-  std::vector<RomFileInfo> roms;
+ArchiveImport RomImporter::importArchive(const QFileInfo &file, const KnownFiles knownFiles) const {
+  ArchiveImport result;
 
   const std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), &archive_read_free);
   archive_read_support_filter_all(reader.get());
   archive_read_support_format_all(reader.get());
 
   if (archive_read_open_filename(reader.get(), file.filePath().toStdString().c_str(), 10240) != ARCHIVE_OK) {
-    return roms;
+    return result;
   }
 
   archive_entry *entry;
@@ -82,10 +82,12 @@ std::vector<RomFileInfo> RomImporter::importArchive(const QFileInfo &file, const
       continue;
     }
 
+    ++result.gamesFound;
+
     if (knownFiles == KnownFiles::Skip) {
       if (auto known = m_library.getRomFileWithPathAndSize(entryPathName, size, true)) {
         spdlog::debug("Skipping known file: {}", entryPathName.toStdString());
-        roms.push_back(*known);
+        result.imported.push_back(*known);
         continue;
       }
     }
@@ -103,11 +105,11 @@ std::vector<RomFileInfo> RomImporter::importArchive(const QFileInfo &file, const
 
     auto romInfo = toRomFileInfo(romFile);
     if (store(romInfo)) {
-      roms.push_back(romInfo);
+      result.imported.push_back(romInfo);
     }
   }
 
-  return roms;
+  return result;
 }
 
 bool RomImporter::store(RomFileInfo &romInfo) const {

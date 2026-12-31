@@ -73,7 +73,12 @@ std::future<EmulatorInstance *> EmulationService::loadFile(const std::string &pa
   std::vector<library::RomFileInfo> roms;
 
   if (library::RomImporter::isArchive(file)) {
-    roms = importer.importArchive(file, library::KnownFiles::Rehash);
+    auto archive = importer.importArchive(file, library::KnownFiles::Rehash);
+    if (archive.gamesFound > 1) {
+      return failed(name + " has more than one game in it.");
+    }
+
+    roms = std::move(archive.imported);
   } else if (library::RomImporter::isRom(file)) {
     if (const auto rom = importer.importRom(file, library::KnownFiles::Rehash)) {
       roms.push_back(*rom);
@@ -84,10 +89,6 @@ std::future<EmulatorInstance *> EmulationService::loadFile(const std::string &pa
 
   if (roms.empty()) {
     return failed("Could not add " + name + " to the library.");
-  }
-
-  if (roms.size() > 1) {
-    return failed(name + " has more than one game in it.");
   }
 
   const auto entry = m_library.getEntryWithContentHash(QString::fromStdString(roms.front().m_contentHash));

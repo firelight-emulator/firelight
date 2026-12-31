@@ -45,6 +45,7 @@ private:
   std::atomic_bool m_suspended = false;
   QFileSystemWatcher m_watcher;
   std::map<QString, bool> m_scanQueuedByPath;
+  std::atomic_bool m_scanWaiting = false;
   std::atomic_bool m_scanRunning = false;
   QThreadPool m_threadPool;
 
