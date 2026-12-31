@@ -3,6 +3,7 @@
 #include "service_accessor.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <audio/audio_manager.hpp>
 #include <deque>
 #include <firelight/achievements/game_session.hpp>
@@ -15,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <firelight/saves/suspend_point.hpp>
+#include <firelight/util/timer.hpp>
 #include <string>
 
 namespace firelight::emulation {
@@ -22,12 +24,14 @@ namespace firelight::emulation {
 class EmulatorInstance : public ManagerAccessor, public ServiceAccessor {
 public:
   static constexpr size_t MAX_REWIND_POINTS = 10;
+  static constexpr std::chrono::milliseconds MAX_ACHIEVEMENT_WAIT = std::chrono::seconds(5);
 
   EmulatorInstance(std::unique_ptr<::libretro::ICore>, std::string contentPath,
                    std::string contentHash, int platformId, int saveSlotNumber,
                    std::vector<uint8_t> gameData,
                    std::vector<uint8_t> saveData,
-                   std::unique_ptr<libretro::CoreInputAdapter> input = nullptr);
+                   std::unique_ptr<libretro::CoreInputAdapter> input = nullptr,
+                   std::chrono::milliseconds maxAchievementWait = MAX_ACHIEVEMENT_WAIT);
   ~EmulatorInstance();
 
   // Must be called from the render thread (with active graphics context)
@@ -101,6 +105,7 @@ public:
   ::libretro::ICore *getCore();
 
 private:
+  [[nodiscard]] bool isWaitingForAchievements() const;
   void handleCommand(const EmulatorCommand &command);
   void restoreFrame(const Image &image);
   [[nodiscard]] SuspendPoint capturePoint();
@@ -121,6 +126,10 @@ private:
 
   std::atomic<bool> m_initialized = false;
   bool m_failedToStart = false;
+  bool m_firstFrameRan = false;
+
+  const std::chrono::milliseconds m_maxAchievementWait;
+  util::Timer m_achievementWaitTimer;
 
   std::unique_ptr<libretro::CoreInputAdapter> m_input;
   std::unique_ptr<::libretro::ICore> m_core;

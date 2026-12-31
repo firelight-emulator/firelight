@@ -97,6 +97,52 @@ TEST_F(SessionFlowTest, NothingIsLoadedUntilTheLoadFinishes) {
   EXPECT_FALSE(events.has<GameLoadedEvent>());
 }
 
+TEST_F(SessionFlowTest, WaitsForTheServerUntilTheFirstFrameCanLoadTheGame) {
+  server.holdRequests();
+  beginGame();
+  ASSERT_TRUE(server.waitForHeldRequest(ServerCall::AchievementSets));
+  EXPECT_TRUE(session().isWaitingForServer());
+
+  server.releaseRequests();
+  ASSERT_TRUE(waitUntil([this] { return !session().isWaitingForServer(); }));
+  EXPECT_FALSE(session().getLoadResult().has_value());
+
+  frame();
+  EXPECT_EQ(session().getLoadResult(), LoadResult::Loaded);
+}
+
+TEST_F(SessionFlowTest, GameStartedDuringSignInWaitsForBoth) {
+  credentials.saveCredentials({.username = USERNAME, .token = server.tokenOf(USERNAME)});
+  server.holdRequests();
+  restartService();
+  beginGame();
+  ASSERT_TRUE(server.waitForHeldRequest(ServerCall::Login));
+  EXPECT_TRUE(session().isWaitingForServer());
+
+  server.releaseRequests();
+  ASSERT_TRUE(waitUntil([this] { return !session().isWaitingForServer(); }));
+
+  frame();
+  EXPECT_EQ(session().getLoadResult(), LoadResult::Loaded);
+}
+
+TEST_F(SessionFlowTest, SignedOutGameDoesNotWaitForTheServer) {
+  account().signOut();
+
+  beginGame();
+
+  EXPECT_TRUE(waitUntil([this] { return !session().isWaitingForServer(); }));
+  EXPECT_EQ(session().getLoadResult(), LoadResult::NotSignedIn);
+}
+
+TEST_F(SessionFlowTest, OfflineGameStopsWaitingOnceTheServerIsFoundUnreachable) {
+  server.disconnect();
+
+  beginGame();
+
+  EXPECT_TRUE(waitUntil([this] { return !session().isWaitingForServer(); }));
+}
+
 TEST_F(SessionFlowTest, GamePausedBeforeItLoadsFinishesLoadingOnTheNextFrame) {
   useShortIdleInterval();
   server.holdRequests();

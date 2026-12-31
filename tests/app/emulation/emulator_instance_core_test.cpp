@@ -363,6 +363,40 @@ TEST_F(AchievementSessionTest, EachFrameIsCheckedAfterTheCoreRunsIt) {
   EXPECT_EQ(m_session.ramSeenByFrames, (std::vector<uint8_t>{1, 2}));
 }
 
+TEST_F(AchievementSessionTest, TheFirstFrameWaitsForTheServer) {
+  m_session.waitingForServer = true;
+  start();
+
+  m_instance->runFrame();
+  EXPECT_EQ(m_core->frames, 0);
+
+  m_session.waitingForServer = false;
+  m_instance->runFrame();
+  EXPECT_EQ(m_core->frames, 1);
+}
+
+TEST_F(AchievementSessionTest, LaterFramesDoNotWaitForTheServer) {
+  start();
+  m_instance->runFrame();
+
+  m_session.waitingForServer = true;
+  m_instance->runFrame();
+
+  EXPECT_EQ(m_core->frames, 2);
+}
+
+TEST_F(AchievementSessionTest, TheFirstFrameStopsWaitingAtTheLimit) {
+  m_session.waitingForServer = true;
+  auto core = std::make_unique<FakeCore>();
+  const auto &fake = *core;
+  EmulatorInstance instance(std::move(core), "game.gba", "hash", 3, 2, {}, {}, nullptr, std::chrono::milliseconds(0));
+  ASSERT_TRUE(instance.initialize(nullptr));
+
+  instance.runFrame();
+
+  EXPECT_EQ(fake.frames, 1);
+}
+
 TEST_F(AchievementSessionTest, ResettingTheGameResetsTheSession) {
   start();
 

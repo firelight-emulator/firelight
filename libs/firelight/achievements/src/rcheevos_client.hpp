@@ -50,6 +50,8 @@ public:
 
   [[nodiscard]] std::optional<GameSummary> getLoadedGame() const;
 
+  [[nodiscard]] bool isWaitingForServer() const;
+
   void doFrame(uint64_t sessionId, ICoreMemory &memory);
   void reset();
 
@@ -60,6 +62,7 @@ public:
   [[nodiscard]] HardcoreState getHardcoreState() const;
 private:
   std::atomic<uint64_t> m_sessionId{0};
+  std::atomic<int> m_pendingReplies{0};
 
   rc_client_t *m_client;
   RcheevosGateway &m_gateway;

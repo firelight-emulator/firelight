@@ -223,6 +223,8 @@ std::optional<GameSummary> RcheevosClient::getLoadedGame() const {
   return toGameSummary(m_client, setTypes());
 }
 
+bool RcheevosClient::isWaitingForServer() const { return m_pendingReplies > 0; }
+
 void RcheevosClient::doFrame(const uint64_t sessionId, ICoreMemory &memory) {
   const std::lock_guard lock(m_frameMutex);
 
@@ -532,14 +534,18 @@ void RcheevosClient::httpCallback(const rc_api_request_t *request, rc_client_ser
                                   void *callbackData, rc_client_t *client) {
   const auto self = static_cast<RcheevosClient *>(rc_client_get_userdata(client));
 
+  self->m_pendingReplies.fetch_add(1);
   self->m_gateway.post(request->url, request->post_data ? request->post_data : "",
                        request->content_type ? request->content_type : "",
                        static_cast<int64_t>(self->m_sessionId.load()),
-                       [callback, callbackData](const HttpResponse &response) {
+                       [self, callback, callbackData](const HttpResponse &response) {
                          const rc_api_server_response_t reply{.body = response.body.c_str(),
                                                               .body_length = response.body.size(),
                                                               .http_status_code = response.status};
                          callback(&reply, callbackData);
+
+                         // Do it after callback in case the callback sends another request
+                         self->m_pendingReplies.fetch_sub(1);
                        });
 }
 } // namespace firelight::achievements
