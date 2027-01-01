@@ -29,8 +29,6 @@ AudioOutputStream::AudioOutputStream(settings::SettingsService &settingsService,
 
   refreshVolume();
 
-  // TODO
-  // Settings events arrive on whichever thread changed the setting
   const auto onKey = [this](const std::string &key) {
     if (key == OUTPUT_DEVICE_KEY || key == LATENCY_KEY) {
       QMetaObject::invokeMethod(this, [this] { scheduleReopen(REOPEN_DEBOUNCE_MS); }, Qt::QueuedConnection);
