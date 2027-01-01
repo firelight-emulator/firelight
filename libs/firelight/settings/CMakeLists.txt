@@ -4,6 +4,7 @@ find_package(nlohmann_json REQUIRED)
 
 add_library(firelight_settings STATIC
         src/sqlite_settings_repository.cpp
+        src/game_settings.cpp
         src/settings_service.cpp
         src/settings_catalog.cpp
         src/settings_index.cpp
@@ -35,6 +36,7 @@ enable_testing()
 
 add_executable(firelight_settings_test
         tests/main.cpp
+        tests/game_settings_test.cpp
         tests/setting_definition_test.cpp
         tests/setting_watcher_test.cpp
         tests/settings_catalog_test.cpp
