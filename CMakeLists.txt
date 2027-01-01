@@ -132,6 +132,8 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/SQLiteCpp)
 set(WITH_SYSTEM_ZLIB OFF CACHE BOOL "" FORCE)
 set(WITH_SYSTEM_ZSTD OFF CACHE BOOL "" FORCE)
 set(INSTALL_STATIC_LIBS OFF CACHE BOOL "" FORCE)
+# EXCLUDE_FROM_ALL means its tests never get built, but CTest would still list them and fail
+set(CHDR_WANT_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_SOURCE_DIR}/thirdparty/libchdr EXCLUDE_FROM_ALL)
 
 file(GLOB OLD_QML_FILES
