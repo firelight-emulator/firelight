@@ -209,9 +209,6 @@
       "state_slot_prev": [
         "Select+DpadDown"
       ],
-      "microphone_blow": [
-        "Select+L3"
-      ],
       "open_quick_menu": [
         "Select+Start"
       ],
@@ -250,12 +247,6 @@
       ],
       "state_slot_prev": [
         "F4"
-      ],
-      "microphone_blow": [
-        "V"
-      ],
-      "microphone_noise": [
-        "N"
       ],
       "open_quick_menu": [
         "Escape"

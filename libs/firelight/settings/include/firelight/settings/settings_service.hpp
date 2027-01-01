@@ -1,5 +1,6 @@
 #pragma once
 
+#include <firelight/settings/game_settings.hpp>
 #include <firelight/settings/settings_repository.hpp>
 
 #include <map>
@@ -113,6 +114,8 @@ public:
 
   /// Checks session override, then game, then platform, then global
   std::optional<std::string> getEffectiveValue(const std::string &contentHash, int platformId, const std::string &key) const;
+
+  [[nodiscard]] GameSettings forGame(const std::string &contentHash, int platformId) const;
 
   /// Mostly for app settings and stuff. Uses session override, then global
   std::optional<std::string> getGlobalEffectiveValue(const std::string &key) const;

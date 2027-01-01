@@ -14,6 +14,9 @@
 #include <emulation/emulator_instance.hpp>
 #include <firelight/achievements/events.hpp>
 #include <algorithm>
+#include <atomic>
+#include <future>
+#include <thread>
 #include <QCoreApplication>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -98,7 +101,14 @@ public:
   [[nodiscard]] std::vector<saves::SavefileInfo> getSaveFileInfoList(const std::string &) const override { return {}; }
 
   std::future<bool> writeSaveData(const std::string &, int, const saves::Savefile &) override {
-    return std::async(std::launch::deferred, [] { return true; });
+    ++saves;
+    return std::async(std::launch::async, [this, allowed = saveAllowed] {
+      mostSavesAtOnce = std::max(mostSavesAtOnce.load(), ++savesRunning);
+      allowed.wait();
+      --savesRunning;
+      ++savesFinished;
+      return true;
+    });
   }
 
   [[nodiscard]] std::optional<saves::Savefile> readSaveData(const std::string &, int) const override { return {}; }
@@ -124,7 +134,18 @@ public:
 
   void setSaveDirectory(const std::string &) override {}
 
+  void holdSaves() { saveAllowed = m_release.get_future().share(); }
+  void releaseSaves() { m_release.set_value(); }
+
   std::map<std::tuple<std::string, int, int>, SuspendPoint> points;
+  std::shared_future<void> saveAllowed = std::async(std::launch::deferred, [] {}).share();
+  int saves = 0;
+  std::atomic<int> savesRunning = 0;
+  std::atomic<int> mostSavesAtOnce = 0;
+  std::atomic<int> savesFinished = 0;
+
+private:
+  std::promise<void> m_release;
 };
 
 class EmulatorCommandTest : public EmulatorInstanceCoreTest, ServiceAccessor {
@@ -138,7 +159,8 @@ protected:
     m_core = core.get();
     m_instance = std::make_unique<EmulatorInstance>(std::move(core), "game.gba", "hash", 3, 2, std::vector<uint8_t>{},
                                                     std::vector<uint8_t>{});
-    m_instance->setThumbnailProvider([this] { return m_onScreen; });
+    m_instance->setThumbnailProvider(
+        [this] { return std::async(std::launch::deferred, [image = m_onScreen] { return image; }).share(); });
     m_instance->setFrameRestorer([this](const Image &image) { m_onScreen = image; });
   }
 
@@ -258,6 +280,79 @@ TEST_F(EmulatorCommandTest, RewindKeepsTheNewestTenPoints) {
   ASSERT_EQ(points.size(), EmulatorInstance::MAX_REWIND_POINTS);
   EXPECT_EQ(points.front().image.pngData, pictureOf(12).pngData);
   EXPECT_EQ(points.back().image.pngData, pictureOf(3).pngData);
+}
+
+TEST_F(EmulatorCommandTest, TheGameRunsOnWhileARewindPictureIsStillBeingMade) {
+  std::promise<Image> picture;
+  m_instance->setThumbnailProvider([made = picture.get_future().share()] { return made; });
+  playTo(5);
+
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+  playTo(9);
+  picture.set_value(pictureOf(5));
+
+  const auto points = m_instance->getRewindPointPictures();
+  ASSERT_EQ(points.size(), 1U);
+  EXPECT_EQ(points.front().image.pngData, pictureOf(5).pngData);
+}
+
+TEST_F(EmulatorCommandTest, LoadingARewindPointWaitsForItsPicture) {
+  m_instance->setThumbnailProvider([] {
+    return std::async(std::launch::async, [] {
+             std::this_thread::sleep_for(std::chrono::milliseconds(50));
+             return pictureOf(5);
+           })
+        .share();
+  });
+  playTo(5);
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+  playTo(9);
+
+  run({.type = EmulatorCommandType::LoadRewindPoint, .rewindPointIndex = 1});
+
+  EXPECT_EQ(m_core->frames, 5);
+  EXPECT_EQ(m_onScreen.pngData, pictureOf(5).pngData);
+}
+
+TEST_F(EmulatorCommandTest, ClosingWaitsForARewindPictureStillBeingMade) {
+  std::atomic<bool> made = false;
+  m_instance->setThumbnailProvider([&made] {
+    return std::async(std::launch::async, [&made] {
+             std::this_thread::sleep_for(std::chrono::milliseconds(50));
+             made = true;
+             return pictureOf(5);
+           })
+        .share();
+  });
+  playTo(5);
+  run({.type = EmulatorCommandType::WriteRewindPoint});
+
+  m_instance.reset();
+
+  EXPECT_TRUE(made);
+}
+
+TEST_F(EmulatorCommandTest, PeriodicSavesNeitherHoldUpTheGameNorOverlap) {
+  m_instance = std::make_unique<EmulatorInstance>(std::make_unique<FakeCore>(), "game.gba", "hash", 3, 2,
+                                                  std::vector<uint8_t>{}, std::vector<uint8_t>{}, nullptr,
+                                                  EmulatorInstance::MAX_ACHIEVEMENT_WAIT, std::chrono::milliseconds(0));
+  ASSERT_TRUE(m_instance->initialize(nullptr));
+  m_saves.saves = 0;
+  m_saves.holdSaves();
+
+  for (int i = 0; i < 5; ++i) {
+    m_instance->runFrame();
+  }
+
+  EXPECT_EQ(m_saves.saves, 1);
+  EXPECT_EQ(m_saves.savesFinished, 0);
+
+  m_saves.releaseSaves();
+  m_instance.reset();
+
+  EXPECT_EQ(m_saves.saves, 2);
+  EXPECT_EQ(m_saves.savesFinished, 2);
+  EXPECT_EQ(m_saves.mostSavesAtOnce, 1);
 }
 
 TEST_F(EmulatorCommandTest, RewindPointsCountBackFromTheNewest) {

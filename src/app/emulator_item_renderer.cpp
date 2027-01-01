@@ -13,6 +13,7 @@
 #include <QVideoFrame>
 #include <QVulkanDeviceFunctions>
 #include <QVulkanFunctions>
+#include <future>
 #include <libretro/libretro_vulkan.h>
 #include <qgenericmatrix.h>
 #include <rhi/qrhi.h>
@@ -474,7 +475,10 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
     m_emulatorInstance->setPaused(emulatorItem->paused());
     m_emulatorInstance->setCommandSink(
         [this](const firelight::emulation::EmulatorCommand &command) { enqueueCommand(command); });
-    m_emulatorInstance->setThumbnailProvider([this] { return firelight::gui::toImage(m_currentImage); });
+    m_emulatorInstance->setThumbnailProvider([this] {
+      return std::async(std::launch::async, [image = m_currentImage.copy()] { return firelight::gui::toImage(image); })
+          .share();
+    });
     m_emulatorInstance->setFrameRestorer([this](const firelight::Image &image) { showWhilePaused(image); });
   }
 

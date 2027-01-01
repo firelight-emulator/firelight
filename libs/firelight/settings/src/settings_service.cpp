@@ -146,6 +146,10 @@ std::optional<std::string> SettingsService::getEffectiveValue(const std::string 
   return getGlobalValue(key);
 }
 
+GameSettings SettingsService::forGame(const std::string &contentHash, const int platformId) const {
+  return {*this, contentHash, platformId};
+}
+
 std::optional<std::string> SettingsService::getGlobalEffectiveValue(const std::string &key) const {
   if (const auto it = m_sessionOverrides.find(key); it != m_sessionOverrides.end()) {
     return it->second;
