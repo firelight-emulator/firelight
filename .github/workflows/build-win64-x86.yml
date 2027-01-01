@@ -25,7 +25,7 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           update: true
-          msystem: 'MINGW64'
+          msystem: 'UCRT64'
           cache: true
           install: >-
             make
@@ -48,8 +48,6 @@ jobs:
             nlohmann-json:p
             libarchive:p
 
-      - run: ln -s "${MSYSTEM_PREFIX}/bin/qtpaths-qt6.exe" "${MSYSTEM_PREFIX}/bin/qtpaths.exe"
-
       - run: git config --global core.autocrlf input
 
       - uses: actions/checkout@v4
@@ -64,7 +62,8 @@ jobs:
 
       - name: Run unit tests
         working-directory: build
-        run: ctest --output-on-failure
+        # The e2e tests need OpenGL, which the runner may not have
+        run: ctest --output-on-failure -LE e2e
 
       - name: Build zip
         if: github.ref == 'refs/heads/main'
