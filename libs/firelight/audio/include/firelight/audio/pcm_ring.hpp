@@ -27,6 +27,8 @@ public:
   /// @return How many were delivered; the rest were not there
   size_t pop(int16_t *out, size_t count);
 
+  void discardOldest(size_t count);
+
   /// Drops everything. Consumer thread only
   void discardAll();
 

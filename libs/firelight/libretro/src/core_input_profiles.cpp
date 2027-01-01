@@ -184,13 +184,18 @@ CoreInputProfile melonDsDsInputProfile() {
        button("x", RETRO_DEVICE_ID_JOYPAD_X), button("y", RETRO_DEVICE_ID_JOYPAD_Y),
        button("l", RETRO_DEVICE_ID_JOYPAD_L), button("r", RETRO_DEVICE_ID_JOYPAD_R),
        button("start", RETRO_DEVICE_ID_JOYPAD_START), button("select", RETRO_DEVICE_ID_JOYPAD_SELECT),
-       button("mic", RETRO_DEVICE_ID_JOYPAD_L3), button("lid", RETRO_DEVICE_ID_JOYPAD_L2),
-       button("lid", RETRO_DEVICE_ID_JOYPAD_Y), button("touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R2),
+       button("mic", RETRO_DEVICE_ID_JOYPAD_L2), button("lid", RETRO_DEVICE_ID_JOYPAD_L3),
+       button("next_screen_layout", RETRO_DEVICE_ID_JOYPAD_R2),
+       button("touch_cursor_press", RETRO_DEVICE_ID_JOYPAD_R3),
        {{"touchscreen"}, controls::Part::X, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X}},
        {{"touchscreen"}, controls::Part::Y, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y}},
        {{"touch"}, controls::Part::Value, {RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED}}});
   std::ranges::move(stick("touch_cursor", RETRO_DEVICE_INDEX_ANALOG_RIGHT), std::back_inserter(encodings));
-  return {.devices = {pad("nds.pad", {0}, std::move(encodings))}};
+  return {.devices = {pad("nds.pad", {0}, std::move(encodings))},
+          .pinnedOptions = {{"melonds_mic_input", "microphone"},
+                            {"melonds_mic_input_active", "always"},
+                            {"melonds_show_mic_state", "disabled"}},
+          .microphoneControl = platforms::ControlId{"mic"}};
 }
 
 } // namespace

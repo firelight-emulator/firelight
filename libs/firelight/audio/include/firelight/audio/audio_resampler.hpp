@@ -10,7 +10,7 @@ extern "C" {
 }
 
 namespace firelight::audio {
-/// Resamples interleaved stereo S16 audio to a different sample rate, applying a compensation delta for
+/// Resamples interleaved S16 audio to a different sample rate, applying a compensation delta for
 /// Dynamic Rate Control (DRC) to keep the audio sink buffer near 50% full
 class AudioResampler {
 public:
@@ -26,23 +26,23 @@ public:
   /// @param sampleRate The core's sample rate (in Hz)
   void initialize(int sampleRate);
 
-  void initialize(int inputRate, int outputRate);
+  void initialize(int inputRate, int outputRate, int channels = 2);
 
   /// Sets the playback rate ratio, which affects the output sample rate. A ratio greater than 1.0 speeds up
   /// playback, while a ratio less than 1.0 slows it down. This is used to give a baseline for the resampling rate,
   /// which is then adjusted by the compensation delta to keep the audio sink buffer near 50% full
   void setPlaybackRateRatio(double ratio);
 
-  /// Resamples the given interleaved stereo S16 audio data to the output sample rate, applying the compensation delta
+  /// Resamples the given interleaved S16 audio data to the output sample rate, applying the compensation delta
   ///
-  /// @param data Pointer to the input audio data (interleaved stereo S16)
-  /// @param numFrames Number of frames in the input data (each frame consists of 2 samples: left and right)
+  /// @param data Pointer to the input audio data (interleaved S16)
+  /// @param numFrames Number of frames in the input data (each frame has one sample per channel)
   /// @param compensationRatio How much to stretch or shorten this call's output, as a fraction of the output rate.
   ///   Positive raises the output sample count and negative lowers it; what the number should be is the caller's to
   ///   decide (see AudioRateController). A rate rather than a count, so a core that hands over uneven batches gets
   ///   the same correction on each of them
   ///
-  /// @return Vector containing the resampled audio data (interleaved stereo S16)
+  /// @return Vector containing the resampled audio data (interleaved S16)
   std::vector<int16_t> process(const int16_t *data, size_t numFrames, double compensationRatio);
 
   [[nodiscard]] bool isInitialized() const { return m_swrContext != nullptr; }
@@ -52,6 +52,7 @@ private:
 
   SwrContext *m_swrContext = nullptr;
   AVChannelLayout m_channelLayout{};
+  int m_channels = 2;
   int m_sampleRate = 0;          // input (core) rate
   int m_outputSampleRate = 0;    // output (device) rate before the playback ratio
   int m_effectiveOutputRate = 0; // output rate the context was built with, after the playback ratio

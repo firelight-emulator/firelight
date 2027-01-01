@@ -36,6 +36,26 @@ TEST(AudioResamplerTest, StartsUninitialized) {
   EXPECT_FALSE(resampler.isInitialized());
 }
 
+TEST(AudioResamplerTest, OneChannelKeepsItsPitchAtANewRate) {
+  constexpr auto PERIOD = 100; // 480 Hz at the device rate
+  std::vector<int16_t> heard(DEVICE_RATE);
+  for (size_t i = 0; i < heard.size(); ++i) {
+    heard[i] = i % PERIOD < PERIOD / 2 ? 10000 : -10000;
+  }
+
+  AudioResampler resampler;
+  resampler.initialize(DEVICE_RATE, CD_RATE, 1);
+  const auto converted = resampler.process(heard.data(), heard.size(), 0.0);
+
+  EXPECT_NEAR(static_cast<double>(converted.size()), CD_RATE, 100);
+
+  auto rises = 0;
+  for (size_t i = 1; i < converted.size(); ++i) {
+    rises += converted[i - 1] < 0 && converted[i] >= 0 ? 1 : 0;
+  }
+  EXPECT_NEAR(rises, DEVICE_RATE / PERIOD, 3);
+}
+
 TEST(AudioResamplerTest, ProcessesNothingBeforeInitialize) {
   AudioResampler resampler;
   const auto input = silence(512);

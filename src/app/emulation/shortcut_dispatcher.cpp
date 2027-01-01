@@ -1,5 +1,7 @@
 #include "shortcut_dispatcher.hpp"
 
+#include "emulator_instance.hpp"
+
 namespace firelight::emulation {
 
 ShortcutDispatcher::ShortcutDispatcher(ShortcutActions &actions, QObject *parent)
@@ -15,6 +17,11 @@ ShortcutDispatcher::ShortcutDispatcher(ShortcutActions &actions, QObject *parent
         QMetaObject::invokeMethod(this, "announceHotkeysToggled", Qt::QueuedConnection, Q_ARG(int, event.playerIndex),
                                   Q_ARG(bool, event.enabled));
       });
+
+  m_microphoneToggledConnection =
+      EventDispatcher::instance().subscribe<MicrophoneToggledEvent>([this](const MicrophoneToggledEvent &event) {
+        QMetaObject::invokeMethod(this, "announceMicrophoneToggled", Qt::QueuedConnection, Q_ARG(bool, event.on));
+      });
 }
 
 void ShortcutDispatcher::run(const QString &id, const int phase, const int playerIndex) {
@@ -28,6 +35,10 @@ void ShortcutDispatcher::trigger(const QString &id) {
 void ShortcutDispatcher::announceHotkeysToggled(const int playerIndex, const bool enabled) {
   const auto who = playerIndex >= 0 ? QString(" — Player %1").arg(playerIndex + 1) : QString();
   emit notified((enabled ? QStringLiteral("Hotkeys on") : QStringLiteral("Hotkeys off")) + who);
+}
+
+void ShortcutDispatcher::announceMicrophoneToggled(const bool on) {
+  emit notified(on ? QStringLiteral("Microphone on") : QStringLiteral("Microphone off"));
 }
 
 } // namespace firelight::emulation

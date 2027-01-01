@@ -74,6 +74,9 @@ EmulatorInstance::EmulatorInstance(
   m_resetRequestedConnection = EventDispatcher::instance().subscribe<achievements::ResetRequestedEvent>(
       [this](const achievements::ResetRequestedEvent &) { submitCommand({.type = EmulatorCommandType::ResetGame}); });
 
+  m_pausedChangedConnection = EventDispatcher::instance().subscribe<GamePausedChangedEvent>(
+      [this](const GamePausedChangedEvent &e) { setPaused(e.paused); });
+
   refreshAllSettings();
 }
 
@@ -93,8 +96,16 @@ bool EmulatorInstance::initialize(
 
   m_audioManager = std::make_unique<AudioManager>([] {});
 
+  {
+    std::lock_guard lock(m_microphoneMutex);
+    m_microphone = std::make_shared<audio::QtMicrophone>();
+  }
+
+  refreshMicrophone();
+
   m_core->setVideoReceiver(videoDataReceiver);
   m_core->setAudioReceiver(m_audioManager);
+  m_core->setAudioInputProvider(m_microphone.get());
   m_core->setControllerFeedback(getControllerFeedback());
   m_core->setInputAdapter(m_input.get());
   m_core->setSystemDirectory(getCoreSystemDirectory());
@@ -155,6 +166,12 @@ void EmulatorInstance::runFrame() {
   }
 
   m_core->run(0);
+
+  if (m_input && m_microphone) {
+    if (const auto toggled = m_microphone->setButtonHeld(m_input->isMicrophoneButtonHeld())) {
+      EventDispatcher::instance().publish(MicrophoneToggledEvent{.on = *toggled});
+    }
+  }
 
   if (m_achievementSession) {
     CoreMemory memory(*m_core);
@@ -368,6 +385,12 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
   case EmulatorCommandType::ResetGame:
     reset();
     break;
+
+  case EmulatorCommandType::SetMicrophoneSoundHeld:
+    if (m_microphone) {
+      m_microphone->setSoundHeld(command.microphoneSound, command.microphoneSoundHeld);
+    }
+    break;
   }
 }
 
@@ -389,6 +412,11 @@ std::future<bool> EmulatorInstance::save() {
   // }
   return getSaveManager()->writeSaveData(m_contentHash.data(), m_saveSlotNumber,
                                          saveData);
+}
+
+void EmulatorInstance::setPaused(const bool paused) {
+  m_paused = paused;
+  refreshMicrophone();
 }
 
 void EmulatorInstance::setMuted(const bool muted) {
@@ -465,27 +493,49 @@ void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
 }
 ::libretro::ICore *EmulatorInstance::getCore() { return m_core.get(); }
 
+std::string EmulatorInstance::effectiveValue(const std::string &key) const {
+  return settings::SettingsService::instance()
+      ->getEffectiveValue(m_contentHash, m_platformId, key)
+      .value_or(settings::SettingsCatalog::instance().defaultForCommonKey(key));
+}
+
 void EmulatorInstance::refreshAllSettings() {
-  const auto value = [this](const std::string &key) {
-    return settings::SettingsService::instance()
-        ->getEffectiveValue(m_contentHash, m_platformId, key)
-        .value_or(settings::SettingsCatalog::instance().defaultForCommonKey(key));
-  };
   const auto publishChange = [this](const std::string &key) {
     EventDispatcher::instance().publish(
         settings::EmulationSettingChangedEvent{.contentHash = m_contentHash, .key = key});
   };
 
-  setRewindEnabled(value("rewind-enabled") == "true");
+  setRewindEnabled(effectiveValue("rewind-enabled") == "true");
   publishChange("rewind-enabled");
 
-  setPictureMode(value("picture-mode"));
+  setPictureMode(effectiveValue("picture-mode"));
   publishChange("picture-mode");
 
-  setAspectRatioMode(value("aspect-ratio"));
+  setAspectRatioMode(effectiveValue("aspect-ratio"));
   publishChange("aspect-ratio");
 
-  setIntegerScale(std::stoi(value("integer-scale")));
+  setIntegerScale(std::stoi(effectiveValue("integer-scale")));
   publishChange("integer-scale");
+
+  refreshMicrophone();
+}
+
+std::shared_ptr<audio::QtMicrophone> EmulatorInstance::getMicrophone() const {
+  std::lock_guard lock(m_microphoneMutex);
+  return m_microphone;
+}
+
+void EmulatorInstance::refreshMicrophone() {
+  const auto microphone = getMicrophone();
+  if (!microphone) {
+    return;
+  }
+
+  microphone->setPaused(m_paused);
+  microphone->applySettings({
+      .enabled = effectiveValue("microphone-enabled") == "true",
+      .gainPercent = std::stoi(effectiveValue("microphone-gain")),
+      .buttonMode = audio::microphoneButtonModeFrom(effectiveValue("microphone-button-mode")),
+  });
 }
 } // namespace firelight::emulation

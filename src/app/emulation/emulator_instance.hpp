@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <audio/audio_manager.hpp>
+#include <audio/qt_microphone.hpp>
 #include <deque>
 #include <firelight/achievements/game_session.hpp>
 #include <firelight/event_dispatcher.hpp>
@@ -20,6 +21,10 @@
 #include <string>
 
 namespace firelight::emulation {
+
+struct MicrophoneToggledEvent {
+  bool on;
+};
 
 class EmulatorInstance : public ManagerAccessor, public ServiceAccessor {
 public:
@@ -46,6 +51,8 @@ public:
   void runFrame();
   void reset();
   std::future<bool> save();
+
+  void setPaused(bool paused);
 
   void setMuted(bool muted);
   bool isMuted() const;
@@ -132,6 +139,11 @@ private:
   util::Timer m_achievementWaitTimer;
 
   std::unique_ptr<libretro::CoreInputAdapter> m_input;
+
+  mutable std::mutex m_microphoneMutex;
+  std::shared_ptr<audio::QtMicrophone> m_microphone;
+  std::atomic<bool> m_paused = false;
+
   std::unique_ptr<::libretro::ICore> m_core;
   std::unique_ptr<achievements::IGameSession> m_achievementSession;
   std::shared_ptr<AudioManager> m_audioManager;
@@ -152,7 +164,10 @@ private:
   int m_integerScale = 0;
 
   // Settings
+  [[nodiscard]] std::string effectiveValue(const std::string &key) const;
   void refreshAllSettings();
+  void refreshMicrophone();
+  [[nodiscard]] std::shared_ptr<audio::QtMicrophone> getMicrophone() const;
 
   ScopedConnection m_platformSettingChangedConnection;
   ScopedConnection m_gameSettingChangedConnection;
@@ -161,6 +176,7 @@ private:
   ScopedConnection m_globalSettingChangedConnection;
   ScopedConnection m_globalSettingResetConnection;
   ScopedConnection m_resetRequestedConnection;
+  ScopedConnection m_pausedChangedConnection;
 };
 
 } // namespace firelight::emulation

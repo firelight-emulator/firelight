@@ -15,6 +15,10 @@ FocusScope {
     property string resetText: ""
     signal resetRequested()
 
+    function focusRow() {
+        rowButton.focus = true
+    }
+
     implicitHeight: button.implicitHeight
     implicitWidth: button.implicitWidth
 

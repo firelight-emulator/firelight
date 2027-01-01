@@ -8,6 +8,7 @@
 #include <firelight/platforms/platform_catalog.hpp>
 
 #include <QLibrary>
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -49,6 +50,40 @@ public:
   void stopAllFeedback() override {}
 
   std::vector<Rumble> sent;
+};
+
+class FakeMicrophone final : public firelight::libretro::IAudioInputProvider {
+public:
+  retro_microphone_t *openMicrophone(const retro_microphone_params_t *params) override {
+    rate = params->rate;
+    return handle();
+  }
+
+  void closeMicrophone(retro_microphone_t *microphone) override { closed = microphone == handle(); }
+
+  bool getMicrophoneParameters(const retro_microphone_t *, retro_microphone_params_t *params) override {
+    params->rate = rate;
+    return true;
+  }
+
+  bool setMicrophoneState(retro_microphone_t *, const bool state) override {
+    active = state;
+    return true;
+  }
+
+  bool getMicrophoneState(const retro_microphone_t *) override { return active; }
+
+  int readMicrophone(retro_microphone_t *, int16_t *samples, const size_t num_samples) override {
+    std::fill_n(samples, num_samples, int16_t{7});
+    return static_cast<int>(num_samples);
+  }
+
+  unsigned rate = 0;
+  bool active = false;
+  bool closed = false;
+
+private:
+  retro_microphone_t *handle() { return reinterpret_cast<retro_microphone_t *>(this); }
 };
 
 class CoreTest : public testing::Test {
@@ -129,6 +164,34 @@ TEST_F(CoreTest, AGameWithNoDataIsLoadedByPathAlone) {
 
   EXPECT_STREQ(m_report->game_path, "C:/firelight/roms/Big Game.test");
   EXPECT_EQ(m_report->game_had_data, 0);
+}
+
+TEST_F(CoreTest, TheMicrophoneOpensAtTheRateTheCoreAsksFor) {
+  FakeMicrophone microphone;
+  const auto core = makeCore();
+  core->setAudioInputProvider(&microphone);
+  core->init();
+  core->loadGame(&m_game);
+  core->run(0);
+
+  EXPECT_EQ(m_report->microphone_opened, 1);
+  EXPECT_EQ(microphone.rate, TEST_CORE_MICROPHONE_RATE);
+  EXPECT_EQ(m_report->microphone_rate, TEST_CORE_MICROPHONE_RATE);
+  EXPECT_TRUE(microphone.active);
+  EXPECT_EQ(m_report->microphone_samples_read, 64);
+  EXPECT_EQ(m_report->microphone_first_sample, 7);
+}
+
+TEST_F(CoreTest, TheMicrophoneIsClosedWithTheCore) {
+  FakeMicrophone microphone;
+  auto core = makeCore();
+  core->setAudioInputProvider(&microphone);
+  core->init();
+  core->loadGame(&m_game);
+
+  core.reset();
+
+  EXPECT_TRUE(microphone.closed);
 }
 
 TEST_F(CoreTest, TheCoresControllerChoicesAreKept) {

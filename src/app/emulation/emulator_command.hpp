@@ -1,5 +1,7 @@
 #pragma once
 
+#include <firelight/audio/microphone_sound.hpp>
+
 namespace firelight::emulation {
 
 enum class EmulatorCommandType {
@@ -11,7 +13,8 @@ enum class EmulatorCommandType {
   LoadSuspendPoint,
   UndoLoadSuspendPoint,
   SetPlaybackMultiplier,
-  ResetGame
+  ResetGame,
+  SetMicrophoneSoundHeld
 };
 
 struct EmulatorCommand {
@@ -19,6 +22,8 @@ struct EmulatorCommand {
   int suspendPointIndex = 0;
   int rewindPointIndex = 0;
   float playbackMultiplier = 1.0F;
+  audio::MicrophoneSound microphoneSound = audio::MicrophoneSound::Blow;
+  bool microphoneSoundHeld = false;
 };
 
 } // namespace firelight::emulation

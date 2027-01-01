@@ -3,6 +3,8 @@
 #include <firelight/settings/settings_catalog.hpp>
 
 #include <firelight/cores/platform_cores.hpp>
+#include <firelight/libretro/core_input_profiles.hpp>
+#include <algorithm>
 #include <map>
 #include <set>
 #include <spdlog/spdlog.h>
@@ -11,6 +13,8 @@ namespace firelight::settings {
 namespace {
 
 const std::vector<std::string> kAppliedCommonKeys = {"picture-mode", "integer-scale", "aspect-ratio", "rewind-enabled"};
+
+const std::vector<std::string> kMicrophoneKeys = {"microphone-enabled", "microphone-gain", "microphone-button-mode"};
 
 const std::set<std::string> kNotWiredUpYet = {
     "gba-solar-sensor",
@@ -123,9 +127,20 @@ QVariant EmulationSettingsModel::data(const QModelIndex &index, const int role) 
     if (item.type == "toggle") {
       return item.value == item.trueValue;
     }
+
+    if (item.type == "slider") {
+      return item.value.toDouble();
+    }
+
     return item.value;
   case OptionsRole:
     return QVariant::fromValue(item.options);
+  case MinValueRole:
+    return item.minValue;
+  case MaxValueRole:
+    return item.maxValue;
+  case StepValueRole:
+    return item.stepValue;
   case RequiresRestartRole:
     return item.requiresRestart;
   case OverriddenRole:
@@ -143,6 +158,9 @@ QHash<int, QByteArray> EmulationSettingsModel::roleNames() const {
           {TypeRole, "type"},
           {ValueRole, "value"},
           {OptionsRole, "options"},
+          {MinValueRole, "minValue"},
+          {MaxValueRole, "maxValue"},
+          {StepValueRole, "stepValue"},
           {RequiresRestartRole, "requiresRestart"},
           {OverriddenRole, "overridden"}};
 }
@@ -165,6 +183,8 @@ bool EmulationSettingsModel::setData(const QModelIndex &index, const QVariant &v
     newValue = value.toBool() ? item.trueValue : item.falseValue;
   } else if (item.type == "combobox" && value.canConvert<QString>()) {
     newValue = value.toString();
+  } else if (item.type == "slider" && value.canConvert<double>()) {
+    newValue = QString::number(std::clamp(value.toDouble(), item.minValue, item.maxValue));
   } else {
     return false;
   }
@@ -223,6 +243,14 @@ std::optional<EmulationSettingsModel::Item> EmulationSettingsModel::itemFor(cons
     return item;
   }
 
+  if (definition.type == SettingType::INTEGER && definition.widget == "slider") {
+    item.type = "slider";
+    item.minValue = definition.minValue;
+    item.maxValue = definition.maxValue;
+    item.stepValue = definition.stepValue;
+    return item;
+  }
+
   spdlog::debug("[EmulationSettingsModel] No in-game control for '{}' ({})", definition.key, definition.widget);
   return std::nullopt;
 }
@@ -230,8 +258,14 @@ std::optional<EmulationSettingsModel::Item> EmulationSettingsModel::itemFor(cons
 void EmulationSettingsModel::rebuildItems() {
   const auto &catalog = SettingsCatalog::instance();
 
+  const auto coreName = coreNameForPlatform(m_platformId);
+  auto commonKeys = kAppliedCommonKeys;
+  if (const auto profile = libretro::inputProfileForCore(coreName); profile && profile->microphoneControl) {
+    commonKeys.insert(commonKeys.end(), kMicrophoneKeys.begin(), kMicrophoneKeys.end());
+  }
+
   std::vector<SettingDefinition> candidates;
-  for (const auto &key : kAppliedCommonKeys) {
+  for (const auto &key : commonKeys) {
     if (const auto *definition = catalog.findByKey(key)) {
       candidates.push_back(*definition);
     } else {
@@ -239,7 +273,6 @@ void EmulationSettingsModel::rebuildItems() {
     }
   }
 
-  const auto coreName = coreNameForPlatform(m_platformId);
   if (!coreName.empty()) {
     const auto &coreSettings = catalog.coreSpecificSettings(coreName);
     candidates.insert(candidates.end(), coreSettings.begin(), coreSettings.end());

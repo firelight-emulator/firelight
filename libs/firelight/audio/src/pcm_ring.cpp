@@ -46,6 +46,12 @@ size_t PcmRing::pop(int16_t *out, const size_t count) {
   return take;
 }
 
+void PcmRing::discardOldest(const size_t count) {
+  const auto read = m_read.load(std::memory_order_relaxed);
+  const auto written = m_written.load(std::memory_order_acquire);
+  m_read.store(read + std::min<uint64_t>(count, written - read), std::memory_order_release);
+}
+
 void PcmRing::discardAll() { m_read.store(m_written.load(std::memory_order_acquire), std::memory_order_release); }
 
 size_t PcmRing::getSize() const {

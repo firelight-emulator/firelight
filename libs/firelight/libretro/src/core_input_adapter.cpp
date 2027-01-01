@@ -99,6 +99,31 @@ int16_t CoreInputAdapter::getState(const unsigned port, const unsigned device, c
   return 0;
 }
 
+bool CoreInputAdapter::isMicrophoneButtonHeld() {
+  if (!m_profile.microphoneControl) {
+    return false;
+  }
+
+  if (!m_polled) {
+    poll();
+  }
+
+  for (std::size_t port = 0; port < m_ports.size(); ++port) {
+    const auto *layout = m_ports[port].layout;
+    const auto frame = m_input.getFrame(static_cast<int>(port));
+    if (layout == nullptr || frame.layout != layout) {
+      continue;
+    }
+
+    if (const auto slot = layout->indexOf(*m_profile.microphoneControl, controls::Part::Value);
+        slot && frame.values[*slot] != 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 std::optional<std::string> CoreInputAdapter::pinnedOption(const std::string &key) const {
   const auto it = m_profile.pinnedOptions.find(key);
   return it == m_profile.pinnedOptions.end() ? std::nullopt : std::optional(it->second);

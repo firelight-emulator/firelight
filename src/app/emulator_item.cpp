@@ -307,6 +307,13 @@ void EmulatorItem::loadSuspendPoint(const int index) {
   }
 }
 
+void EmulatorItem::setMicrophoneSoundHeld(const firelight::audio::MicrophoneSound sound, const bool held) {
+  submitToEmulator({.type = firelight::emulation::EmulatorCommandType::SetMicrophoneSoundHeld,
+                    .microphoneSound = sound,
+                    .microphoneSoundHeld = held});
+  update();
+}
+
 void EmulatorItem::exitGame() {
   setPaused(true);
   connect(

@@ -26,10 +26,12 @@ signals:
 private:
   Q_INVOKABLE void run(const QString &id, int phase, int playerIndex);
   Q_INVOKABLE void announceHotkeysToggled(int playerIndex, bool enabled);
+  Q_INVOKABLE void announceMicrophoneToggled(bool on);
 
   ShortcutActions &m_actions;
   ScopedConnection m_shortcutConnection;
   ScopedConnection m_hotkeysToggledConnection;
+  ScopedConnection m_microphoneToggledConnection;
 };
 
 } // namespace firelight::emulation

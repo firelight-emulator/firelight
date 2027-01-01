@@ -8,6 +8,7 @@ pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 add_library(firelight_audio STATIC
         ${CMAKE_CURRENT_LIST_DIR}/src/audio_rate_controller.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/audio_resampler.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/microphone_sound.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/pcm_converter.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/pcm_ring.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/playback_buffer.cpp
@@ -32,6 +33,7 @@ add_executable(firelight_audio_test
         ${CMAKE_CURRENT_LIST_DIR}/tests/audio_drc_simulation_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/audio_rate_controller_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/audio_resampler_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/tests/microphone_sound_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/pcm_converter_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/pcm_ring_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/tests/playback_buffer_test.cpp

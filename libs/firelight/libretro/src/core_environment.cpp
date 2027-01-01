@@ -10,9 +10,9 @@
 #include <spdlog/spdlog.h>
 
 namespace libretro {
-static retro_microphone_t *RETRO_CALLCONV micOpen(const retro_microphone_params_t * /*params*/) {
+static retro_microphone_t *RETRO_CALLCONV micOpen(const retro_microphone_params_t *params) {
   auto *p = (g_ctx ? g_ctx->audioInput : nullptr);
-  return p ? p->openMicrophone() : nullptr;
+  return p ? p->openMicrophone(params) : nullptr;
 }
 
 static void RETRO_CALLCONV micClose(retro_microphone_t *mic) {

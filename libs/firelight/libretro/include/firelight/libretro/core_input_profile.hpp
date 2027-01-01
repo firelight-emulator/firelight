@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,7 @@ struct CoreInputProfile {
   std::vector<PortDevice> devices;
   unsigned unpluggedDevice = RETRO_DEVICE_NONE;
   std::map<std::string, std::string> pinnedOptions;
+  std::optional<platforms::ControlId> microphoneControl;
 
   [[nodiscard]] const PortDevice *findDevice(const platforms::ControllerTypeId &type) const {
     const auto it = std::ranges::find(devices, type, &PortDevice::type);

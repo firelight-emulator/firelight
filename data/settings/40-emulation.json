@@ -166,6 +166,64 @@
       ],
       "type": "toggle",
       "default": "true"
+    },
+    {
+      "key": "microphone-enabled",
+      "label": "Use microphone",
+      "description": "Let games hear your microphone. The Blow into microphone and Microphone noise shortcuts work either way.",
+      "keywords": [
+        "mic",
+        "voice",
+        "blow",
+        "record"
+      ],
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "microphone-gain",
+      "label": "Microphone volume",
+      "description": "How loud games hear your microphone, in percent.",
+      "keywords": [
+        "mic",
+        "gain",
+        "boost",
+        "loud",
+        "quiet"
+      ],
+      "type": "slider",
+      "default": "100",
+      "min": 0,
+      "max": 400,
+      "step": 10
+    },
+    {
+      "key": "microphone-button-mode",
+      "label": "Microphone button",
+      "description": "Whether games hear your microphone while the button is held, after a press until the next one, or all the time.",
+      "keywords": [
+        "mic",
+        "push to talk",
+        "hold",
+        "toggle",
+        "always"
+      ],
+      "type": "options",
+      "default": "hold",
+      "options": [
+        {
+          "label": "Hold",
+          "value": "hold"
+        },
+        {
+          "label": "Toggle",
+          "value": "toggle"
+        },
+        {
+          "label": "Always on",
+          "value": "always"
+        }
+      ]
     }
   ]
 }

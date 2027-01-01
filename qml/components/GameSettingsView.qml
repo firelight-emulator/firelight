@@ -95,6 +95,10 @@ FocusScope {
                 roleValue: "combobox"
                 delegate: comboBoxDelegate
             }
+            DelegateChoice {
+                roleValue: "slider"
+                delegate: sliderDelegate
+            }
         }
     }
 
@@ -127,6 +131,28 @@ FocusScope {
                 //     return
                 // }
             }
+        }
+    }
+
+    Component {
+        id: sliderDelegate
+        SliderSettingItem {
+            required property var model
+            required property var index
+            width: ListView.view.width
+
+            value: model.value
+            minValue: model.minValue
+            maxValue: model.maxValue
+            stepValue: model.stepValue
+            onValueChosen: function(chosen) {
+                model.value = chosen
+            }
+
+            label: model.label
+            description: model.description
+            resetText: model.overridden ? root.resetText : ""
+            onResetRequested: root.model.resetValue(index)
         }
     }
 

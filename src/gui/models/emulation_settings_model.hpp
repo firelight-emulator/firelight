@@ -52,6 +52,9 @@ private:
     TypeRole,
     ValueRole,
     OptionsRole,
+    MinValueRole,
+    MaxValueRole,
+    StepValueRole,
     RequiresRestartRole,
     OverriddenRole
   };
@@ -75,6 +78,10 @@ private:
     QString falseValue = "false";
 
     QVector<QVariantHash> options;
+
+    double minValue = 0.0;
+    double maxValue = 0.0;
+    double stepValue = 1.0;
 
     bool requiresRestart = false;
   };

@@ -34,9 +34,23 @@ TEST(DefaultBindingsTest, EveryDefaultTargetsARealPartOfItsType) {
   }
 }
 
-TEST(DefaultBindingsTest, EveryButtonAndStickHasADefault) {
+TEST(DefaultBindingsTest, TheDsScreenLayoutButtonStartsUnmapped) {
+  const auto *ds = platforms::findControllerType({"nds.pad"});
+  ASSERT_NE(ds, nullptr);
+  ASSERT_NE(findControl(*ds, {"next_screen_layout"}), nullptr);
+
+  for (const auto device : {DeviceType::Gamepad, DeviceType::Keyboard}) {
+    EXPECT_FALSE(defaultBindings(ds->typeId, device).contains(BindTarget{{"next_screen_layout"}}));
+  }
+}
+
+TEST(DefaultBindingsTest, EveryOtherButtonAndStickHasADefault) {
   for (const auto &type : platforms::controllerTypes()) {
     for (const auto &control : type.controls) {
+      if (type.typeId.value == "nds.pad" && control.id.value == "next_screen_layout") {
+        continue;
+      }
+
       if (control.kind == platforms::ControlKind::Button) {
         EXPECT_TRUE(hasDefault(type, {control.id})) << type.typeId.value << "." << control.id.value;
       }

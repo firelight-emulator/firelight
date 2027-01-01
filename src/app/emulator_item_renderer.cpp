@@ -471,6 +471,7 @@ void EmulatorItemRenderer::synchronize(QQuickRhiItem *item) {
 
   if (m_emulatorInstance && !m_hooksInstalled) {
     m_hooksInstalled = true;
+    m_emulatorInstance->setPaused(emulatorItem->paused());
     m_emulatorInstance->setCommandSink(
         [this](const firelight::emulation::EmulatorCommand &command) { enqueueCommand(command); });
     m_emulatorInstance->setThumbnailProvider([this] { return firelight::gui::toImage(m_currentImage); });
