@@ -31,13 +31,15 @@ class EmulatorInstance : public ManagerAccessor, public ServiceAccessor {
 public:
   static constexpr size_t MAX_REWIND_POINTS = 10;
   static constexpr std::chrono::milliseconds MAX_ACHIEVEMENT_WAIT = std::chrono::seconds(5);
+  static constexpr std::chrono::milliseconds SAVE_INTERVAL = std::chrono::seconds(10);
 
   EmulatorInstance(std::unique_ptr<::libretro::ICore>, std::string contentPath,
                    std::string contentHash, int platformId, int saveSlotNumber,
                    std::vector<uint8_t> gameData,
                    std::vector<uint8_t> saveData,
                    std::unique_ptr<libretro::CoreInputAdapter> input = nullptr,
-                   std::chrono::milliseconds maxAchievementWait = MAX_ACHIEVEMENT_WAIT);
+                   std::chrono::milliseconds maxAchievementWait = MAX_ACHIEVEMENT_WAIT,
+                   std::chrono::milliseconds saveInterval = SAVE_INTERVAL);
   ~EmulatorInstance();
 
   // Must be called from the render thread (with active graphics context)
@@ -51,7 +53,6 @@ public:
   // Must be called from the render thread (with active graphics context)
   void runFrame();
   void reset();
-  std::future<bool> save();
 
   void setPaused(bool paused);
 
@@ -83,7 +84,7 @@ public:
     m_commandSink = std::move(sink);
   }
 
-  void setThumbnailProvider(std::function<Image()> provider) {
+  void setThumbnailProvider(std::function<std::shared_future<Image>()> provider) {
     std::lock_guard lock(m_hooksMutex);
     m_thumbnailProvider = std::move(provider);
   }
@@ -117,18 +118,27 @@ private:
   void handleCommand(const EmulatorCommand &command);
   void restoreFrame(const Image &image);
   [[nodiscard]] SuspendPoint capturePoint();
+  [[nodiscard]] SuspendPoint capturePointWithoutImage();
+  [[nodiscard]] std::shared_future<Image> captureImage() const;
+  void saveIfDue();
+  std::future<bool> save();
   void restoreAchievementProgress(const std::vector<uint8_t> &progress);
 
   std::mutex m_commandQueueMutex;
   std::deque<EmulatorCommand> m_commandQueue;
   std::function<void(const EmulatorCommand &)> m_commandSink;
-  std::function<Image()> m_thumbnailProvider;
+  std::function<std::shared_future<Image>()> m_thumbnailProvider;
   std::function<void(const Image &)> m_frameRestorer;
   std::function<void()> m_frameListener;
   mutable std::mutex m_hooksMutex;
 
+  struct RewindPoint {
+    SuspendPoint point;
+    std::shared_future<Image> image;
+  };
+
   // Newest first
-  std::deque<SuspendPoint> m_rewindPoints;
+  std::deque<RewindPoint> m_rewindPoints;
   SuspendPoint m_beforeLastLoadSuspendPoint;
   mutable std::mutex m_rewindPointsMutex;
 
@@ -152,7 +162,8 @@ private:
   std::vector<uint8_t> m_saveData;
 
   std::chrono::time_point<std::chrono::steady_clock> m_lastSaveTime;
-  int m_saveIntervalSeconds = 10;
+  const std::chrono::milliseconds m_saveInterval;
+  std::future<bool> m_periodicSave;
 
   std::string m_contentPath;
   std::string m_contentHash;

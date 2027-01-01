@@ -23,9 +23,10 @@ EmulatorInstance::EmulatorInstance(
     std::unique_ptr<::libretro::ICore> core, std::string contentPath,
     std::string contentHash, const int platformId, const int saveSlotNumber,
     std::vector<uint8_t> gameData, std::vector<uint8_t> saveData,
-    std::unique_ptr<libretro::CoreInputAdapter> input, const std::chrono::milliseconds maxAchievementWait)
+    std::unique_ptr<libretro::CoreInputAdapter> input, const std::chrono::milliseconds maxAchievementWait,
+    const std::chrono::milliseconds saveInterval)
     : m_maxAchievementWait(maxAchievementWait), m_input(std::move(input)), m_core(std::move(core)), m_gameData(std::move(gameData)),
-      m_saveData(std::move(saveData)), m_contentPath(std::move(contentPath)),
+      m_saveData(std::move(saveData)), m_saveInterval(saveInterval), m_contentPath(std::move(contentPath)),
       m_contentHash(std::move(contentHash)), m_platformId(platformId),
       m_gameSettings(settings::SettingsService::instance()->forGame(m_contentHash, platformId)),
       m_saveSlotNumber(saveSlotNumber) {
@@ -84,6 +85,10 @@ EmulatorInstance::~EmulatorInstance() {
   spdlog::info("[EmulatorInstance] Shutting down");
 
   m_achievementSession.reset();
+
+  if (m_periodicSave.valid()) {
+    m_periodicSave.wait();
+  }
 
   save().wait();
 }
@@ -155,16 +160,7 @@ void EmulatorInstance::runFrame() {
 
   m_firstFrameRan = true;
 
-  const auto now = std::chrono::steady_clock::now();
-  // spdlog::info("Comparing {} and {}: {}", now.time_since_epoch().count(),
-  //              m_lastSaveTime.time_since_epoch().count(),
-  //              (now - std::chrono::seconds(m_saveIntervalSeconds))
-  //                  .time_since_epoch()
-  //                  .count());
-  if (now - std::chrono::seconds(m_saveIntervalSeconds) > m_lastSaveTime) {
-    m_lastSaveTime = now;
-    save();
-  }
+  saveIfDue();
 
   m_core->run(0);
 
@@ -210,21 +206,31 @@ void EmulatorInstance::drainCommands() {
 }
 
 SuspendPoint EmulatorInstance::capturePoint() {
-  SuspendPoint point;
-  point.state = serializeState();
-  point.timestamp =
-      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
-          .count();
-  point.saveSlot = m_saveSlotNumber;
+  auto point = capturePointWithoutImage();
+  point.image = captureImage().get();
+  return point;
+}
 
+std::shared_future<Image> EmulatorInstance::captureImage() const {
   const auto thumbnailProvider = [this] {
     std::lock_guard lock(m_hooksMutex);
     return m_thumbnailProvider;
   }();
 
   if (thumbnailProvider) {
-    point.image = thumbnailProvider();
+    return thumbnailProvider();
   }
+
+  return std::async(std::launch::deferred, [] { return Image{}; }).share();
+}
+
+SuspendPoint EmulatorInstance::capturePointWithoutImage() {
+  SuspendPoint point;
+  point.state = serializeState();
+  point.timestamp =
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count();
+  point.saveSlot = m_saveSlotNumber;
 
   if (m_achievementSession && m_achievementSession->getLoadResult() == achievements::LoadResult::Loaded) {
     point.retroachievementsState = m_achievementSession->saveState();
@@ -255,12 +261,23 @@ void EmulatorInstance::restoreFrame(const Image &image) {
 }
 
 std::vector<EmulatorInstance::RewindPointPicture> EmulatorInstance::getRewindPointPictures() const {
-  std::lock_guard lock(m_rewindPointsMutex);
-  std::vector<RewindPointPicture> pictures;
-  pictures.reserve(m_rewindPoints.size());
+  const auto rewindPoints = [this] {
+    std::lock_guard lock(m_rewindPointsMutex);
+    std::vector<std::pair<int64_t, std::shared_future<Image>>> points;
+    points.reserve(m_rewindPoints.size());
 
-  for (const auto &point : m_rewindPoints) {
-    pictures.push_back({.timestamp = point.timestamp, .image = point.image});
+    for (const auto &rewindPoint : m_rewindPoints) {
+      points.emplace_back(rewindPoint.point.timestamp, rewindPoint.image);
+    }
+
+    return points;
+  }();
+
+  std::vector<RewindPointPicture> pictures;
+  pictures.reserve(rewindPoints.size());
+
+  for (const auto &[timestamp, image] : rewindPoints) {
+    pictures.push_back({.timestamp = timestamp, .image = image.get()});
   }
 
   return pictures;
@@ -283,9 +300,9 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
       break;
     }
 
-    auto point = capturePoint();
+    RewindPoint rewindPoint{.point = capturePointWithoutImage(), .image = captureImage()};
     std::lock_guard lock(m_rewindPointsMutex);
-    m_rewindPoints.push_front(std::move(point));
+    m_rewindPoints.push_front(std::move(rewindPoint));
 
     if (m_rewindPoints.size() > MAX_REWIND_POINTS) {
       m_rewindPoints.pop_back();
@@ -294,7 +311,7 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
 
   case EmulatorCommandType::LoadRewindPoint: {
     const auto index = static_cast<size_t>(command.rewindPointIndex - 1);
-    SuspendPoint point;
+    RewindPoint rewindPoint;
 
     {
       std::lock_guard lock(m_rewindPointsMutex);
@@ -303,14 +320,14 @@ void EmulatorInstance::handleCommand(const EmulatorCommand &command) {
         break;
       }
 
-      point = m_rewindPoints.at(index);
+      rewindPoint = m_rewindPoints.at(index);
     }
 
-    deserializeState(point.state);
+    deserializeState(rewindPoint.point.state);
 
-    restoreAchievementProgress(point.retroachievementsState);
+    restoreAchievementProgress(rewindPoint.point.retroachievementsState);
 
-    restoreFrame(point.image);
+    restoreFrame(rewindPoint.image.get());
   } break;
 
   case EmulatorCommandType::WriteSuspendPoint: {
@@ -400,6 +417,20 @@ void EmulatorInstance::reset() {
   if (m_achievementSession) {
     m_achievementSession->reset();
   }
+}
+
+void EmulatorInstance::saveIfDue() {
+  const auto now = std::chrono::steady_clock::now();
+  if (now - m_lastSaveTime <= m_saveInterval) {
+    return;
+  }
+
+  if (m_periodicSave.valid() && m_periodicSave.wait_for(std::chrono::seconds(0)) == std::future_status::timeout) {
+    return;
+  }
+
+  m_lastSaveTime = now;
+  m_periodicSave = save();
 }
 
 std::future<bool> EmulatorInstance::save() {
