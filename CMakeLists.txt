@@ -205,6 +205,7 @@ add_library(firelight_lib
         src/app/input/controller_settings_applier.cpp
         src/app/manager_accessor.cpp
         src/app/audio/audio_manager.cpp
+        src/app/audio/audio_output_stream.cpp
         src/app/audio/audio_device_selection.cpp
         src/app/audio/audio_device_selection.hpp
         src/app/audio/microphone_stream.cpp
@@ -333,6 +334,7 @@ target_link_libraries(firelight_lib PUBLIC
         firelight_controls
         firelight_input
         firelight_libretro
+        firelight_monitoring
         firelight_patching
         firelight_platforms
         firelight_saves
@@ -520,6 +522,8 @@ add_executable(fl_test
         tests/app/gui/shortcuts_model_test.cpp
         tests/app/achievements/retro_achievements_game_item_test.cpp
         tests/app/saves/suspend_points_item_test.cpp
+        tests/app/settings/shipped_settings_catalog_test.cpp
+        tests/app/audio/audio_manager_test.cpp
         tests/app/audio/qt_microphone_test.cpp
         tests/app/audio/ui_sound_arbitration_test.cpp
         tests/app/audio/ui_sound_player_test.cpp

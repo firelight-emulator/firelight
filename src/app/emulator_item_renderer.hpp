@@ -14,7 +14,7 @@
 #include <qsgrendererinterface.h>
 #include <rhi/qrhi.h>
 
-#include "audio/audio_manager.hpp"
+#include <QElapsedTimer>
 #include "emulation/emulator_instance.hpp"
 #include <firelight/libretro/video_data_receiver.hpp>
 #include "libretro/core_configuration.hpp"

@@ -17,6 +17,7 @@
 #include <memory>
 #include <mutex>
 #include <firelight/saves/suspend_point.hpp>
+#include <firelight/settings/game_settings.hpp>
 #include <firelight/util/timer.hpp>
 #include <string>
 
@@ -140,7 +141,7 @@ private:
 
   std::unique_ptr<libretro::CoreInputAdapter> m_input;
 
-  mutable std::mutex m_microphoneMutex;
+  mutable std::mutex m_audioMutex;
   std::shared_ptr<audio::QtMicrophone> m_microphone;
   std::atomic<bool> m_paused = false;
 
@@ -156,6 +157,7 @@ private:
   std::string m_contentPath;
   std::string m_contentHash;
   int m_platformId;
+  settings::GameSettings m_gameSettings;
   int m_saveSlotNumber;
 
   bool m_isRewindEnabled = true;
@@ -164,10 +166,10 @@ private:
   int m_integerScale = 0;
 
   // Settings
-  [[nodiscard]] std::string effectiveValue(const std::string &key) const;
   void refreshAllSettings();
   void refreshMicrophone();
   [[nodiscard]] std::shared_ptr<audio::QtMicrophone> getMicrophone() const;
+  [[nodiscard]] std::shared_ptr<AudioManager> getAudioManager() const;
 
   ScopedConnection m_platformSettingChangedConnection;
   ScopedConnection m_gameSettingChangedConnection;

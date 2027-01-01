@@ -14,7 +14,6 @@
 #include <QSettings>
 #include <audio/audio_manager.hpp>
 #include <chrono>
-#include <firelight/settings/settings_catalog.hpp>
 #include <firelight/settings/settings_service.hpp>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -28,6 +27,7 @@ EmulatorInstance::EmulatorInstance(
     : m_maxAchievementWait(maxAchievementWait), m_input(std::move(input)), m_core(std::move(core)), m_gameData(std::move(gameData)),
       m_saveData(std::move(saveData)), m_contentPath(std::move(contentPath)),
       m_contentHash(std::move(contentHash)), m_platformId(platformId),
+      m_gameSettings(settings::SettingsService::instance()->forGame(m_contentHash, platformId)),
       m_saveSlotNumber(saveSlotNumber) {
   m_lastSaveTime = std::chrono::steady_clock::now();
 
@@ -94,13 +94,14 @@ bool EmulatorInstance::initialize(
     return false;
   }
 
-  m_audioManager = std::make_unique<AudioManager>([] {});
-
   {
-    std::lock_guard lock(m_microphoneMutex);
+    std::lock_guard lock(m_audioMutex);
+    m_audioManager =
+        std::make_shared<AudioManager>(*settings::SettingsService::instance(), m_gameSettings);
     m_microphone = std::make_shared<audio::QtMicrophone>();
   }
 
+  m_audioManager->setPaused(m_paused);
   refreshMicrophone();
 
   m_core->setVideoReceiver(videoDataReceiver);
@@ -416,20 +417,23 @@ std::future<bool> EmulatorInstance::save() {
 
 void EmulatorInstance::setPaused(const bool paused) {
   m_paused = paused;
+
+  if (const auto audioManager = getAudioManager()) {
+    audioManager->setPaused(paused);
+  }
+
   refreshMicrophone();
 }
 
 void EmulatorInstance::setMuted(const bool muted) {
-  if (!m_audioManager) {
-    return;
+  if (const auto audioManager = getAudioManager()) {
+    audioManager->setMuted(muted);
   }
-  m_audioManager->setMuted(muted);
 }
+
 bool EmulatorInstance::isMuted() const {
-  if (!m_audioManager) {
-    return false;
-  }
-  return m_audioManager->isMuted();
+  const auto audioManager = getAudioManager();
+  return audioManager && audioManager->isMuted();
 }
 void EmulatorInstance::setRewindEnabled(const bool enabled) {
   m_isRewindEnabled = enabled;
@@ -493,36 +497,35 @@ void EmulatorInstance::deserializeState(const std::vector<uint8_t> &state) {
 }
 ::libretro::ICore *EmulatorInstance::getCore() { return m_core.get(); }
 
-std::string EmulatorInstance::effectiveValue(const std::string &key) const {
-  return settings::SettingsService::instance()
-      ->getEffectiveValue(m_contentHash, m_platformId, key)
-      .value_or(settings::SettingsCatalog::instance().defaultForCommonKey(key));
-}
-
 void EmulatorInstance::refreshAllSettings() {
   const auto publishChange = [this](const std::string &key) {
     EventDispatcher::instance().publish(
         settings::EmulationSettingChangedEvent{.contentHash = m_contentHash, .key = key});
   };
 
-  setRewindEnabled(effectiveValue("rewind-enabled") == "true");
+  setRewindEnabled(m_gameSettings.getValue("rewind-enabled") == "true");
   publishChange("rewind-enabled");
 
-  setPictureMode(effectiveValue("picture-mode"));
+  setPictureMode(m_gameSettings.getValue("picture-mode"));
   publishChange("picture-mode");
 
-  setAspectRatioMode(effectiveValue("aspect-ratio"));
+  setAspectRatioMode(m_gameSettings.getValue("aspect-ratio"));
   publishChange("aspect-ratio");
 
-  setIntegerScale(std::stoi(effectiveValue("integer-scale")));
+  setIntegerScale(std::stoi(m_gameSettings.getValue("integer-scale")));
   publishChange("integer-scale");
 
   refreshMicrophone();
 }
 
 std::shared_ptr<audio::QtMicrophone> EmulatorInstance::getMicrophone() const {
-  std::lock_guard lock(m_microphoneMutex);
+  std::lock_guard lock(m_audioMutex);
   return m_microphone;
+}
+
+std::shared_ptr<AudioManager> EmulatorInstance::getAudioManager() const {
+  std::lock_guard lock(m_audioMutex);
+  return m_audioManager;
 }
 
 void EmulatorInstance::refreshMicrophone() {
@@ -533,9 +536,9 @@ void EmulatorInstance::refreshMicrophone() {
 
   microphone->setPaused(m_paused);
   microphone->applySettings({
-      .enabled = effectiveValue("microphone-enabled") == "true",
-      .gainPercent = std::stoi(effectiveValue("microphone-gain")),
-      .buttonMode = audio::microphoneButtonModeFrom(effectiveValue("microphone-button-mode")),
+      .enabled = m_gameSettings.getValue("microphone-enabled") == "true",
+      .gainPercent = std::stoi(m_gameSettings.getValue("microphone-gain")),
+      .buttonMode = audio::microphoneButtonModeFrom(m_gameSettings.getValue("microphone-button-mode")),
   });
 }
 } // namespace firelight::emulation

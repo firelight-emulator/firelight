@@ -1,81 +1,73 @@
 #pragma once
 
-#include <QAudioSink>
-#include <QBuffer>
-#include <QMediaDevices>
-#include <array>
-#include <qelapsedtimer.h>
-#include <queue>
+#include "firelight/libretro/audio_data_receiver.hpp"
 
-extern "C" {
-#include <libavutil/opt.h>
-#include <libavutil/samplefmt.h>
-#include <libswresample/swresample.h>
+#include <firelight/audio/audio_rate_controller.hpp>
+#include <firelight/audio/audio_resampler.hpp>
+#include <firelight/audio/playback_buffer.hpp>
+#include <firelight/event_dispatcher.hpp>
+#include <firelight/monitoring/monitor.hpp>
+#include <firelight/settings/settings_service.hpp>
+
+#include <atomic>
+#include <memory>
+
+namespace firelight::audio {
+class AudioOutputStream;
 }
 
-#include "firelight/libretro/audio_data_receiver.hpp"
-#include <SDL_audio.h>
-#include <vector>
-
-class AudioManager : public QObject, public IAudioDataReceiver {
-  Q_OBJECT
+class AudioManager final : public IAudioDataReceiver {
 public:
-  explicit AudioManager(
-      std::function<void()> onAudioBufferLevelChanged = nullptr);
+  AudioManager(firelight::settings::SettingsService &settingsService, firelight::settings::GameSettings gameSettings);
 
-  size_t receive(const int16_t *data, size_t numFrames) override;
-
-  void initialize(double new_freq) override;
-
-  void setMuted(bool muted);
-
-  bool isMuted() const;
-
-  float getBufferLevel() const;
+  AudioManager(firelight::settings::SettingsService &settingsService, firelight::audio::AudioOutputStream *stream);
 
   ~AudioManager() override;
 
+  size_t receive(const int16_t *data, size_t numFrames) override;
+
+  void initialize(double newFreq) override;
+
+  void setMuted(bool muted);
+
+  [[nodiscard]] bool isMuted() const;
+
+  void setPaused(bool paused);
+
+  // -1 while nothing is playing
+  [[nodiscard]] float getBufferLevel() const;
+
 private:
-  std::function<void()> m_onAudioBufferLevelChanged;
+  void refreshUserMuted();
 
-  float m_currentBufferLevel = 0.0f;
+  firelight::settings::SettingsService &m_settingsService;
+  ScopedConnection m_settingChangedConnection;
+  ScopedConnection m_settingResetConnection;
 
-  QElapsedTimer m_elapsedTimer;
-  long m_numSamples = 0;
+  firelight::audio::AudioOutputStream *m_stream = nullptr;
+  std::shared_ptr<firelight::audio::PlaybackBuffer> m_buffer;
 
-  int m_frameNumber = 0;
-  SwrContext *m_swrContext = nullptr;
-  QAudioSink *m_audioSink = nullptr;
-  QIODevice *m_audioDevice = nullptr;
+  firelight::audio::AudioResampler m_resampler;
+  firelight::audio::AudioRateController m_rateController;
 
-  double m_changeThing = 0.0;
-  uint64_t m_deltaFrames = 0;
-
-  size_t m_bufferSize = 0;
-  bool m_isMuted = false;
-
-  uint64_t m_avgNumFrames = 0;
+  std::atomic<bool> m_isMuted{false};
+  std::atomic<bool> m_userMuted{false};
 
   int m_sampleRate = 0;
+  int m_deviceSampleRate = 0;
 
-  AVChannelLayout *m_channelLayout = new AVChannelLayout;
+  firelight::monitoring::Span m_audioBatchSpan = firelight::monitoring::Monitor::instance().span(
+      "audio_batch", "Taking one batch of samples from the core through to the playback buffer");
 
-  QMediaDevices *m_mediaDevices = nullptr;
+  firelight::monitoring::Span m_resampleSpan =
+      firelight::monitoring::Monitor::instance().span("resample", "Resampling one batch to the output's rate");
 
-  // Moving average state
-  static constexpr int AVG_WINDOW_SIZE = 10;
-  int m_avgBufferUsageBytes[AVG_WINDOW_SIZE] = {};
-  int m_avgBufferIdx = 0;
-  int m_avgBufferPopulatedCount = 0;
-  double m_previousAvgFillRatio = -1.0;
+  firelight::monitoring::Series m_audioBufferSeries =
+      firelight::monitoring::Monitor::instance().series("audio_buffer", "How full the playback buffer is, 0 to 1");
 
-  void initializeResampler(int64_t in_channel_layout, int in_sample_rate,
-                           enum AVSampleFormat in_sample_fmt,
-                           int64_t out_channel_layout, int out_sample_rate,
-                           enum AVSampleFormat out_sample_fmt);
+  firelight::monitoring::Series m_audioCorrectionSeries = firelight::monitoring::Monitor::instance().series(
+      "audio_correction", "The rate correction applied to keep the playback buffer half full");
 
-  void reinitializeAudioDevice();
-
-private slots:
-  void onAudioDevicesChanged();
+  firelight::monitoring::Series m_audioSamplesSeries = firelight::monitoring::Monitor::instance().series(
+      "audio_samples", "How many sample frames one batch put into the playback buffer");
 };
